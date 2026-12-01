@@ -75,5 +75,92 @@ export function registerReconciliationMailerRoutes(app: Express) {
       });
     }
   });
+
+  // Admin Review Email: Sent automatically upon statement upload
+  app.post('/api/reconciliation/send-gst-admin-review', async (req: Request, res: Response) => {
+    try {
+      const { to, subject, html, text, monthKey, salesCount, purchaseCount } = req.body || {};
+      if (!to || !subject || (!html && !text)) {
+        return res.status(400).json({ sent: false, error: 'Recipient (to), subject, and body are required.' });
+      }
+
+      const cfg = getSmtpConfig();
+      if (!cfg.configured) {
+        return res.status(200).json({
+          sent: false,
+          needsConfiguration: true,
+          missingVars: cfg.missingVars,
+          error: `Email service requires SMTP configuration in .env: ${cfg.missingVars.join(', ')}`,
+        });
+      }
+
+      const transporter = nodemailer.createTransport({
+        host: cfg.host,
+        port: cfg.port,
+        secure: cfg.port === 465,
+        auth: { user: cfg.user, pass: cfg.pass },
+      });
+
+      const info = await transporter.sendMail({
+        from: cfg.from,
+        to,
+        subject,
+        text: text || '',
+        html: html || undefined,
+      });
+
+      console.log(
+        `[Reconciliation Mailer] Sent GST Admin Review (${monthKey || 'custom'}) to ${to} (Sales: ${salesCount}, Purchases: ${purchaseCount}) | messageId=${info.messageId}`
+      );
+      return res.json({ sent: true, messageId: info.messageId });
+    } catch (err: any) {
+      console.error('[Reconciliation Mailer] Failed to send GST Admin review email:', err);
+      return res.status(500).json({ sent: false, error: err.message || 'SMTP send failed' });
+    }
+  });
+
+  // Auditor Forward Email: Sent ONLY after admin approval
+  app.post('/api/reconciliation/forward-gst-to-auditor', async (req: Request, res: Response) => {
+    try {
+      const { to, subject, html, text, monthKey, approvedBy } = req.body || {};
+      if (!to || !subject || (!html && !text)) {
+        return res.status(400).json({ sent: false, error: 'Auditor recipient (to), subject, and body are required.' });
+      }
+
+      const cfg = getSmtpConfig();
+      if (!cfg.configured) {
+        return res.status(200).json({
+          sent: false,
+          needsConfiguration: true,
+          missingVars: cfg.missingVars,
+          error: `Email service requires SMTP configuration in .env: ${cfg.missingVars.join(', ')}`,
+        });
+      }
+
+      const transporter = nodemailer.createTransport({
+        host: cfg.host,
+        port: cfg.port,
+        secure: cfg.port === 465,
+        auth: { user: cfg.user, pass: cfg.pass },
+      });
+
+      const info = await transporter.sendMail({
+        from: cfg.from,
+        to,
+        subject,
+        text: text || '',
+        html: html || undefined,
+      });
+
+      console.log(
+        `[Reconciliation Mailer] Forwarded approved GST schedule (${monthKey || 'custom'}) to Auditor ${to} (Approved By: ${approvedBy || 'Admin'}) | messageId=${info.messageId}`
+      );
+      return res.json({ sent: true, messageId: info.messageId });
+    } catch (err: any) {
+      console.error('[Reconciliation Mailer] Failed to forward GST to auditor:', err);
+      return res.status(500).json({ sent: false, error: err.message || 'SMTP send failed' });
+    }
+  });
+  });
 }
 

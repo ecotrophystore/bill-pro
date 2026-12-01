@@ -56,6 +56,7 @@ import { processInboundWhatsAppMessage } from '../../lib/whatsappInboundProcesso
 import { BusinessProfileSettings } from './BusinessProfileSettings';
 import { NewChatModal } from './NewChatModal';
 import { ManageLabelsModal } from './ManageLabelsModal';
+import { isDesignStage, isProductionStage } from '../../services/stageNotificationService';
 import { useChatLabels } from '../../hooks/useChatLabels';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchScopedLeads, isLeadAssignedToUser } from '../../utils/leadVisibility';
@@ -569,6 +570,16 @@ export function WhatsAppLiveChat() {
   // ── 6. Update Lead Pipeline Stage Directly from Live Chat ──────────────────
   const handleUpdateLeadStage = async (newStageId: string) => {
     if (!db || !leadDetails?.id || updatingStage) return;
+
+    if (isDesignStage(newStageId) && (!leadDetails.design_deadline || !leadDetails.design_deadline.trim())) {
+      toast.error('The sales team must enter a design deadline before moving an order to the Design stage.');
+      return;
+    }
+    if (isProductionStage(newStageId) && (!leadDetails.production_deadline || !leadDetails.production_deadline.trim())) {
+      toast.error('The design team must enter a production deadline before moving an order to the Production stage.');
+      return;
+    }
+
     setUpdatingStage(true);
     try {
       await updateDoc(doc(db, 'leads', leadDetails.id), {

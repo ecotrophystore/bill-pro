@@ -99,7 +99,7 @@ export function classifyLeadIntent(params: {
   // 3. Customer Credibility & Entity (0 - 25 pts)
   if (params.isRepeatCustomer) {
     score += 25;
-    reasons.push('Verified repeat customer (+25 pts)');
+    reasons.push('Verified repeat customer (Auto-Qualified SQL: +25 pts)');
   } else if (params.company && params.company.trim().length > 2) {
     score += 20;
     reasons.push(`Corporate / Educational institution identified (${params.company}: +20 pts)`);
@@ -110,10 +110,11 @@ export function classifyLeadIntent(params: {
     score += 5;
   }
 
-  // 4. Content Engagement & Artwork (0 - 20 pts)
-  if (params.hasMediaOrLogo || /logo|artwork|cdr|pdf|png|vector|ai file/i.test(text)) {
-    score += 20;
-    reasons.push('Logo / artwork file ready (+20 pts)');
+  // 4. Content Engagement & Artwork (0 - 25 pts)
+  const hasArtwork = Boolean(params.hasMediaOrLogo) || /logo|artwork|cdr|pdf|png|vector|ai file|eps|svg/i.test(text);
+  if (hasArtwork) {
+    score += 25;
+    reasons.push('Logo / artwork file ready (High Priority SQL: +25 pts)');
   } else if (/quote|quotation|price|rate|model|catalog|catalogue|sample/i.test(text)) {
     score += 15;
     reasons.push('Direct quotation / catalog request (+15 pts)');
@@ -122,18 +123,18 @@ export function classifyLeadIntent(params: {
     reasons.push('Minimal greeting (+5 pts)');
   }
 
-  // Budget mentions bonus
+  // Budget mentions bonus (MOV >= ₹10,000)
   const budgetVal = typeof params.budget === 'number'
     ? params.budget
     : parseInt(String(params.budget || '').replace(/\D/g, ''), 10) || 0;
   if (budgetVal >= 10000) {
-    score = Math.min(100, score + 10);
-    reasons.push(`Budget indicated (₹${budgetVal.toLocaleString('en-IN')})`);
+    score = Math.min(100, score + 15);
+    reasons.push(`Meets Minimum Order Value threshold (₹${budgetVal.toLocaleString('en-IN')}: +15 pts)`);
   }
 
   const normalizedScore = Math.min(100, Math.max(0, score));
   let tier: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
-  if (normalizedScore >= 65) {
+  if (hasArtwork || params.isRepeatCustomer || normalizedScore >= 65) {
     tier = 'HIGH';
   } else if (normalizedScore >= 35) {
     tier = 'MEDIUM';

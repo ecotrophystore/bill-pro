@@ -60,6 +60,7 @@ import { ProductionSpecsModal } from '../components/Production/ProductionSpecsMo
 import { ProductionJobCardModal } from '../components/Production/ProductionJobCardModal';
 import { ProductionProgressModal } from '../components/Production/ProductionProgressModal';
 import { printDesignTeamChecklist, printProductionTeamChecklist } from '../utils/printDesignProductionSheet';
+import toast from 'react-hot-toast';
 import { normalizeRole } from '../config/roleAccess';
 import { db, auth, functions } from '../lib/firebase';
 import { httpsCallable } from 'firebase/functions';
@@ -92,6 +93,9 @@ import {
   openWhatsAppWebDirect,
   runAutoStageMoveWithToast,
   stageRequiresReason,
+  stageRequiresDeadline,
+  isDesignStage,
+  isProductionStage,
   subscribeStageMoveModeChange,
   type StageMovePromptMode,
 } from '../services/stageNotificationService';
@@ -504,6 +508,27 @@ export default function LeadDetail() {
       return;
     }
 
+    // Enforce mandatory design deadline for Sales → Design
+    if (
+      isDesignStage(newStageId, activePipeline.id) &&
+      (!lead.design_deadline || !lead.design_deadline.trim())
+    ) {
+      toast.error('The sales team must enter a design deadline before moving an order to the Design stage.');
+      setShowEditBriefModal(true);
+      return;
+    }
+
+    // Enforce mandatory production deadline for Design → Production
+    if (
+      isProductionStage(newStageId, activePipeline.id) &&
+      (!lead.production_deadline || !lead.production_deadline.trim())
+    ) {
+      toast.error('The design team must enter a production deadline before moving an order to the Production stage.');
+      setProductionSpecsMode('edit');
+      setShowProductionSpecsModal(true);
+      return;
+    }
+
     const fromStage = activeStages.find((s) => s.id === (lead.status || 'new_enquiry')) || {
       id: lead.status || 'new_enquiry',
       label: currentStageLabel,
@@ -512,6 +537,18 @@ export default function LeadDetail() {
       id: newStageId,
       label: newStageId,
     };
+
+    // Block automatic move if required deadline is missing; open confirm modal instead
+    const deadlineCheck = stageRequiresDeadline(toStage, lead, activePipeline.id);
+    if (deadlineCheck.isBlocked) {
+      toast.error(deadlineCheck.message || 'Required deadline is missing.');
+      setStageModalState({
+        isOpen: true,
+        fromStage,
+        toStage,
+      });
+      return;
+    }
 
     let effectiveMode = toStage.move_prompt_mode || stageMoveMode;
     if (!toStage.move_prompt_mode && stageMoveMode === 'ask') {
@@ -748,7 +785,7 @@ export default function LeadDetail() {
   const notificationHistoryList = lead.notification_history || [];
 
   return (
-    <div className="space-y-5 animate-fade-in max-w-6xl mx-auto">
+    <div className="space-y-5 animate-fade-in max-w-6xl mx-auto pb-16">
       {/* Top Breadcrumb & Quick Action Buttons */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <Link

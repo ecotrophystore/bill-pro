@@ -85,7 +85,7 @@ export default function CreateQuotation() {
           getDocs(collection(db, 'customers')),
           getDocs(collection(db, 'products'))
         ]);
-        
+
         const loadedCustomers = custSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Customer));
         setCustomers(loadedCustomers);
         const allProducts = prodSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
@@ -104,25 +104,25 @@ export default function CreateQuotation() {
             let loadedVersions: DocumentVersion[] = Array.isArray(data.versions) && data.versions.length > 0
               ? data.versions
               : [{
-                  versionNumber: 1,
-                  versionLabel: 'v1',
-                  createdAt: data.created_at || new Date().toISOString(),
-                  createdBy: data.created_by || 'system',
-                  notes: 'Initial quotation',
-                  data: {
-                    items: data.items || [],
-                    subtotal: data.subtotal || 0,
-                    tax_total: data.tax_total || 0,
-                    grand_total: data.grand_total || 0,
-                    discount_percent: data.discount_percent || 0,
-                    charge_amount: data.charge_amount || 0,
-                    advance_amount: data.advance_amount || 0,
-                    advance_payment_method: data.advance_payment_method || 'Cash',
-                    advance_payment_date: data.advance_payment_date || new Date().toISOString().split('T')[0],
-                    advance_reference_number: data.advance_reference_number || '',
-                    custom_date: data.custom_date || data.date || new Date().toISOString().split('T')[0]
-                  }
-                }];
+                versionNumber: 1,
+                versionLabel: 'v1',
+                createdAt: data.created_at || new Date().toISOString(),
+                createdBy: data.created_by || 'system',
+                notes: 'Initial quotation',
+                data: {
+                  items: data.items || [],
+                  subtotal: data.subtotal || 0,
+                  tax_total: data.tax_total || 0,
+                  grand_total: data.grand_total || 0,
+                  discount_percent: data.discount_percent || 0,
+                  charge_amount: data.charge_amount || 0,
+                  advance_amount: data.advance_amount || 0,
+                  advance_payment_method: data.advance_payment_method || 'Cash',
+                  advance_payment_date: data.advance_payment_date || new Date().toISOString().split('T')[0],
+                  advance_reference_number: data.advance_reference_number || '',
+                  custom_date: data.custom_date || data.date || new Date().toISOString().split('T')[0]
+                }
+              }];
             setVersions(loadedVersions);
 
             // Check if specific version requested via URL (?version=1)
@@ -163,10 +163,10 @@ export default function CreateQuotation() {
           const urlRequirement = searchParams.get('requirement');
           const urlQuantity = searchParams.get('quantity');
           const urlBudget = searchParams.get('budget');
-          
+
           if (urlLeadId) setLeadId(urlLeadId);
           if (urlPhone) setCustomerPhone(urlPhone);
-          
+
           const prefillData = location.state?.prefillData;
 
           if (prefillData) {
@@ -246,13 +246,13 @@ export default function CreateQuotation() {
       console.error("[QUOTATION] Draft Creation Failed - auth/functions/db not loaded");
       return;
     }
-    
+
     try {
       console.log("[QUOTATION] Auto-creating draft quotation...");
-      
+
       let finalCustomerId = '';
       let finalCustomerName = customerName || 'Unnamed Customer';
-      
+
       if (customerName) {
         const matched = customers.find(c => c.name.toLowerCase().includes(customerName.toLowerCase()));
         if (matched) {
@@ -284,7 +284,7 @@ export default function CreateQuotation() {
         return {
           description: pItem.description || matchedProduct?.name || 'Standard Product',
           quantity: pItem.quantity || 1,
-          priceTier: (pItem.priceTier as 'retail'|'wholesale') || 'retail',
+          priceTier: (pItem.priceTier as 'retail' | 'wholesale') || 'retail',
           rate: pItem.rate || (pItem.priceTier === 'wholesale' ? matchedProduct?.wholesale_price : matchedProduct?.retail_price) || 150,
           hsn_code: pItem.hsn_code || matchedProduct?.hsn_code || '',
           tax_percentage: pItem.tax_percentage || matchedProduct?.tax_percentage || 18,
@@ -332,20 +332,20 @@ export default function CreateQuotation() {
     if (location.state?.voiceData && !loadingData && !id && customers.length > 0) {
       const { customerName, items: voiceItems, customerType: voiceCustomerType } = location.state.voiceData;
       console.log("[CreateQuotation] Received voice data for quotation draft creation:", { customerName, items: voiceItems, customerType: voiceCustomerType });
-      
+
       // First, update the visual form state so the user sees it
       handleVoiceParsed(customerName, voiceItems, voiceCustomerType);
-      
+
       // Auto-save the draft and navigate back
       autoSaveDraft(customerName, voiceItems, voiceCustomerType);
-      
+
       // Clear state
       window.history.replaceState({}, '');
     }
   }, [location.state, loadingData, customers, products]);
 
   const addItem = () => setItems([...items, { description: '', desc: '', hsn_code: '', quantity: 1, rate: 0, discount: 0, tax_percentage: companySettings?.defaultGst ?? 18, priceTier: 'retail', unit: 'Pcs' }]);
-  
+
   const removeItem = (index: number) => {
     if (items.length > 1) {
       setItems(items.filter((_, i) => i !== index));
@@ -355,7 +355,7 @@ export default function CreateQuotation() {
   const handleVoiceParsed = (customerName: string | null, parsedItems: any[], voiceCustomerType?: 'gst' | 'non_gst') => {
     console.log("[QUOTATION] Form Autofill Started");
     console.log("[CreateQuotation] Auto-filling quotation fields from voice parsed data...");
-    
+
     if (customerName && !selectedCustomerId && !selectedCustomerName) {
       const matched = customers.find(c => c.name.toLowerCase().includes(customerName.toLowerCase()));
       if (matched) {
@@ -372,24 +372,24 @@ export default function CreateQuotation() {
       setCustomerType(voiceCustomerType);
       console.log(`[CreateQuotation] Customer type auto-set to: ${voiceCustomerType}`);
     }
-    
+
     if (parsedItems && parsedItems.length > 0) {
       const newLines = parsedItems.map(pItem => {
         const matchedProduct = products.find(prod => prod.name.toLowerCase().includes((pItem.description || '').toLowerCase()));
         const rate = pItem.rate || (pItem.priceTier === 'wholesale' ? matchedProduct?.wholesale_price : matchedProduct?.retail_price) || 0;
         console.log(`[CreateQuotation] Processing line item: "${pItem.description}", matched product: "${matchedProduct?.name || 'none'}", quantity: ${pItem.quantity || 1}, rate: ${rate}`);
-        
+
         return {
           description: pItem.description || matchedProduct?.name || '',
           quantity: pItem.quantity || 1,
-          priceTier: (pItem.priceTier as 'retail'|'wholesale') || 'retail',
+          priceTier: (pItem.priceTier as 'retail' | 'wholesale') || 'retail',
           rate: rate,
           hsn_code: pItem.hsn_code || matchedProduct?.hsn_code || '',
           tax_percentage: pItem.tax_percentage || matchedProduct?.tax_percentage || 18,
           unit: pItem.unit || matchedProduct?.unit || 'Pcs'
         };
       });
-      
+
       if (items.length === 1 && !items[0].description) {
         setItems(newLines);
       } else {
@@ -409,13 +409,13 @@ export default function CreateQuotation() {
     let igstTotal = 0;
     let taxTotal = 0;
     let rawSubtotal = 0;
-    
+
     const enrichedItems = items.map(item => {
       const lineTotal = (item.quantity || 0) * (item.rate || 0);
       rawSubtotal += lineTotal;
       const discountedLine = exactRound(lineTotal - (lineTotal * discountPercent) / 100);
       const taxAmount = customerType === 'non_gst' ? 0 : ((discountedLine * (item.tax_percentage || 0)) / 100);
-      
+
       let cgst = 0, sgst = 0, igst = 0;
       if (customerType !== 'non_gst') {
         if (isIntraState) {
@@ -425,13 +425,13 @@ export default function CreateQuotation() {
           igst = exactRound(taxAmount);
         }
       }
-      
+
       subtotal += discountedLine;
       cgstTotal += cgst;
       sgstTotal += sgst;
       igstTotal += igst;
       taxTotal += (cgst + sgst + igst);
-      
+
       return {
         ...item,
         taxableAmount: exactRound(discountedLine),
@@ -470,6 +470,12 @@ export default function CreateQuotation() {
       return;
     }
 
+    const mappedItems = items.map(item => ({
+      ...item,
+      quantity: Number(item.quantity) || 1,
+      rate: Number(item.rate) || 0,
+    }));
+
     if (id) {
       const targetVersionNum = asNewVersion
         ? (versions.length > 0 ? Math.max(...versions.map(v => v.versionNumber)) : 1) + 1
@@ -491,7 +497,7 @@ export default function CreateQuotation() {
           createdBy: auth.currentUser.email || 'user',
           notes: asNewVersion ? `Version ${targetVersionNum}` : `Updated Version ${targetVersionNum}`,
           data: {
-            items: items,
+            items: mappedItems,
             discount_percent: discountPercent,
             discount_amount: totals.discountAmount,
             charge_amount: totals.chargeAmount,
@@ -542,7 +548,7 @@ export default function CreateQuotation() {
         };
 
         if (shouldUpdateRoot) {
-          updatePayload.items = items;
+          updatePayload.items = mappedItems;
           updatePayload.discount_percent = discountPercent;
           updatePayload.discount_amount = totals.discountAmount;
           updatePayload.charge_amount = totals.chargeAmount;
@@ -579,7 +585,7 @@ export default function CreateQuotation() {
       createdBy: auth?.currentUser?.email || 'user',
       notes: 'Initial quotation',
       data: {
-        items: items,
+        items: mappedItems,
         discount_percent: discountPercent,
         discount_amount: totals.discountAmount,
         charge_amount: chargeAmount,
@@ -611,7 +617,7 @@ export default function CreateQuotation() {
         customer_gstin: customerGstin,
         customer_type: customerType,
         status: status,
-        items: items,
+        items: mappedItems,
         discount_percent: discountPercent,
         charge_amount: chargeAmount,
         advance_amount: hasAdvance ? advanceAmount : 0,
@@ -790,7 +796,7 @@ export default function CreateQuotation() {
                   }}
                   placeholder="Search customers..."
                 />
-                
+
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-secondary px-1">Customer Address</label>
                   <SpeechInput type="text" className="neo-input w-full text-sm" value={customerAddress} onChange={(e: any) => setCustomerAddress(e.target.value)} placeholder="Billing Address" />
@@ -824,11 +830,11 @@ export default function CreateQuotation() {
                   <span>Quotation No</span>
                   <span className="text-xs text-primary font-normal">Editable</span>
                 </label>
-                <SpeechInput 
-                  type="text" 
-                  className="neo-input w-full font-mono text-primary-dark font-bold text-sm bg-transparent" 
-                  placeholder="e.g. QTN/25/26/0001" 
-                  value={documentNumber} 
+                <SpeechInput
+                  type="text"
+                  className="neo-input w-full font-mono text-primary-dark font-bold text-sm bg-transparent"
+                  placeholder="e.g. QTN/25/26/0001"
+                  value={documentNumber}
                   onChange={(e: any) => setDocumentNumber(e.target.value)}
                 />
               </div>
@@ -956,11 +962,20 @@ export default function CreateQuotation() {
                             placeholder="1"
                             min="0"
                             step="any"
-                            value={item.quantity}
+                            value={item.quantity === 0 ? '' : (item.quantity ?? '')}
+                            onFocus={(e) => e.target.select()}
                             onChange={(e) => {
+                              const val = e.target.value;
                               const newItems = [...items];
-                              newItems[index].quantity = parseFloat(e.target.value) || 0;
+                              newItems[index].quantity = val === '' ? ('' as any) : (parseFloat(val) || 0);
                               setItems(newItems);
+                            }}
+                            onBlur={() => {
+                              if (!item.quantity || Number(item.quantity) <= 0) {
+                                const newItems = [...items];
+                                newItems[index].quantity = 1;
+                                setItems(newItems);
+                              }
                             }}
                           />
                         </div>
@@ -985,9 +1000,11 @@ export default function CreateQuotation() {
                             min="0"
                             step="any"
                             value={item.rate || ''}
+                            onFocus={(e) => e.target.select()}
                             onChange={(e) => {
+                              const val = e.target.value;
                               const newItems = [...items];
-                              newItems[index].rate = parseFloat(e.target.value) || 0;
+                              newItems[index].rate = val === '' ? ('' as any) : (parseFloat(val) || 0);
                               setItems(newItems);
                             }}
                           />
@@ -1024,7 +1041,7 @@ export default function CreateQuotation() {
 
         <div className="lg:col-span-4 space-y-3 lg:sticky lg:top-4 self-start">
           <div className="neo-card p-4 sm:p-5">
-            <div className="flex items-center gap-2 mb-3 text-base font-bold"><Calculator size={16}/> Summary</div>
+            <div className="flex items-center gap-2 mb-3 text-base font-bold"><Calculator size={16} /> Summary</div>
             <div className="space-y-2 text-xs">
               <div className="flex justify-between text-secondary">
                 <span>Subtotal</span>
@@ -1102,7 +1119,7 @@ export default function CreateQuotation() {
               <div className="h-px bg-shadow-darker/20 my-4"></div>
               <div className="flex items-center justify-between mt-4 mb-2">
                 <h4 className="font-semibold text-primary-dark text-sm">Advance Payment</h4>
-                <button 
+                <button
                   type="button"
                   onClick={() => {
                     if (hasAdvance) {
@@ -1120,24 +1137,24 @@ export default function CreateQuotation() {
                 <div className="space-y-3 animate-fade-in">
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-secondary px-1">Amount</label>
-                    <input 
-                      type="number" 
-                      className="neo-input w-full font-mono font-semibold" 
-                      value={advanceAmount === 0 ? '0' : (advanceAmount || '')} 
+                    <input
+                      type="number"
+                      className="neo-input w-full font-mono font-semibold"
+                      value={advanceAmount === 0 ? '0' : (advanceAmount || '')}
                       onChange={(e) => {
                         const val = parseFloat(e.target.value);
                         setAdvanceAmount(isNaN(val) ? 0 : val);
-                      }} 
-                      max={totals.grandTotal} 
+                      }}
+                      max={totals.grandTotal}
                     />
                   </div>
                   <div className="space-y-3 mt-3">
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-secondary px-1">Method</label>
-                        <select 
-                          className="neo-input w-full text-xs" 
-                          value={advancePaymentMethod} 
+                        <select
+                          className="neo-input w-full text-xs"
+                          value={advancePaymentMethod}
                           onChange={(e) => setAdvancePaymentMethod(e.target.value)}
                         >
                           <option value="Cash">Cash</option>
@@ -1150,22 +1167,22 @@ export default function CreateQuotation() {
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-semibold text-secondary px-1">Date</label>
-                        <input 
-                          type="date" 
-                          className="neo-input w-full text-xs" 
-                          value={advancePaymentDate} 
-                          onChange={(e) => setAdvancePaymentDate(e.target.value)} 
+                        <input
+                          type="date"
+                          className="neo-input w-full text-xs"
+                          value={advancePaymentDate}
+                          onChange={(e) => setAdvancePaymentDate(e.target.value)}
                         />
                       </div>
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs font-semibold text-secondary px-1">Ref Number (Optional)</label>
-                      <input 
-                        type="text" 
-                        className="neo-input w-full text-xs" 
-                        placeholder="Transaction ID, Cheque No..." 
-                        value={advanceReferenceNumber} 
-                        onChange={(e) => setAdvanceReferenceNumber(e.target.value)} 
+                      <input
+                        type="text"
+                        className="neo-input w-full text-xs"
+                        placeholder="Transaction ID, Cheque No..."
+                        value={advanceReferenceNumber}
+                        onChange={(e) => setAdvanceReferenceNumber(e.target.value)}
                       />
                     </div>
                     <div className="h-px bg-shadow-darker/20 my-4"></div>
@@ -1184,7 +1201,7 @@ export default function CreateQuotation() {
           <div className="neo-card p-3 space-y-2.5">
             {id ? (
               <>
-                <button 
+                <button
                   disabled={isSaving}
                   onClick={() => handleSave('draft', false)}
                   className="neo-btn-primary w-full py-3 flex items-center justify-center gap-2 font-bold"
@@ -1196,7 +1213,7 @@ export default function CreateQuotation() {
                     </>
                   )}
                 </button>
-                <button 
+                <button
                   disabled={isSaving}
                   onClick={() => handleSave('draft', true)}
                   className="neo-btn w-full py-3 flex items-center justify-center gap-2 font-semibold text-primary hover:text-primary-dark"
@@ -1208,31 +1225,31 @@ export default function CreateQuotation() {
                     </>
                   )}
                 </button>
-                <button 
+                <button
                   disabled={isSaving}
                   onClick={() => handleSave('convert_requested', false)}
                   className="neo-btn w-full py-2.5 flex items-center justify-center gap-2 text-xs font-semibold text-secondary hover:text-primary-dark"
                 >
-                  <Sparkles size={15}/>
+                  <Sparkles size={15} />
                   <span>Update & Request Conversion</span>
                 </button>
               </>
             ) : (
               <>
-                <button 
+                <button
                   disabled={isSaving}
                   onClick={() => handleSave('draft', false)}
                   className="neo-btn w-full py-3 flex items-center justify-center gap-2"
                 >
                   {isSaving ? <Loader2 size={18} className="animate-spin" /> : "Save Draft"}
                 </button>
-                <button 
+                <button
                   disabled={isSaving}
                   onClick={() => handleSave('convert_requested', false)}
                   className="neo-btn-primary w-full py-3 flex items-center justify-center gap-2 font-bold"
                 >
                   {isSaving ? <Loader2 size={18} className="animate-spin" /> : "Request Conversion"}
-                  {!isSaving && <Sparkles size={18}/>}
+                  {!isSaving && <Sparkles size={18} />}
                 </button>
               </>
             )}

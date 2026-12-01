@@ -114,6 +114,8 @@ export interface MonthlyReconciliationReportData {
 
 export interface ReconciliationSettings {
   recipientEmail: string;
+  adminEmail?: string;
+  auditorEmail?: string;
   reportDeliveryDay: number; // 1..28
   statementReminderDay: number; // 1..28
   updatedAt?: any;
@@ -122,6 +124,8 @@ export interface ReconciliationSettings {
 
 export const DEFAULT_RECONCILIATION_SETTINGS: ReconciliationSettings = {
   recipientEmail: '',
+  adminEmail: '',
+  auditorEmail: '',
   reportDeliveryDay: 7,
   statementReminderDay: 5,
 };
@@ -774,6 +778,558 @@ export function renderMonthlyReportEmailHtml(
     report.salesInvoices,
     report.invoiceSummary
   )}`;
+
+  return { subject, html, text };
+}
+
+export interface GstInvoiceItem {
+  id: string;
+  invoiceNumber: string;
+  date: Date | null;
+  dateStr: string;
+  monthKey: string;
+  partyName: string;
+  partyGstin: string;
+  taxableAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  taxTotal: number;
+  grandTotal: number;
+  paymentStatus: BillPaymentStatus;
+  reconciledBankAmount: number;
+  kind: 'sales' | 'purchase';
+  isGst: boolean;
+  rawRecord: any;
+}
+
+export interface GstSectionSummary {
+  count: number;
+  taxableAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  taxTotal: number;
+  grandTotal: number;
+}
+
+export interface GstReconciliationPackage {
+  monthKey: string;
+  monthLabel: string;
+  year: number;
+  month: number;
+  salesGstInvoices: GstInvoiceItem[];
+  purchaseGstInvoices: GstInvoiceItem[];
+  salesSummary: GstSectionSummary;
+  purchaseSummary: GstSectionSummary;
+  netGstLiability: number; // Output tax (Sales) - Input tax credit (Purchases)
+  nonGstSalesCount: number;
+  nonGstPurchaseCount: number;
+}
+
+/**
+ * Separates sales invoices from purchase invoices and isolates ONLY invoices that include GST
+ * for the specified statement period/month.
+ */
+export function extractGstReconciliationPackage(
+  salesInvoicesRaw: any[],
+  purchasesRaw: any[],
+  year: number,
+  month: number,
+  txns: NormalizedTransaction[] = []
+): GstReconciliationPackage {
+  const targetMonthKey = makeMonthKey(year, month);
+  const monthLabel = formatMonthLabel(year, month);
+
+  // Map reconciled transactions to calculate exact bank amounts
+  const txnsByBill = new Map<string, number>();
+  txns.forEach((t) => {
+    if (t.match_status === 'matched' && t.matched_id && t.matched_entity_type) {
+      const k = `${t.matched_entity_type}:${t.matched_id}`;
+      txnsByBill.set(k, round2((txnsByBill.get(k) || 0) + (t.matched_amount ?? t.amount)));
+    }
+  });
+
+  const salesGstInvoices: GstInvoiceItem[] = [];
+  let nonGstSalesCount = 0;
+
+  for (const inv of salesInvoicesRaw) {
+    if (inv.status === 'cancelled') continue;
+    const invDate = parseAnyDate(inv.custom_date || inv.created_at);
+    if (!invDate) continue;
+    const mKey = toMonthKey(invDate);
+    if (mKey !== targetMonthKey) continue;
+
+    const grandTotal = round2(Number(inv.grand_total || 0));
+    const cgst = round2(Number(inv.cgst || 0));
+    const sgst = round2(Number(inv.sgst_igst || 0));
+    const taxTotal = round2(Number(inv.tax_total || cgst + sgst));
+    const hasTaxAmount = taxTotal > 0 || cgst > 0 || sgst > 0;
+    const isExplicitGst = inv.is_gst === true || inv.is_gst === 'true';
+    const hasGstin = Boolean(inv.customer_gstin && String(inv.customer_gstin).trim().length >= 5);
+
+    const isGst = isExplicitGst || hasTaxAmount || hasGstin;
+
+    if (!isGst || (taxTotal === 0 && !hasGstin && !isExplicitGst)) {
+      nonGstSalesCount++;
+      continue;
+    }
+
+    const taxableAmount = round2(
+      inv.subtotal !== undefined && Number(inv.subtotal) > 0
+        ? Number(inv.subtotal)
+        : Math.max(0, grandTotal - taxTotal)
+    );
+
+    const bankPaid = txnsByBill.get(`invoice:${inv.id}`) || round2(Number(inv.reconciled_bank_amount || 0));
+    const basePaid = round2(Number(inv.manual_paid_amount || inv.advance_amount || 0));
+    const totalPaid = round2(basePaid + bankPaid);
+    const paymentStatus = computePaymentStatus(grandTotal, totalPaid);
+
+    salesGstInvoices.push({
+      id: inv.id,
+      invoiceNumber: inv.number || inv.id.slice(0, 8),
+      date: invDate,
+      dateStr: formatDateShort(invDate),
+      monthKey: mKey,
+      partyName: inv.customer_name || 'Customer',
+      partyGstin: String(inv.customer_gstin || '').trim(),
+      taxableAmount,
+      cgst,
+      sgst,
+      igst: 0,
+      taxTotal,
+      grandTotal,
+      paymentStatus,
+      reconciledBankAmount: bankPaid,
+      kind: 'sales',
+      isGst: true,
+      rawRecord: inv,
+    });
+  }
+
+  const purchaseGstInvoices: GstInvoiceItem[] = [];
+  let nonGstPurchaseCount = 0;
+
+  for (const pur of purchasesRaw) {
+    if (pur.status === 'rejected' || pur.status === 'extraction_failed') continue;
+    const purDate = parseAnyDate(pur.invoice?.invoice_date || pur.createdAt || pur.updatedAt);
+    if (!purDate) continue;
+    const mKey = toMonthKey(purDate);
+    if (mKey !== targetMonthKey) continue;
+
+    const grandTotal = round2(Number(pur.grandTotal || pur.amount || 0));
+    const taxAmount = round2(Number(pur.taxAmount || 0));
+    const vendorGstin = String(pur.vendor?.gst_number || '').trim();
+    const hasGstin = vendorGstin.length >= 5;
+    const isGst = taxAmount > 0 || hasGstin;
+
+    if (!isGst) {
+      nonGstPurchaseCount++;
+      continue;
+    }
+
+    const taxableAmount = round2(
+      pur.taxableAmount !== undefined && Number(pur.taxableAmount) > 0
+        ? Number(pur.taxableAmount)
+        : Math.max(0, grandTotal - taxAmount)
+    );
+
+    // Estimate CGST/SGST split for purchase tax amount
+    const halfTax = round2(taxAmount / 2);
+    const bankPaid = txnsByBill.get(`purchase:${pur.id}`) || round2(Number(pur.reconciled_bank_amount || 0));
+    const basePaid = round2(Number(pur.manual_paid_amount || pur.paid_amount || (pur.status === 'cleared' ? grandTotal : 0)));
+    const totalPaid = round2(basePaid + bankPaid);
+    const paymentStatus = computePaymentStatus(grandTotal, totalPaid);
+
+    purchaseGstInvoices.push({
+      id: pur.id,
+      invoiceNumber: pur.invoice?.invoice_number || pur.reference || pur.id.slice(0, 8),
+      date: purDate,
+      dateStr: formatDateShort(purDate),
+      monthKey: mKey,
+      partyName: pur.vendor?.name || 'Vendor',
+      partyGstin: vendorGstin,
+      taxableAmount,
+      cgst: halfTax,
+      sgst: round2(taxAmount - halfTax),
+      igst: 0,
+      taxTotal: taxAmount,
+      grandTotal,
+      paymentStatus,
+      reconciledBankAmount: bankPaid,
+      kind: 'purchase',
+      isGst: true,
+      rawRecord: pur,
+    });
+  }
+
+  // Sort by date ascending
+  salesGstInvoices.sort((a, b) => (a.date?.getTime() || 0) - (b.date?.getTime() || 0));
+  purchaseGstInvoices.sort((a, b) => (a.date?.getTime() || 0) - (b.date?.getTime() || 0));
+
+  const salesSummary: GstSectionSummary = {
+    count: salesGstInvoices.length,
+    taxableAmount: round2(salesGstInvoices.reduce((s, i) => s + i.taxableAmount, 0)),
+    cgst: round2(salesGstInvoices.reduce((s, i) => s + i.cgst, 0)),
+    sgst: round2(salesGstInvoices.reduce((s, i) => s + i.sgst, 0)),
+    igst: round2(salesGstInvoices.reduce((s, i) => s + i.igst, 0)),
+    taxTotal: round2(salesGstInvoices.reduce((s, i) => s + i.taxTotal, 0)),
+    grandTotal: round2(salesGstInvoices.reduce((s, i) => s + i.grandTotal, 0)),
+  };
+
+  const purchaseSummary: GstSectionSummary = {
+    count: purchaseGstInvoices.length,
+    taxableAmount: round2(purchaseGstInvoices.reduce((s, i) => s + i.taxableAmount, 0)),
+    cgst: round2(purchaseGstInvoices.reduce((s, i) => s + i.cgst, 0)),
+    sgst: round2(purchaseGstInvoices.reduce((s, i) => s + i.sgst, 0)),
+    igst: round2(purchaseGstInvoices.reduce((s, i) => s + i.igst, 0)),
+    taxTotal: round2(purchaseGstInvoices.reduce((s, i) => s + i.taxTotal, 0)),
+    grandTotal: round2(purchaseGstInvoices.reduce((s, i) => s + i.grandTotal, 0)),
+  };
+
+  const netGstLiability = round2(salesSummary.taxTotal - purchaseSummary.taxTotal);
+
+  return {
+    monthKey: targetMonthKey,
+    monthLabel,
+    year,
+    month,
+    salesGstInvoices,
+    purchaseGstInvoices,
+    salesSummary,
+    purchaseSummary,
+    netGstLiability,
+    nonGstSalesCount,
+    nonGstPurchaseCount,
+  };
+}
+
+/**
+ * Builds the Admin Review email HTML. Sent immediately when a statement is uploaded.
+ * Explicitly notifies the admin that auditor forwarding is held until approved.
+ */
+export function renderGstAdminReviewEmailHtml(
+  pkg: GstReconciliationPackage,
+  companyName = 'EcoTrophy Innovations',
+  reviewUrl = ''
+): { subject: string; html: string; text: string } {
+  const fmt = (n: number) => `₹${(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  const subject = `[Action Required] Review GST Invoices (${pkg.monthLabel}) — Sales & Purchases — ${companyName}`;
+
+  const salesRows =
+    pkg.salesGstInvoices.length === 0
+      ? `<tr><td colspan="8" style="padding:12px;text-align:center;color:#607C7B;">No GST sales invoices for this period.</td></tr>`
+      : pkg.salesGstInvoices
+          .map(
+            (s) => `
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;font-weight:600;color:#004D40;">${s.invoiceNumber}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;color:#607C7B;">${s.dateStr}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;color:#004D40;">${s.partyName}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;font-family:monospace;font-size:11px;color:#607C7B;">${s.partyGstin || 'Unregistered / B2C'}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;text-align:right;">${fmt(s.taxableAmount)}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;text-align:right;color:#006766;font-weight:600;">${fmt(s.taxTotal)}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;text-align:right;font-weight:700;">${fmt(s.grandTotal)}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;text-align:center;font-size:11px;font-weight:700;">${s.paymentStatus}</td>
+        </tr>`
+          )
+          .join('');
+
+  const purchaseRows =
+    pkg.purchaseGstInvoices.length === 0
+      ? `<tr><td colspan="7" style="padding:12px;text-align:center;color:#607C7B;">No GST purchase invoices for this period.</td></tr>`
+      : pkg.purchaseGstInvoices
+          .map(
+            (p) => `
+        <tr>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;font-weight:600;color:#004D40;">${p.invoiceNumber}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;color:#607C7B;">${p.dateStr}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;color:#004D40;">${p.partyName}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;font-family:monospace;font-size:11px;color:#607C7B;">${p.partyGstin || 'N/A'}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;text-align:right;">${fmt(p.taxableAmount)}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;text-align:right;color:#894C2D;font-weight:600;">${fmt(p.taxTotal)}</td>
+          <td style="padding:8px 10px;border-bottom:1px solid #e5ded3;text-align:right;font-weight:700;">${fmt(p.grandTotal)}</td>
+        </tr>`
+          )
+          .join('');
+
+  const actionUrl = reviewUrl || 'http://localhost:5173/reconciliation';
+
+  const html = `
+    <div style="font-family:Manrope,Arial,sans-serif;max-width:880px;margin:0 auto;padding:24px;background:#F3E9DD;color:#004D40;">
+      <div style="background:#ffffff;padding:28px;border-radius:14px;box-shadow:0 4px 12px rgba(0,0,0,0.05);">
+        
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #006766;padding-bottom:14px;margin-bottom:20px;">
+          <div>
+            <span style="background:#FFF3E0;color:#E65100;font-size:11px;font-weight:800;letter-spacing:1px;padding:4px 8px;border-radius:6px;text-transform:uppercase;">
+              ADMIN REVIEW REQUIRED
+            </span>
+            <h1 style="margin:8px 0 0 0;font-size:22px;color:#004D40;">${companyName}</h1>
+            <p style="margin:4px 0 0 0;font-size:14px;color:#607C7B;">
+              GST Invoices Review for Statement Period: <strong>${pkg.monthLabel}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div style="background:#E8F5E9;border-left:4px solid #2E7D32;padding:14px 18px;border-radius:8px;margin-bottom:20px;font-size:13px;line-height:1.5;color:#1B5E20;">
+          <strong>Statement Processed Successfully.</strong> The system has separated sales invoices from purchase invoices and filtered <strong>only invoices that include GST</strong> for your review.
+          <br>
+          <span style="font-weight:600;color:#C62828;">Notice: These invoices will NOT be forwarded to the auditor until you approve them.</span>
+        </div>
+
+        <!-- KPI Cards -->
+        <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:200px;background:#F9FBFB;border:1px solid #D8E4E3;border-radius:10px;padding:14px;">
+            <div style="font-size:11px;font-weight:700;color:#006766;text-transform:uppercase;">GST Sales (Outward)</div>
+            <div style="font-size:20px;font-weight:800;color:#004D40;margin:6px 0;">${fmt(pkg.salesSummary.grandTotal)}</div>
+            <div style="font-size:12px;color:#607C7B;">
+              ${pkg.salesSummary.count} Invoices | Output GST: <strong>${fmt(pkg.salesSummary.taxTotal)}</strong>
+            </div>
+          </div>
+
+          <div style="flex:1;min-width:200px;background:#F9FBFB;border:1px solid #D8E4E3;border-radius:10px;padding:14px;">
+            <div style="font-size:11px;font-weight:700;color:#894C2D;text-transform:uppercase;">GST Purchases (ITC)</div>
+            <div style="font-size:20px;font-weight:800;color:#004D40;margin:6px 0;">${fmt(pkg.purchaseSummary.grandTotal)}</div>
+            <div style="font-size:12px;color:#607C7B;">
+              ${pkg.purchaseSummary.count} Bills | Input Tax Credit: <strong>${fmt(pkg.purchaseSummary.taxTotal)}</strong>
+            </div>
+          </div>
+
+          <div style="flex:1;min-width:200px;background:#F9FBFB;border:1px solid #D8E4E3;border-radius:10px;padding:14px;">
+            <div style="font-size:11px;font-weight:700;color:#004D40;text-transform:uppercase;">Estimated Net GST</div>
+            <div style="font-size:20px;font-weight:800;color:${pkg.netGstLiability >= 0 ? '#006766' : '#2E7D32'};margin:6px 0;">
+              ${fmt(pkg.netGstLiability)}
+            </div>
+            <div style="font-size:12px;color:#607C7B;">
+              Output Tax minus Input Tax Credit
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 1: Sales Invoices -->
+        <div style="margin-bottom:28px;">
+          <h2 style="font-size:15px;color:#004D40;margin:0 0 10px 0;border-bottom:2px solid #006766;padding-bottom:6px;">
+            1. GST Sales Invoices (${pkg.salesSummary.count} Invoices)
+          </h2>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;background:#ffffff;">
+            <thead>
+              <tr style="background:#F3E9DD;color:#004D40;text-align:left;">
+                <th style="padding:8px 10px;">Invoice #</th>
+                <th style="padding:8px 10px;">Date</th>
+                <th style="padding:8px 10px;">Customer</th>
+                <th style="padding:8px 10px;">Customer GSTIN</th>
+                <th style="padding:8px 10px;text-align:right;">Taxable</th>
+                <th style="padding:8px 10px;text-align:right;">GST</th>
+                <th style="padding:8px 10px;text-align:right;">Grand Total</th>
+                <th style="padding:8px 10px;text-align:center;">Payment</th>
+              </tr>
+            </thead>
+            <tbody>${salesRows}</tbody>
+          </table>
+          ${pkg.nonGstSalesCount > 0 ? `<p style="font-size:11px;color:#607C7B;margin:6px 0 0 0;">* Excluded ${pkg.nonGstSalesCount} cash memo / non-GST bills from this tax review schedule.</p>` : ''}
+        </div>
+
+        <!-- Section 2: Purchase Invoices -->
+        <div style="margin-bottom:28px;">
+          <h2 style="font-size:15px;color:#004D40;margin:0 0 10px 0;border-bottom:2px solid #894C2D;padding-bottom:6px;">
+            2. GST Purchase Invoices (${pkg.purchaseSummary.count} Bills)
+          </h2>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;background:#ffffff;">
+            <thead>
+              <tr style="background:#F3E9DD;color:#004D40;text-align:left;">
+                <th style="padding:8px 10px;">Bill #</th>
+                <th style="padding:8px 10px;">Date</th>
+                <th style="padding:8px 10px;">Vendor</th>
+                <th style="padding:8px 10px;">Vendor GSTIN</th>
+                <th style="padding:8px 10px;text-align:right;">Taxable</th>
+                <th style="padding:8px 10px;text-align:right;">GST (ITC)</th>
+                <th style="padding:8px 10px;text-align:right;">Grand Total</th>
+              </tr>
+            </thead>
+            <tbody>${purchaseRows}</tbody>
+          </table>
+          ${pkg.nonGstPurchaseCount > 0 ? `<p style="font-size:11px;color:#607C7B;margin:6px 0 0 0;">* Excluded ${pkg.nonGstPurchaseCount} non-taxable / exempt vendor bills.</p>` : ''}
+        </div>
+
+        <!-- Admin Approval Call To Action -->
+        <div style="background:#F9FBFB;border:2px dashed #006766;border-radius:12px;padding:20px;text-align:center;margin-top:24px;">
+          <h3 style="margin:0 0 8px 0;color:#004D40;font-size:16px;">Ready to approve and forward to Auditor?</h3>
+          <p style="margin:0 0 16px 0;font-size:13px;color:#607C7B;">
+            Review all invoice line items and click below to approve. Once approved, the system will forward the official GST schedule to your Auditor / Chartered Accountant.
+          </p>
+          <a href="${actionUrl}" style="display:inline-block;background:#006766;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700;font-size:14px;">
+            Review & Approve in CRM
+          </a>
+        </div>
+
+        <p style="margin-top:24px;font-size:11px;color:#607C7B;text-align:center;">
+          Generated automatically by EcoBill Bank Reconciliation System. Confidential & intended solely for company administration.
+        </p>
+      </div>
+    </div>
+  `;
+
+  const text = `[ACTION REQUIRED] GST Invoices Review (${pkg.monthLabel}) - ${companyName}\n\n` +
+    `A bank statement has been uploaded. Sales and purchase invoices have been separated and filtered to include ONLY invoices with GST.\n\n` +
+    `GST Sales Invoices: ${pkg.salesSummary.count} (Total: ${fmt(pkg.salesSummary.grandTotal)}, Output Tax: ${fmt(pkg.salesSummary.taxTotal)})\n` +
+    `GST Purchase Invoices: ${pkg.purchaseSummary.count} (Total: ${fmt(pkg.purchaseSummary.grandTotal)}, Input Tax Credit: ${fmt(pkg.purchaseSummary.taxTotal)})\n` +
+    `Net GST Liability: ${fmt(pkg.netGstLiability)}\n\n` +
+    `NOTICE: These invoices will NOT be forwarded to the auditor until you approve them in the CRM.\n\n` +
+    `Review and approve here: ${actionUrl}`;
+
+  return { subject, html, text };
+}
+
+/**
+ * Builds the Auditor Package email HTML. Sent ONLY after the Admin explicitly approves.
+ */
+export function renderGstAuditorForwardEmailHtml(
+  pkg: GstReconciliationPackage,
+  companyName = 'EcoTrophy Innovations',
+  approvalInfo?: { approvedBy: string; approvedAt: Date | string; notes?: string }
+): { subject: string; html: string; text: string } {
+  const fmt = (n: number) => `₹${(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  const subject = `[Auditor Copy] Approved GST Invoices Reconciliation — ${pkg.monthLabel} — ${companyName}`;
+
+  const approvedByStr = approvalInfo?.approvedBy || 'Admin';
+  const approvedDateStr = approvalInfo?.approvedAt
+    ? formatDateShort(parseAnyDate(approvalInfo.approvedAt))
+    : formatDateShort(new Date());
+
+  const salesRows =
+    pkg.salesGstInvoices.length === 0
+      ? `<tr><td colspan="7" style="padding:10px;text-align:center;color:#607C7B;">No GST sales invoices for this period.</td></tr>`
+      : pkg.salesGstInvoices
+          .map(
+            (s) => `
+        <tr>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;font-weight:600;color:#004D40;">${s.invoiceNumber}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;color:#607C7B;">${s.dateStr}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;color:#004D40;">${s.partyName}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;font-family:monospace;font-size:11px;">${s.partyGstin || 'B2C / Unregistered'}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;text-align:right;">${fmt(s.taxableAmount)}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;text-align:right;color:#006766;font-weight:600;">${fmt(s.taxTotal)}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;text-align:right;font-weight:700;">${fmt(s.grandTotal)}</td>
+        </tr>`
+          )
+          .join('');
+
+  const purchaseRows =
+    pkg.purchaseGstInvoices.length === 0
+      ? `<tr><td colspan="7" style="padding:10px;text-align:center;color:#607C7B;">No GST purchase invoices for this period.</td></tr>`
+      : pkg.purchaseGstInvoices
+          .map(
+            (p) => `
+        <tr>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;font-weight:600;color:#004D40;">${p.invoiceNumber}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;color:#607C7B;">${p.dateStr}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;color:#004D40;">${p.partyName}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;font-family:monospace;font-size:11px;">${p.partyGstin || 'N/A'}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;text-align:right;">${fmt(p.taxableAmount)}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;text-align:right;color:#894C2D;font-weight:600;">${fmt(p.taxTotal)}</td>
+          <td style="padding:7px 10px;border-bottom:1px solid #e5ded3;text-align:right;font-weight:700;">${fmt(p.grandTotal)}</td>
+        </tr>`
+          )
+          .join('');
+
+  const html = `
+    <div style="font-family:Manrope,Arial,sans-serif;max-width:880px;margin:0 auto;padding:24px;background:#F3E9DD;color:#004D40;">
+      <div style="background:#ffffff;padding:28px;border-radius:14px;box-shadow:0 4px 12px rgba(0,0,0,0.05);">
+        
+        <div style="border-bottom:2px solid #006766;padding-bottom:14px;margin-bottom:20px;">
+          <span style="background:#E8F5E9;color:#2E7D32;font-size:11px;font-weight:800;letter-spacing:1px;padding:4px 8px;border-radius:6px;text-transform:uppercase;">
+            APPROVED FOR AUDIT & GST FILING
+          </span>
+          <h1 style="margin:8px 0 0 0;font-size:22px;color:#004D40;">${companyName}</h1>
+          <p style="margin:4px 0 0 0;font-size:14px;color:#607C7B;">
+            Verified GST Invoices Schedule for <strong>${pkg.monthLabel}</strong>
+          </p>
+        </div>
+
+        <div style="background:#F9FBFB;border-left:4px solid #006766;padding:12px 16px;border-radius:6px;margin-bottom:20px;font-size:13px;color:#004D40;">
+          <strong>Admin Verification Stamp:</strong> Approved by <strong>${approvedByStr}</strong> on <strong>${approvedDateStr}</strong>.
+          ${approvalInfo?.notes ? `<br><span style="color:#607C7B;margin-top:4px;display:block;">Admin Note: <em>"${approvalInfo.notes}"</em></span>` : ''}
+        </div>
+
+        <!-- Summary -->
+        <div style="display:flex;gap:12px;margin-bottom:24px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:200px;background:#F9FBFB;border:1px solid #D8E4E3;border-radius:10px;padding:14px;">
+            <div style="font-size:11px;font-weight:700;color:#006766;text-transform:uppercase;">GSTR-1 Outward Supplies (Sales)</div>
+            <div style="font-size:18px;font-weight:800;color:#004D40;margin:4px 0;">${fmt(pkg.salesSummary.grandTotal)}</div>
+            <div style="font-size:12px;color:#607C7B;">Taxable: ${fmt(pkg.salesSummary.taxableAmount)} | Tax: ${fmt(pkg.salesSummary.taxTotal)}</div>
+          </div>
+
+          <div style="flex:1;min-width:200px;background:#F9FBFB;border:1px solid #D8E4E3;border-radius:10px;padding:14px;">
+            <div style="font-size:11px;font-weight:700;color:#894C2D;text-transform:uppercase;">GSTR-2B/3B Inward Supplies (ITC)</div>
+            <div style="font-size:18px;font-weight:800;color:#004D40;margin:4px 0;">${fmt(pkg.purchaseSummary.grandTotal)}</div>
+            <div style="font-size:12px;color:#607C7B;">Taxable: ${fmt(pkg.purchaseSummary.taxableAmount)} | ITC: ${fmt(pkg.purchaseSummary.taxTotal)}</div>
+          </div>
+
+          <div style="flex:1;min-width:200px;background:#F9FBFB;border:1px solid #D8E4E3;border-radius:10px;padding:14px;">
+            <div style="font-size:11px;font-weight:700;color:#004D40;text-transform:uppercase;">Net GST Payable</div>
+            <div style="font-size:18px;font-weight:800;color:#004D40;margin:4px 0;">${fmt(pkg.netGstLiability)}</div>
+            <div style="font-size:12px;color:#607C7B;">Eligible Output minus Input</div>
+          </div>
+        </div>
+
+        <!-- Sales Schedule -->
+        <div style="margin-bottom:28px;">
+          <h2 style="font-size:15px;color:#004D40;margin:0 0 8px 0;border-bottom:2px solid #006766;padding-bottom:6px;">
+            Outward Supplies — Sales Invoices (${pkg.salesSummary.count} Records)
+          </h2>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr style="background:#F3E9DD;color:#004D40;text-align:left;">
+                <th style="padding:6px 10px;">Inv #</th>
+                <th style="padding:6px 10px;">Date</th>
+                <th style="padding:6px 10px;">Customer</th>
+                <th style="padding:6px 10px;">GSTIN</th>
+                <th style="padding:6px 10px;text-align:right;">Taxable</th>
+                <th style="padding:6px 10px;text-align:right;">GST</th>
+                <th style="padding:6px 10px;text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>${salesRows}</tbody>
+          </table>
+        </div>
+
+        <!-- Purchase Schedule -->
+        <div style="margin-bottom:28px;">
+          <h2 style="font-size:15px;color:#004D40;margin:0 0 8px 0;border-bottom:2px solid #894C2D;padding-bottom:6px;">
+            Inward Supplies — Purchase Invoices (${pkg.purchaseSummary.count} Records)
+          </h2>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr style="background:#F3E9DD;color:#004D40;text-align:left;">
+                <th style="padding:6px 10px;">Bill #</th>
+                <th style="padding:6px 10px;">Date</th>
+                <th style="padding:6px 10px;">Vendor</th>
+                <th style="padding:6px 10px;">GSTIN</th>
+                <th style="padding:6px 10px;text-align:right;">Taxable</th>
+                <th style="padding:6px 10px;text-align:right;">ITC (GST)</th>
+                <th style="padding:6px 10px;text-align:right;">Total</th>
+              </tr>
+            </thead>
+            <tbody>${purchaseRows}</tbody>
+          </table>
+        </div>
+
+        <p style="margin-top:24px;font-size:11px;color:#607C7B;text-align:center;">
+          Verified and forwarded by EcoBill Reconciliation System upon Admin approval.
+        </p>
+      </div>
+    </div>
+  `;
+
+  const text = `APPROVED GST INVOICES RECONCILIATION (${pkg.monthLabel}) - ${companyName}\n\n` +
+    `Approved By: ${approvedByStr} on ${approvedDateStr}\n` +
+    (approvalInfo?.notes ? `Admin Note: ${approvalInfo.notes}\n\n` : '\n') +
+    `GSTR-1 Outward Supplies: ${pkg.salesSummary.count} Invoices | Taxable: ${fmt(pkg.salesSummary.taxableAmount)} | GST: ${fmt(pkg.salesSummary.taxTotal)} | Total: ${fmt(pkg.salesSummary.grandTotal)}\n` +
+    `GSTR-2B/3B Inward Supplies: ${pkg.purchaseSummary.count} Bills | Taxable: ${fmt(pkg.purchaseSummary.taxableAmount)} | ITC: ${fmt(pkg.purchaseSummary.taxTotal)} | Total: ${fmt(pkg.purchaseSummary.grandTotal)}\n` +
+    `Net GST Payable: ${fmt(pkg.netGstLiability)}\n`;
 
   return { subject, html, text };
 }

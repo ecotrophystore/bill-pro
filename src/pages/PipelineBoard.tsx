@@ -62,6 +62,7 @@ import {
   RotateCcw,
   Factory,
   Printer,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
@@ -100,6 +101,9 @@ import {
   openWhatsAppWebDirect,
   runAutoStageMoveWithToast,
   stageRequiresReason,
+  stageRequiresDeadline,
+  isDesignStage,
+  isProductionStage,
 } from '../services/stageNotificationService';
 import { PipelineQuickChatModal } from '../components/Pipeline/PipelineQuickChatModal';
 import { FollowupAutomationModal } from '../components/Pipeline/FollowupAutomationModal';
@@ -287,6 +291,51 @@ function getReminderBadge(reminder: any): { text: string; tone: string; isOverdu
   };
 }
 
+function getLeadIdleDays(lead: Lead): number {
+  const ts = (lead as any).stageEnteredAt || lead.updated_at || lead.created_at;
+  if (!ts) return 0;
+  const d =
+    typeof (ts as any).toDate === 'function'
+      ? (ts as any).toDate()
+      : typeof (ts as any).seconds === 'number'
+        ? new Date((ts as any).seconds * 1000)
+        : new Date(ts as any);
+  if (isNaN(d.getTime())) return 0;
+  const diffMs = Date.now() - d.getTime();
+  return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+}
+
+function isLeadStalled(lead: Lead): boolean {
+  if (lead.status === 'completed' || lead.status === 'lost_cancelled') return false;
+  return getLeadIdleDays(lead) >= 3;
+}
+
+function isLeadActionNeeded(lead: Lead): boolean {
+  if (lead.status === 'completed' || lead.status === 'lost_cancelled') return false;
+  const stage = lead.status || '';
+  const isActionStage =
+    stage === 'quotation_sent' ||
+    stage === 'follow_up' ||
+    stage === 'design_approval' ||
+    stage === 'requirement_collection' ||
+    (lead as any).design_status === 'proof_sent' ||
+    (lead as any).design_status === 'revisions_requested';
+  return isActionStage || Boolean(lead.active_reminder);
+}
+
+function isLeadReadyToBill(lead: Lead): boolean {
+  if (lead.status === 'completed' || lead.status === 'lost_cancelled') return false;
+  const stage = lead.status || '';
+  return (
+    stage === 'ready_for_dispatch' ||
+    stage === 'dispatch' ||
+    stage === 'delivered' ||
+    stage === 'advance_payment' ||
+    stage === 'full_payment' ||
+    (lead as any).production_status === 'packed'
+  );
+}
+
 function normalizePipeline(pipeline: any): Pipeline {
   const isDesign = pipeline?.id === 'design_pipeline' || pipeline?.pipeline_type === 'design';
   const isProduction = pipeline?.id === 'production_pipeline' || pipeline?.pipeline_type === 'production';
@@ -360,6 +409,7 @@ export default function PipelineBoard() {
   const [qualificationFilter, setQualificationFilter] = useState('all');
   const [salesPersonFilter, setSalesPersonFilter] = useState('all');
   const [phaseFilter, setPhaseFilter] = useState('all');
+  const [flightDeckFilter, setFlightDeckFilter] = useState<'all' | 'stalled' | 'action_needed' | 'ready_to_bill'>('all');
   const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
   const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>({});
 
@@ -370,6 +420,25 @@ export default function PipelineBoard() {
   const { dbUser } = useAuth();
   const isAdmin = isAdminUser(dbUser);
   const [showAssignmentModal, setShowAssignmentModal] = useState(false);
+  const [showToolsMenu, setShowToolsMenu] = useState(false);
+  const [showDuplicatesModal, setShowDuplicatesModal] = useState(false);
+
+  // Detect duplicate leads (by normalized 10-digit phone or exact name+company)
+  const duplicateGroups = useMemo(() => {
+    const groups: Record<string, Lead[]> = {};
+    leads.forEach((l) => {
+      const digits = (l.phone || '').replace(/\D/g, '');
+      const phoneKey = digits.length >= 10 ? digits.slice(-10) : '';
+      const nameKey = (l.name || '').trim().toLowerCase();
+      const key = phoneKey ? `phone:${phoneKey}` : nameKey ? `name:${nameKey}` : '';
+      if (!key) return;
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(l);
+    });
+    return Object.entries(groups)
+      .filter(([, arr]) => arr.length > 1)
+      .map(([key, arr]) => ({ key, leads: arr }));
+  }, [leads]);
 
   // Stage Change Confirmation Modal State
   const [confirmModalState, setConfirmModalState] = useState<{
@@ -728,6 +797,17 @@ export default function PipelineBoard() {
         }
       }
 
+      // Filter by Morning Flight Deck Triage
+      if (flightDeckFilter === 'stalled' && !isLeadStalled(lead)) {
+        return;
+      }
+      if (flightDeckFilter === 'action_needed' && !isLeadActionNeeded(lead)) {
+        return;
+      }
+      if (flightDeckFilter === 'ready_to_bill' && !isLeadReadyToBill(lead)) {
+        return;
+      }
+
       list.push(lead);
 
       const statusKey = isDesignPipeline
@@ -754,7 +834,64 @@ export default function PipelineBoard() {
     qualificationFilter,
     salesPersonFilter,
     phaseFilter,
+    flightDeckFilter,
   ]);
+
+  // Morning Flight Deck stats (computed across visible pipeline leads regardless of current flight deck filter)
+  const flightDeckStats = useMemo(() => {
+    let stalledCount = 0;
+    let stalledVal = 0;
+    let actionCount = 0;
+    let actionVal = 0;
+    let readyCount = 0;
+    let readyVal = 0;
+
+    leads.forEach((l) => {
+      // Check pipeline matching
+      let matches = false;
+      if (isDesignPipeline) {
+        matches =
+          l.pipeline_id === 'design_pipeline' ||
+          l.status === 'design_stage' ||
+          l.status === 'design_approval' ||
+          Boolean((l as any).design_person);
+      } else if (isProductionPipeline) {
+        matches =
+          l.pipeline_id === 'production_pipeline' ||
+          l.status === 'production' ||
+          l.status === 'quality_check' ||
+          l.status === 'ready_for_dispatch' ||
+          Boolean((l as any).production_person);
+      } else {
+        const leadPipeId = l.pipeline_id || 'regular_order';
+        matches =
+          leadPipeId === activePipeline.id ||
+          (activePipeline.id === 'regular_order' && (!leadPipeId || leadPipeId === 'default'));
+      }
+
+      if (!matches) return;
+
+      const val = Number(l.value) || 0;
+      if (isLeadStalled(l)) {
+        stalledCount++;
+        stalledVal += val;
+      }
+      if (isLeadActionNeeded(l)) {
+        actionCount++;
+        actionVal += val;
+      }
+      if (isLeadReadyToBill(l)) {
+        readyCount++;
+        readyVal += val;
+      }
+    });
+
+    return {
+      stalled: { count: stalledCount, value: stalledVal },
+      action: { count: actionCount, value: actionVal },
+      ready: { count: readyCount, value: readyVal },
+    };
+  }, [leads, activePipeline, isDesignPipeline, isProductionPipeline]);
 
   // Displayed stages based on phase filter
   const displayedStages = useMemo(() => {
@@ -982,10 +1119,24 @@ export default function PipelineBoard() {
     if (
       !isDesignPipeline &&
       !isProductionPipeline &&
-      (targetStageId === 'requirement_design_finalization' || targetStageId === 'design_stage')
+      (targetStageId === 'requirement_design_finalization' ||
+        targetStageId === 'design_stage' ||
+        targetStageId === 'concept_creation' ||
+        isDesignStage(targetStageId, activePipeline.id))
     ) {
       setSubmitDesignTargetStage(targetStageId);
       setSubmitDesignModalLead(lead);
+      return;
+    }
+
+    // Block stage change to Production if production deadline is missing
+    if (
+      isProductionStage(targetStageId, activePipeline.id) &&
+      (!lead.production_deadline || !lead.production_deadline.trim())
+    ) {
+      toast.error('The design team must enter a production deadline before moving an order to the Production stage.');
+      setSelectedProductionSpecsMode('edit');
+      setSelectedProductionSpecsLead(lead);
       return;
     }
 
@@ -997,6 +1148,19 @@ export default function PipelineBoard() {
       id: targetStageId,
       label: targetStageId,
     };
+
+    // Block automatic move if required deadline is missing; open confirm modal instead
+    const deadlineCheck = stageRequiresDeadline(toStage, lead, activePipeline.id);
+    if (deadlineCheck.isBlocked) {
+      toast.error(deadlineCheck.message || 'Required deadline is missing.');
+      setConfirmModalState({
+        isOpen: true,
+        lead,
+        fromStage,
+        toStage,
+      });
+      return;
+    }
 
     let effectiveMode = toStage.move_prompt_mode || stageMoveMode;
     if (!toStage.move_prompt_mode && stageMoveMode === 'ask') {
@@ -1144,180 +1308,364 @@ export default function PipelineBoard() {
   return (
     <div className="space-y-5 animate-fade-in max-w-full">
       {/* Top Header & Global Actions */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-2">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">CRM Workspace</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary-dark font-bold border border-primary/20 flex items-center gap-1 shrink-0">
-              <CheckCircle2 size={11} className="text-primary" /> Active Pipeline
-            </span>
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 mb-1">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-primary-dark">
+              Pipeline
+            </h1>
+            {totalPipelineLeads > 0 && (
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                {totalPipelineLeads} deals &bull; ₹{totalPipelineValue.toLocaleString('en-IN')}
+              </span>
+            )}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-primary-dark mt-1">Pipeline Board</h1>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
+        <div className="flex items-center gap-2 flex-wrap w-full md:w-auto justify-between md:justify-end">
           {/* View Mode Switcher (Kanban vs Table) */}
-          <div className="flex items-center p-1 bg-surface rounded-xl border border-shadow-darker/20 shadow-neo-surface">
+          <div className="flex items-center p-0.5 bg-surface rounded-xl border border-shadow-darker/20 shadow-neo-surface">
             <button
               type="button"
               onClick={() => setViewMode('kanban')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all ${viewMode === 'kanban'
-                ? 'bg-primary text-surface shadow-sm'
-                : 'text-secondary hover:text-primary-dark'
-                }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                viewMode === 'kanban'
+                  ? 'bg-primary text-surface shadow-sm'
+                  : 'text-secondary hover:text-primary-dark'
+              }`}
             >
-              <Columns3 size={14} /> Kanban
+              <Columns3 size={13} /> Kanban
             </button>
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all ${viewMode === 'table'
-                ? 'bg-primary text-surface shadow-sm'
-                : 'text-secondary hover:text-primary-dark'
-                }`}
-            >
-              <LayoutList size={14} /> Table
-            </button>
-          </div>
-
-          {/* Stage Move Option: Ask (With/Without Message), Auto-Send, or No Message */}
-          <div
-            className="flex items-center rounded-xl border border-shadow-darker/20 bg-surface p-0.5 shadow-xs text-xs"
-            title="Configure stage transition behavior"
-          >
-            <button
-              type="button"
-              onClick={() => setStageMoveMode('ask')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${stageMoveMode === 'ask'
-                ? 'bg-primary text-white shadow-xs'
-                : 'text-secondary hover:text-primary-dark'
-                }`}
-              title="Ask 'With Message' or 'Without Message' whenever a lead is moved"
-            >
-              <MessageSquare size={13} />
-              <span>Ask on Move</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setStageMoveMode('auto_send')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${stageMoveMode === 'auto_send'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-secondary hover:text-primary-dark'
-                }`}
-              title="Auto-send WhatsApp update and move stage immediately"
-            >
-              <Send size={13} />
-              <span>Auto-Send</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setStageMoveMode('without_message')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all ${stageMoveMode === 'without_message'
-                ? 'bg-slate-700 text-white shadow-xs'
-                : 'text-secondary hover:text-primary-dark'
-                }`}
-              title="Move stage without sending any message"
-            >
-              <CheckCircle2 size={13} />
-              <span>No Message</span>
-            </button>
-          </div>
-
-          {/* 7:30 AM Automated Follow-Up Toggle & Modal Opener */}
-          <button
-            type="button"
-            onClick={() => setShowFollowupModal(true)}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-xs ${followupConfig.enabled
-              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
-              : 'bg-surface text-secondary border-shadow-darker/20 hover:text-primary-dark'
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                viewMode === 'table'
+                  ? 'bg-primary text-surface shadow-sm'
+                  : 'text-secondary hover:text-primary-dark'
               }`}
-            title="Configure or test 7:30 AM Automated WhatsApp Follow-up to leads in Follow-up stage"
-          >
-            <Clock size={13} className={followupConfig.enabled ? 'text-emerald-500 animate-pulse' : 'text-secondary'} />
-            <span className="hidden sm:inline">7:30 AM Follow-Up:</span>
-            <span className="sm:hidden">7:30 AM:</span>
-            <span
-              className={`font-extrabold px-1.5 py-0.2 rounded text-[10px] ${followupConfig.enabled
-                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
-                : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
-                }`}
             >
-              {followupConfig.enabled ? 'ON' : 'OFF'}
-            </span>
-          </button>
+              <LayoutList size={13} /> Table
+            </button>
+          </div>
 
-          {isAdmin && (
+          {/* Workflow Automation & Tools Popover Trigger */}
+          <div className="relative">
             <button
               type="button"
-              onClick={() => setShowAssignmentModal(true)}
-              className="neo-btn text-xs px-3 py-2 inline-flex items-center gap-1.5 font-bold text-primary-dark"
-              title="Configure routing rules"
+              onClick={() => setShowToolsMenu((prev) => !prev)}
+              className={`neo-btn text-xs px-3 py-1.5 inline-flex items-center gap-1.5 font-bold transition-all ${
+                showToolsMenu ? 'bg-primary/10 text-primary border-primary/30' : 'text-primary-dark'
+              }`}
+              title="Workflow Automation, 7:30 AM follow-up & routing settings"
             >
-              <GitBranch size={14} className="text-primary" /> Auto-Assign
+              <SlidersHorizontal size={13} className="text-primary" />
+              <span>Tools</span>
+              {followupConfig.enabled && (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              )}
             </button>
-          )}
-          <button
-            onClick={handleExportExcel}
-            className="neo-btn text-xs px-3 py-2 inline-flex items-center gap-1.5 font-bold text-primary-dark"
-          >
-            <Download size={14} className="text-secondary" /> Export
-          </button>
+
+            {/* Dropdown Menu */}
+            {showToolsMenu && (
+              <div
+                className="absolute right-0 mt-2 w-72 bg-surface rounded-2xl border border-shadow-darker/25 shadow-neo-raised p-3 z-50 space-y-3 animate-fade-in"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between pb-2 border-b border-shadow-darker/10">
+                  <span className="text-xs font-black text-primary-dark">Workflow &amp; Tools</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowToolsMenu(false)}
+                    className="p-1 rounded-lg text-secondary hover:text-primary-dark"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+
+                {/* Stage move prompt mode */}
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-bold text-secondary uppercase tracking-wider">
+                    Stage Move WhatsApp Mode
+                  </span>
+                  <div className="grid grid-cols-3 gap-1 bg-surface-hover/50 p-1 rounded-xl border border-shadow-darker/15 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setStageMoveMode('ask')}
+                      className={`py-1 rounded-lg font-bold transition-all ${
+                        stageMoveMode === 'ask' ? 'bg-primary text-white shadow-xs' : 'text-secondary'
+                      }`}
+                    >
+                      Ask
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStageMoveMode('auto_send')}
+                      className={`py-1 rounded-lg font-bold transition-all ${
+                        stageMoveMode === 'auto_send' ? 'bg-emerald-600 text-white shadow-xs' : 'text-secondary'
+                      }`}
+                    >
+                      Auto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStageMoveMode('without_message')}
+                      className={`py-1 rounded-lg font-bold transition-all ${
+                        stageMoveMode === 'without_message' ? 'bg-slate-700 text-white shadow-xs' : 'text-secondary'
+                      }`}
+                    >
+                      Quiet
+                    </button>
+                  </div>
+                </div>
+
+                {/* 7:30 AM follow-up automation */}
+                <div className="pt-2 border-t border-shadow-darker/10 flex items-center justify-between">
+                  <div className="text-left">
+                    <div className="text-xs font-bold text-primary-dark">7:30 AM Auto Follow-Up</div>
+                    <div className="text-[10px] text-secondary">WhatsApp pending follow-up leads</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowFollowupModal(true);
+                      setShowToolsMenu(false);
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border ${
+                      followupConfig.enabled
+                        ? 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30'
+                        : 'bg-surface text-secondary border-shadow-darker/20'
+                    }`}
+                  >
+                    {followupConfig.enabled ? 'Config (ON)' : 'Enable'}
+                  </button>
+                </div>
+
+                {/* Auto Assign */}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAssignmentModal(true);
+                      setShowToolsMenu(false);
+                    }}
+                    className="w-full neo-btn text-xs !py-1.5 flex items-center justify-center gap-1.5 font-bold text-primary-dark"
+                  >
+                    <GitBranch size={13} className="text-primary" /> Auto-Assign Rules
+                  </button>
+                )}
+
+                {/* Export Excel */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleExportExcel();
+                    setShowToolsMenu(false);
+                  }}
+                  className="w-full neo-btn text-xs !py-1.5 flex items-center justify-center gap-1.5 font-bold text-primary-dark"
+                >
+                  <Download size={13} className="text-secondary" /> Export Pipeline to Excel
+                </button>
+              </div>
+            )}
+          </div>
+
           <Link
             to="/leads/new"
-            className="neo-btn-primary text-xs px-4 py-2 inline-flex items-center gap-1.5 font-bold text-surface shadow-md"
+            className="neo-btn-primary text-xs px-3.5 py-1.5 inline-flex items-center gap-1.5 font-bold text-surface shadow-xs"
           >
-            <UserPlus size={14} /> + Lead
+            <UserPlus size={13} /> + Lead
           </Link>
         </div>
       </div>
 
-      {/* Pipeline Tab Switcher (Small / Regular / Bulk / Custom / Design) */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-2 bg-surface rounded-2xl border border-shadow-darker/20 shadow-neo-surface w-full min-w-0">
-        <div className="w-full sm:flex-1 flex items-center gap-2 overflow-x-auto py-0.5 custom-sidebar-scrollbar snap-x">
-          {visiblePipelines.map((pipe) => {
-            const isSelected = pipe.id === activePipeline.id;
-            const isDesign = pipe.id === 'design_pipeline' || pipe.pipeline_type === 'design';
-            const isProd = pipe.id === 'production_pipeline' || pipe.pipeline_type === 'production';
-            return (
-              <button
-                key={pipe.id}
-                onClick={() => handleSelectPipeline(pipe.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all flex items-center gap-2 shrink-0 snap-start ${isSelected
-                  ? 'bg-primary text-surface shadow-sm'
-                  : 'text-secondary hover:text-primary-dark hover:bg-shadow-darker/10'
+      {/* Pipeline Tab Switcher (Sleek Segment Pills) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto py-1 custom-sidebar-scrollbar snap-x w-full">
+        {visiblePipelines.map((pipe) => {
+          const isSelected = pipe.id === activePipeline.id;
+          const isDesign = pipe.id === 'design_pipeline' || pipe.pipeline_type === 'design';
+          const isProd = pipe.id === 'production_pipeline' || pipe.pipeline_type === 'production';
+          return (
+            <button
+              key={pipe.id}
+              onClick={() => handleSelectPipeline(pipe.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 snap-start border ${
+                isSelected
+                  ? 'bg-primary text-white border-primary shadow-xs'
+                  : 'bg-surface text-secondary hover:text-primary-dark border-shadow-darker/15 hover:bg-shadow-darker/10'
+              }`}
+            >
+              {isDesign && <Palette size={12} className={isSelected ? 'text-white' : 'text-primary'} />}
+              {isProd && <Factory size={12} className={isSelected ? 'text-white' : 'text-primary'} />}
+              <span>{pipe.name}</span>
+              {pipe.scenario && (
+                <span
+                  className={`text-[9px] px-1.5 py-0.2 rounded font-medium ${
+                    isSelected ? 'bg-white/20 text-white' : 'bg-shadow-darker/15 text-secondary'
                   }`}
-              >
-                {isDesign && <Palette size={13} className={isSelected ? 'text-white' : 'text-primary'} />}
-                {isProd && <Factory size={13} className={isSelected ? 'text-white' : 'text-primary'} />}
-                <span>{pipe.name}</span>
-                {pipe.scenario && (
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded font-bold ${isSelected ? 'bg-surface/20 text-surface' : 'bg-shadow-darker/20 text-secondary'
-                      }`}
-                  >
-                    {pipe.scenario}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                >
+                  {pipe.scenario}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Unified Search, Morning Radar Triage, and Aligned Filters */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 p-2 bg-surface rounded-2xl border border-shadow-darker/20 shadow-neo-surface">
+        {/* Left: Quick Search */}
+        <div className="relative flex-1 min-w-[200px]">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" />
+          <input
+            type="text"
+            placeholder="Search by customer, phone, company, event..."
+            className="neo-input !py-1.5 !pl-8.5 !text-xs w-full"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary hover:text-primary-dark"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
 
-        {/* Pipeline Quick Summary */}
-        <div className="flex items-center gap-3 text-xs font-bold px-2 py-1 text-secondary shrink-0">
-          <span>
-            Deals: <strong className="text-primary-dark">{totalPipelineLeads}</strong>
-          </span>
-          {totalPipelineValue > 0 && (
-            <span>
-              Value:{' '}
-              <strong className="text-primary font-black">₹{totalPipelineValue.toLocaleString('en-IN')}</strong>
-            </span>
+        {/* Center: Morning Radar Quick Triage Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-sidebar-scrollbar shrink-0">
+          <button
+            type="button"
+            onClick={() => setFlightDeckFilter((prev) => (prev === 'stalled' ? 'all' : 'stalled'))}
+            className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shrink-0 ${
+              flightDeckFilter === 'stalled'
+                ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
+                : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20 hover:bg-rose-500/20'
+            }`}
+            title="Deals idle for 3+ days without movement"
+          >
+            <Clock size={12} className={flightDeckFilter === 'stalled' ? 'text-white' : 'text-rose-600'} />
+            <span>Stalled ({flightDeckStats.stalled.count})</span>
+            {flightDeckStats.stalled.value > 0 && (
+              <span className="text-[10px] font-black opacity-90">
+                ₹{(flightDeckStats.stalled.value / 1000).toFixed(0)}k
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFlightDeckFilter((prev) => (prev === 'action_needed' ? 'all' : 'action_needed'))}
+            className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shrink-0 ${
+              flightDeckFilter === 'action_needed'
+                ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
+                : 'bg-amber-500/10 text-amber-800 dark:text-amber-400 border-amber-500/20 hover:bg-amber-500/20'
+            }`}
+            title="Awaiting quote reply, artwork approval, or follow-up"
+          >
+            <MessageSquare size={12} className={flightDeckFilter === 'action_needed' ? 'text-white' : 'text-amber-700'} />
+            <span>Follow-Up ({flightDeckStats.action.count})</span>
+            {flightDeckStats.action.value > 0 && (
+              <span className="text-[10px] font-black opacity-90">
+                ₹{(flightDeckStats.action.value / 1000).toFixed(0)}k
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFlightDeckFilter((prev) => (prev === 'ready_to_bill' ? 'all' : 'ready_to_bill'))}
+            className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shrink-0 ${
+              flightDeckFilter === 'ready_to_bill'
+                ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20'
+            }`}
+            title="Orders ready for dispatch, packing, or balance invoice payment"
+          >
+            <CheckCircle2 size={12} className={flightDeckFilter === 'ready_to_bill' ? 'text-white' : 'text-emerald-600'} />
+            <span>Ready to Bill ({flightDeckStats.ready.count})</span>
+            {flightDeckStats.ready.value > 0 && (
+              <span className="text-[10px] font-black opacity-90">
+                ₹{(flightDeckStats.ready.value / 1000).toFixed(0)}k
+              </span>
+            )}
+          </button>
+
+          {flightDeckFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setFlightDeckFilter('all')}
+              className="text-[11px] font-extrabold text-secondary hover:text-primary-dark underline px-1.5 shrink-0"
+            >
+              Clear Radar
+            </button>
+          )}
+        </div>
+
+        {/* Right: Aligned Rep Filter & Reset */}
+        <div className="flex items-center gap-2 shrink-0">
+          <select
+            aria-label="Filter by assigned team member"
+            className="neo-input !py-1 !px-2.5 !text-xs cursor-pointer"
+            value={salesPersonFilter}
+            onChange={(e) => setSalesPersonFilter(e.target.value)}
+          >
+            <option value="all">All Team</option>
+            <option value="my_leads">My Leads</option>
+            <option value="unassigned">Unassigned</option>
+            {salesPersons.map((rep) => (
+              <option key={rep} value={rep}>
+                {rep}
+              </option>
+            ))}
+          </select>
+
+          {(searchQuery ||
+            urgencyFilter !== 'all' ||
+            qualificationFilter !== 'all' ||
+            salesPersonFilter !== 'all' ||
+            phaseFilter !== 'all' ||
+            flightDeckFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setUrgencyFilter('all');
+                setQualificationFilter('all');
+                setSalesPersonFilter('all');
+                setPhaseFilter('all');
+                setFlightDeckFilter('all');
+              }}
+              className="text-xs text-tertiary hover:text-primary-dark font-extrabold px-1 underline shrink-0"
+            >
+              Reset
+            </button>
           )}
         </div>
       </div>
 
-      {/* Bulk vs Regular Orders Stage Distribution Summary */}
+      {/* Duplicate Lead Alert Banner (New & Old Leads) */}
+      {duplicateGroups.length > 0 && (
+        <div className="p-2.5 px-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-amber-900 dark:text-amber-300 font-bold">
+            <CircleAlert size={15} className="text-amber-600 shrink-0" />
+            <span>
+              {duplicateGroups.length} Duplicate Lead {duplicateGroups.length === 1 ? 'Group' : 'Groups'} Detected (including old leads)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowDuplicatesModal(true)}
+            className="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-[11px] shadow-xs transition-all shrink-0"
+          >
+            Review &amp; Delete Duplicates
+          </button>
+        </div>
+      )}
+
+      {/* Bulk vs Regular Orders Stage Distribution Summary (Collapsed by Default) */}
       <OrderTypeStageSummary
         leads={leads}
         stages={activeStages}
@@ -1331,250 +1679,119 @@ export default function PipelineBoard() {
         dbUser={dbUser}
       />
 
-      {/* Stage Jump Navigator Ribbon (or Design/Production Sub-Workflow Banner) */}
+      {/* Sub-Workflow Banner or Sleek Phase Stepper */}
       {isDesignPipeline ? (
-        <div className="p-3.5 bg-surface rounded-2xl border border-shadow-darker/30 shadow-neo-surface flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+        <div className="p-3 bg-surface rounded-2xl border border-shadow-darker/30 shadow-neo-surface flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center font-black shadow-sm shrink-0">
-              <Palette size={18} />
+            <div className="w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center font-black shadow-sm shrink-0">
+              <Palette size={16} />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-black text-primary-dark uppercase tracking-wider">
-                  Dedicated Design Pipeline &amp; Sub-Workflow
+                  Design Pipeline &amp; Sub-Workflow
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary-dark font-extrabold border border-primary/20">
                   {filteredLeadsList.length} Active Leads in Design
                 </span>
               </div>
-              <p className="text-xs text-secondary mt-0.5">
-                Moving a design card to <strong>Final Artwork / Vector Ready</strong> automatically marks artwork approved and advances the sales lead to Quotation Sent.
+              <p className="text-[11px] text-secondary mt-0.5">
+                Moving artwork to <strong>Final Artwork / Vector Ready</strong> automatically advances the sales lead to Quotation Sent.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
-            {(isAdmin || dbUser?.role === 'design') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingStages([...activeStages]);
-                  setShowManageStagesModal(true);
-                }}
-                className="neo-btn text-xs px-3.5 py-2 inline-flex items-center gap-1.5 font-bold text-primary-dark hover:text-primary border border-shadow-darker/30 shadow-xs"
-                title="Add new stages, rename, or reorder design pipeline stages"
-              >
-                <Pencil size={13} className="text-primary" />
-                <span>Manage Design Stages</span>
-              </button>
-            )}
-          </div>
+          {(isAdmin || dbUser?.role === 'design') && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingStages([...activeStages]);
+                setShowManageStagesModal(true);
+              }}
+              className="neo-btn text-xs px-3 py-1.5 inline-flex items-center gap-1.5 font-bold text-primary-dark hover:text-primary"
+            >
+              <Pencil size={12} className="text-primary" />
+              <span>Manage Stages</span>
+            </button>
+          )}
         </div>
       ) : isProductionPipeline ? (
-        <div className="p-3.5 bg-surface rounded-2xl border border-shadow-darker/30 shadow-neo-surface flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+        <div className="p-3 bg-surface rounded-2xl border border-shadow-darker/30 shadow-neo-surface flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-600 to-orange-600 text-white flex items-center justify-center font-black shadow-sm shrink-0">
-              <Factory size={18} />
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-600 to-orange-600 text-white flex items-center justify-center font-black shadow-sm shrink-0">
+              <Factory size={16} />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-black text-amber-950 uppercase tracking-wider">
-                  🏭 Dedicated Production &amp; Manufacturing Sub-Workflow
+                  Production &amp; Manufacturing
                 </span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold border border-amber-200">
                   {filteredLeadsList.length} Orders in Production
                 </span>
               </div>
-              <p className="text-xs text-secondary mt-0.5">
-                Manage material blanks, laser/UV engraving, assembly, QC, and box packing. Advancing to <strong>Ready for Dispatch</strong> updates the sales lead for dispatch hand-off.
+              <p className="text-[11px] text-secondary mt-0.5">
+                Manage blanks, engraving, assembly, and packing. Moving to <strong>Ready for Dispatch</strong> updates the sales lead.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
-            {(isAdmin || dbUser?.role === 'production') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingStages([...activeStages]);
-                  setShowManageStagesModal(true);
-                }}
-                className="neo-btn text-xs px-3.5 py-2 inline-flex items-center gap-1.5 font-bold text-amber-950 bg-white hover:bg-amber-50 border border-amber-200 shadow-xs"
-                title="Add new stages, rename, or reorder manufacturing stages"
-              >
-                <Pencil size={13} className="text-amber-600" />
-                <span>⚙️ Manage Production Stages</span>
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="p-3 bg-surface rounded-2xl border border-shadow-darker/20 shadow-neo-surface space-y-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 text-xs font-black text-primary-dark">
-              <Layers size={14} className="text-primary" />
-              <span>Phase Navigator</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <select
-                aria-label="Focus on specific phase"
-                className="neo-input !py-1 !px-2.5 !text-xs font-bold text-primary-dark"
-                value={phaseFilter}
-                onChange={(e) => setPhaseFilter(e.target.value)}
-              >
-                <option value="all">All Phases ({activeStages.length} Stages)</option>
-                {STAGE_PHASES.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-0.5 pb-0.5 overflow-x-auto custom-sidebar-scrollbar snap-x">
-            {phaseStats.map((phase) => {
-              const isPhaseActive = phaseFilter === 'all' || phaseFilter === phase.id;
-              return (
-                <div
-                  key={phase.id}
-                  className={`p-2 rounded-xl border transition-all text-xs flex flex-col justify-between min-w-[200px] sm:min-w-0 shrink-0 snap-start ${isPhaseActive
-                    ? 'bg-surface border-shadow-darker/30 shadow-neo-surface'
-                    : 'bg-surface/50 border-dashed border-shadow-darker/15 opacity-60'
-                    }`}
-                >
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <span className="font-extrabold text-primary-dark truncate text-[11px]">{phase.shortLabel}</span>
-                    <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-primary/10 text-primary border border-primary/20">
-                      {phase.count}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1 flex-wrap mt-1">
-                    {phase.stageIds.map((sId) => {
-                      const stageObj = activeStages.find((s) => s.id === sId);
-                      if (!stageObj) return null;
-                      const stageCount = groupedLeads[sId]?.length || 0;
-                      return (
-                        <button
-                          key={sId}
-                          type="button"
-                          onClick={() => scrollToStage(sId)}
-                          className={`text-[10px] px-1.5 py-0.5 rounded-md border flex items-center gap-1 transition-all ${stageCount > 0
-                            ? 'bg-surface font-extrabold text-primary-dark border-primary/30 shadow-xs hover:border-primary hover:text-primary'
-                            : 'bg-transparent text-secondary border-shadow-darker/15 hover:bg-shadow-darker/10'
-                            }`}
-                          title={`Jump to ${stageObj.label} (${stageCount})`}
-                        >
-                          <span className="truncate max-w-[75px]">{stageObj.label}</span>
-                          {stageCount > 0 && <span className="text-primary font-black">· {stageCount}</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Search & Advanced Filter Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center gap-3 w-full min-w-0">
-        <div className="relative w-full lg:flex-1 min-w-0 shrink-0">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary shrink-0" />
-          <input
-            type="text"
-            className="neo-input w-full pl-10 text-xs min-w-0"
-            placeholder="Search by customer name, phone, company, event, sales person..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary hover:text-primary-dark shrink-0 p-1"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-3 min-w-0 w-full lg:w-auto">
-          {/* Sales Rep / Assignee Filter */}
-          <div className="flex items-center gap-1.5 text-xs shrink-0">
-            <span className="text-secondary font-bold">Aligned To:</span>
-            <select
-              aria-label="Filter by assigned team member"
-              className="neo-input !py-1.5 !text-xs cursor-pointer min-w-0"
-              value={salesPersonFilter}
-              onChange={(e) => setSalesPersonFilter(e.target.value)}
-            >
-              <option value="all">All Team Members</option>
-              <option value="my_leads">My Assigned Leads</option>
-              <option value="unassigned">Unassigned Only</option>
-              {salesPersons.map((rep) => (
-                <option key={rep} value={rep}>
-                  {rep}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Urgency Filter */}
-          <div className="flex items-center gap-1.5 text-xs shrink-0">
-            <span className="text-secondary font-bold">Urgency:</span>
-            <select
-              aria-label="Filter by deal urgency"
-              className="neo-input !py-1.5 !text-xs cursor-pointer min-w-0"
-              value={urgencyFilter}
-              onChange={(e) => setUrgencyFilter(e.target.value)}
-            >
-              <option value="all">All Urgencies</option>
-              <option value="high">High Urgency</option>
-              <option value="medium">Medium Urgency</option>
-              <option value="low">Low Urgency</option>
-            </select>
-          </div>
-
-          {/* AI Qualification Filter */}
-          <div className="flex items-center gap-1.5 text-xs shrink-0">
-            <span className="text-secondary font-bold">AI Status:</span>
-            <select
-              aria-label="Filter by AI qualification status"
-              className="neo-input !py-1.5 !text-xs cursor-pointer min-w-0"
-              value={qualificationFilter}
-              onChange={(e) => setQualificationFilter(e.target.value)}
-            >
-              <option value="all">All Qualifications</option>
-              <option value="Qualified">Qualified</option>
-              <option value="Needs Follow-up">Needs Follow-up</option>
-              <option value="Not Qualified">Not Qualified</option>
-            </select>
-          </div>
-        </div>
-
-        {(searchQuery ||
-          urgencyFilter !== 'all' ||
-          qualificationFilter !== 'all' ||
-          salesPersonFilter !== 'all' ||
-          phaseFilter !== 'all') && (
+          {(isAdmin || dbUser?.role === 'production') && (
             <button
               type="button"
               onClick={() => {
-                setSearchQuery('');
-                setUrgencyFilter('all');
-                setQualificationFilter('all');
-                setSalesPersonFilter('all');
-                setPhaseFilter('all');
+                setEditingStages([...activeStages]);
+                setShowManageStagesModal(true);
               }}
-              className="text-xs text-tertiary hover:text-primary-dark font-extrabold px-2 py-1 underline shrink-0"
+              className="neo-btn text-xs px-3 py-1.5 inline-flex items-center gap-1.5 font-bold text-amber-950 bg-white hover:bg-amber-50 border border-amber-200"
             >
-              Reset Filters
+              <Pencil size={12} className="text-amber-600" />
+              <span>Manage Stages</span>
             </button>
           )}
-      </div>
+        </div>
+      ) : (
+        /* Sleek Phase Stepper / Stage Quick Jump */
+        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 custom-sidebar-scrollbar snap-x text-xs">
+          <button
+            type="button"
+            onClick={() => setPhaseFilter('all')}
+            className={`px-2.5 py-1 rounded-xl font-bold whitespace-nowrap transition-all border ${
+              phaseFilter === 'all'
+                ? 'bg-primary text-white border-primary shadow-xs'
+                : 'bg-surface text-secondary hover:text-primary-dark border-shadow-darker/15 hover:bg-shadow-darker/10'
+            }`}
+          >
+            All Stages ({activeStages.length})
+          </button>
+          {phaseStats.map((phase) => {
+            const isActive = phaseFilter === phase.id;
+            return (
+              <button
+                key={phase.id}
+                type="button"
+                onClick={() => setPhaseFilter(isActive ? 'all' : phase.id)}
+                className={`px-2.5 py-1 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 border shrink-0 ${
+                  isActive
+                    ? 'bg-primary text-white border-primary shadow-xs'
+                    : 'bg-surface text-secondary hover:text-primary-dark border-shadow-darker/15 hover:bg-shadow-darker/10'
+                }`}
+              >
+                <span>{phase.shortLabel}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-primary/10 text-primary border border-primary/20'
+                  }`}
+                >
+                  {phase.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {message && (
         <div className="p-3 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary-dark flex items-start justify-between gap-2 animate-fade-in">
@@ -2197,32 +2414,37 @@ export default function PipelineBoard() {
                                 : 'border-l-secondary/40'
                               }`}
                           >
-                            {/* Card Top: Client Name + Crown + Micro Badges */}
+                            {/* Card Top: Avatar + Client Name + Crown + Micro Badges */}
                             <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <Link
-                                    to={`/leads/${lead.id}`}
-                                    className="font-extrabold text-sm text-primary-dark hover:text-primary transition-colors truncate max-w-[170px] inline-flex items-center gap-1"
-                                    title={lead.name}
-                                  >
-                                    <span>{lead.name}</span>
-                                    {isRepeat && (
-                                      <span title="Repeat Customer">
-                                        <Crown
-                                          size={13}
-                                          className="text-tertiary fill-tertiary shrink-0"
-                                        />
-                                      </span>
-                                    )}
-                                  </Link>
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <div className="w-7 h-7 rounded-lg bg-primary/10 border border-primary/20 text-primary font-black text-xs flex items-center justify-center shrink-0 uppercase shadow-2xs">
+                                  {(lead.name || 'C').charAt(0)}
                                 </div>
-                                {lead.company && (
-                                  <div className="text-[11px] text-secondary font-medium truncate flex items-center gap-1 mt-0.5">
-                                    <Building size={10} className="shrink-0 text-secondary/70" />
-                                    <span>{lead.company}</span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <Link
+                                      to={`/leads/${lead.id}`}
+                                      className="font-extrabold text-sm text-primary-dark hover:text-primary transition-colors truncate max-w-[155px] inline-flex items-center gap-1"
+                                      title={lead.name}
+                                    >
+                                      <span>{lead.name}</span>
+                                      {isRepeat && (
+                                        <span title="Repeat Customer">
+                                          <Crown
+                                            size={13}
+                                            className="text-tertiary fill-tertiary shrink-0"
+                                          />
+                                        </span>
+                                      )}
+                                    </Link>
                                   </div>
-                                )}
+                                  {lead.company && (
+                                    <div className="text-[11px] text-secondary font-medium truncate flex items-center gap-1 mt-0.5">
+                                      <Building size={10} className="shrink-0 text-secondary/70" />
+                                      <span>{lead.company}</span>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
 
                               <div className="flex items-center gap-1 shrink-0">
@@ -2239,17 +2461,6 @@ export default function PipelineBoard() {
                                     ⚡ {lead.intent_score ?? lead.intent_tier}
                                   </span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setDeleteConfirmLead(lead);
-                                  }}
-                                  className="p-1 rounded-md text-rose-500/70 hover:text-rose-700 hover:bg-rose-500/15 transition-colors"
-                                  title={`Delete lead: ${lead.name}`}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
                                 <GripVertical
                                   size={14}
                                   className="text-secondary/40 group-hover:text-primary shrink-0 transition-colors"
@@ -2272,6 +2483,25 @@ export default function PipelineBoard() {
                                 </div>
                               )}
                             </div>
+
+                            {/* Ambient Stalled/Idle Notification Strip (Loss Aversion) */}
+                            {(() => {
+                              const idleDays = getLeadIdleDays(lead);
+                              if (idleDays >= 3 && lead.status !== 'completed' && lead.status !== 'lost_cancelled') {
+                                return (
+                                  <div className="flex items-center justify-between px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-400 text-[10px] font-bold">
+                                    <span className="flex items-center gap-1">
+                                      <Clock size={11} className="shrink-0 text-amber-600 animate-pulse" />
+                                      <span>Idle for {idleDays} days</span>
+                                    </span>
+                                    <span className="text-[9px] uppercase tracking-wider font-extrabold text-amber-700 dark:text-amber-300">
+                                      Needs Action
+                                    </span>
+                                  </div>
+                                );
+                              }
+                              return null;
+                            })()}
 
                             {/* Event or Urgency Milestone Row */}
                             {(lead.event_name || lead.delivery_date || lead.event_date || lead.urgency === 'high') && (
@@ -2576,46 +2806,41 @@ export default function PipelineBoard() {
                                 );
                               })()}
 
-                            {/* Card Footer: Rep Avatar + 1-Click WhatsApp + Actions */}
-                            <div className="flex items-center justify-between pt-1.5 border-t border-shadow-darker/10 gap-1.5">
-                              <div className="flex items-center gap-1.5">
+                            {/* Card Footer: Rep Alignment + Ambient Source */}
+                            <div className="flex items-center justify-between text-[10px] text-secondary pt-1.5 border-t border-shadow-darker/10 gap-1.5">
+                              <div className="flex items-center gap-1.5 truncate max-w-[170px]">
+                                <span className="font-medium text-secondary/70">Aligned:</span>
                                 {isDesignPipeline ? (
                                   (lead as any).design_person ? (
                                     <span
-                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-primary/10 text-primary-dark text-[9px] font-bold border border-primary/20 max-w-[120px] truncate"
+                                      className="inline-flex items-center gap-1 font-bold text-primary-dark truncate"
                                       title={`Designer: ${(lead as any).design_person}`}
                                     >
                                       <Palette size={10} className="text-primary shrink-0" />
                                       <span className="truncate">{(lead as any).design_person}</span>
                                     </span>
                                   ) : (
-                                    <span
-                                      className="text-[9px] text-amber-700 font-bold bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full"
-                                      title="Unassigned Designer"
-                                    >
-                                      🎨 Unassigned
+                                    <span className="text-[9px] text-amber-700 font-bold bg-amber-50 px-1 py-0.2 rounded border border-amber-200">
+                                      Unassigned
                                     </span>
                                   )
                                 ) : isProductionPipeline ? (
                                   (lead as any).production_person ? (
                                     <span
-                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[9px] font-bold border border-amber-200 max-w-[120px] truncate"
+                                      className="inline-flex items-center gap-1 font-bold text-amber-900 truncate"
                                       title={`Production: ${(lead as any).production_person}`}
                                     >
                                       <Factory size={10} className="text-amber-600 shrink-0" />
                                       <span className="truncate">{(lead as any).production_person}</span>
                                     </span>
                                   ) : (
-                                    <span
-                                      className="text-[9px] text-amber-700 font-bold bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full"
-                                      title="Unassigned Production"
-                                    >
-                                      🏭 Unassigned
+                                    <span className="text-[9px] text-amber-700 font-bold bg-amber-50 px-1 py-0.2 rounded border border-amber-200">
+                                      Unassigned
                                     </span>
                                   )
                                 ) : lead.sales_person ? (
                                   <span
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-primary/10 text-primary text-[9px] font-bold border border-primary/20 max-w-[120px] truncate"
+                                    className="inline-flex items-center gap-1 font-bold text-primary-dark truncate"
                                     title={`Aligned: ${lead.sales_person}`}
                                   >
                                     <span className="w-3.5 h-3.5 rounded-full bg-primary text-white text-[8px] font-black flex items-center justify-center uppercase shrink-0">
@@ -2624,53 +2849,49 @@ export default function PipelineBoard() {
                                     <span className="truncate">{lead.sales_person}</span>
                                   </span>
                                 ) : (
-                                  <span
-                                    className="text-[9px] text-secondary/60 italic px-1"
-                                    title="Unassigned"
-                                  >
-                                    Unassigned
-                                  </span>
+                                  <span className="text-[9px] text-secondary/60 italic">Unassigned</span>
                                 )}
+                              </div>
+                              <SourceWhatsappBadge lead={lead} compact />
+                            </div>
 
-                                {lead.phone && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setQuickChatLead(lead)}
-                                    className="p-1 rounded-md text-primary hover:bg-primary/10 transition-colors"
-                                    title={`Chat with ${lead.phone}`}
-                                  >
-                                    <MessageSquare size={12} />
-                                  </button>
-                                )}
-
+                            {/* Tactile Action Capsule (Thumb-friendly & 1-Click WhatsApp) */}
+                            <div className="flex items-center gap-1.5 pt-0.5">
+                              {lead.phone ? (
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setNotesDrawerState({ isOpen: true, lead, stageName: stage.label })
-                                  }
-                                  className="p-1 rounded-md text-secondary hover:text-primary hover:bg-primary/10 transition-colors"
-                                  title="Notes & Reminders"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setQuickChatLead(lead);
+                                  }}
+                                  className="flex-1 neo-btn-primary !py-1.5 !px-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 text-surface shadow-xs hover:shadow-sm transition-all rounded-xl"
+                                  title={`Open WhatsApp chat with ${lead.name}`}
                                 >
-                                  <StickyNote
-                                    size={12}
-                                    className={lead.notes_count ? 'text-primary' : 'text-secondary/60'}
-                                  />
+                                  <MessageSquare size={13} className="shrink-0" />
+                                  <span>WhatsApp</span>
                                 </button>
-                              </div>
-
-                              <div className="flex items-center gap-1.5">
+                              ) : (
                                 <Link
                                   to={`/leads/${lead.id}`}
-                                  className="text-[10px] font-black text-primary hover:underline"
-                                  title="View 360 profile"
+                                  className="flex-1 neo-btn !py-1.5 !px-2.5 text-xs font-bold text-primary-dark inline-flex items-center justify-center gap-1 rounded-xl"
                                 >
-                                  360°
+                                  <Eye size={13} className="text-primary shrink-0" />
+                                  <span>360° Profile</span>
                                 </Link>
+                              )}
 
+                              {/* Quick Stage Advance Dropdown */}
+                              <div className="flex-1 max-w-[120px]">
                                 <select
                                   aria-label={`Move stage for ${lead.name}`}
-                                  className="text-[10px] font-bold bg-surface rounded-input px-1.5 py-1 border border-shadow-darker/20 text-primary-dark hover:border-primary transition-colors max-w-[85px] truncate"
-                                  value={isDesignPipeline ? ((lead as any).design_stage_id || stage.id) : isProductionPipeline ? ((lead as any).production_stage_id || stage.id) : (lead.status || stage.id)}
+                                  className="w-full text-[10px] font-bold bg-surface rounded-xl px-2 py-1.5 border border-shadow-darker/25 text-primary-dark hover:border-primary focus:ring-1 focus:ring-primary transition-colors truncate cursor-pointer shadow-2xs"
+                                  value={
+                                    isDesignPipeline
+                                      ? ((lead as any).design_stage_id || stage.id)
+                                      : isProductionPipeline
+                                        ? ((lead as any).production_stage_id || stage.id)
+                                        : (lead.status || stage.id)
+                                  }
                                   onChange={(e) => handleQuickMove(lead, e.target.value)}
                                 >
                                   {activeStages.map((s) => (
@@ -2679,19 +2900,50 @@ export default function PipelineBoard() {
                                     </option>
                                   ))}
                                 </select>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setDeleteConfirmLead(lead);
-                                  }}
-                                  className="p-1 rounded-md text-rose-500 hover:text-rose-700 hover:bg-rose-500/15 transition-colors shrink-0"
-                                  title={`Delete lead: ${lead.name}`}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
                               </div>
+
+                              {/* Notes & Reminders Drawer Button */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setNotesDrawerState({
+                                    isOpen: true,
+                                    lead,
+                                    stageName: stage.label,
+                                  });
+                                }}
+                                className={`p-1.5 rounded-xl border transition-all ${
+                                  lead.notes_count
+                                    ? 'bg-primary/10 border-primary/30 text-primary'
+                                    : 'bg-surface border-shadow-darker/20 text-secondary hover:text-primary-dark hover:border-primary/30'
+                                }`}
+                                title="Notes & Alarms"
+                              >
+                                <StickyNote size={13} className={lead.notes_count ? 'text-primary fill-primary/20' : ''} />
+                              </button>
+
+                              {/* 360 Profile Shortcut */}
+                              <Link
+                                to={`/leads/${lead.id}`}
+                                className="p-1.5 rounded-xl border bg-surface border-shadow-darker/20 text-secondary hover:text-primary-dark hover:border-primary/30 transition-all"
+                                title="View full 360° profile"
+                              >
+                                <Eye size={13} />
+                              </Link>
+
+                              {/* Delete Lead */}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDeleteConfirmLead(lead);
+                                }}
+                                className="p-1.5 rounded-xl border bg-surface border-shadow-darker/20 text-secondary hover:text-rose-600 hover:border-rose-400 hover:bg-rose-500/10 transition-all"
+                                title={`Delete lead: ${lead.name}`}
+                              >
+                                <Trash2 size={13} />
+                              </button>
                             </div>
                           </div>
                         );
@@ -3067,6 +3319,76 @@ export default function PipelineBoard() {
           />
         )
       }
+
+      {/* Duplicate Leads Review & Delete Modal */}
+      {showDuplicatesModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-surface rounded-2xl border border-shadow-darker/30 shadow-neo-raised w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-shadow-darker/15 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-primary-dark flex items-center gap-2">
+                  <CircleAlert size={18} className="text-amber-600" />
+                  Duplicate Leads Cleanup ({duplicateGroups.length} Groups)
+                </h3>
+                <p className="text-xs text-secondary mt-0.5">
+                  Review duplicate leads (including old leads) and delete the ones you don&apos;t need.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDuplicatesModal(false)}
+                className="p-1.5 rounded-xl text-secondary hover:text-primary-dark hover:bg-shadow-darker/10"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-4">
+              {duplicateGroups.length === 0 ? (
+                <div className="text-center py-8 text-xs text-secondary font-bold">
+                  🎉 No duplicate leads found!
+                </div>
+              ) : (
+                duplicateGroups.map((group) => (
+                  <div
+                    key={group.key}
+                    className="p-3 rounded-xl border border-shadow-darker/20 bg-surface-hover/30 space-y-2"
+                  >
+                    <div className="text-[11px] font-black text-primary-dark uppercase tracking-wider">
+                      {group.key.startsWith('phone:') ? `📞 Phone: ${group.key.replace('phone:', '')}` : `👤 Name: ${group.key.replace('name:', '')}`} ({group.leads.length} entries)
+                    </div>
+                    <div className="divide-y divide-shadow-darker/10">
+                      {group.leads.map((dupLead) => (
+                        <div key={dupLead.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-extrabold text-primary-dark truncate">
+                              {dupLead.name} {dupLead.company ? `• ${dupLead.company}` : ''}
+                            </div>
+                            <div className="text-[10px] text-secondary flex items-center gap-2 flex-wrap">
+                              <span>Stage: <strong>{dupLead.status || 'new_enquiry'}</strong></span>
+                              {dupLead.value ? <span>Value: <strong>₹{Number(dupLead.value).toLocaleString('en-IN')}</strong></span> : null}
+                              {dupLead.required_quantity ? <span>Qty: <strong>{dupLead.required_quantity}</strong></span> : null}
+                              <span>Created: {formatDate(dupLead.created_at)}</span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmLead(dupLead)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-500/25 font-bold text-[11px] inline-flex items-center gap-1 transition-all shrink-0"
+                          >
+                            <Trash2 size={12} />
+                            Delete
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div >
   );
 }

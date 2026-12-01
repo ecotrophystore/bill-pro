@@ -2,6 +2,17 @@ import { collection, query, where, getDocs, addDoc, doc, setDoc, updateDoc, serv
 import { db } from './firebase';
 import { analyzeIncomingWhatsAppMessage, type WhatsAppAiAnalysisResult } from './whatsappAiAnalyzer';
 import { resolveLeadAssignment } from '../services/leadAssignmentService';
+import {
+  extractCustomerAndCompanyInfo,
+  isCustomerEnquiryLead,
+  isRealContactName,
+} from '../utils/whatsappEnquiryQualifier';
+import {
+  findExistingCustomer,
+  findLeadForWhatsAppContact,
+  getKnownStaffPhones,
+} from '../services/whatsappCrmSyncService';
+import { extractLast10Digits } from '../utils/whatsappNumberUtils';
 
 export interface InboundMessagePayload {
   senderPhone: string;
@@ -42,8 +53,25 @@ export async function processInboundWhatsAppMessage(
 
   const { senderPhone, senderName = '', messageText, metaMessageId } = payload;
   const formattedPhone = cleanPhone(senderPhone);
+  const phone10 = extractLast10Digits(formattedPhone);
 
-  // 1. Fetch recent conversation history for context
+  // 0. Exclude messages from known EcoTrophy staff / internal numbers
+  if (phone10.length >= 7) {
+    const staffPhones = await getKnownStaffPhones();
+    if (staffPhones.has(phone10)) {
+      const skippedAi = await analyzeIncomingWhatsAppMessage(messageText, formattedPhone, senderName, []);
+      return {
+        leadId: '',
+        isNewLead: false,
+        leadName: '',
+        pipelineStage: 'skipped_staff',
+        qualificationStatus: 'Not Qualified',
+        aiAnalysis: { ...skippedAi, is_business_lead: false },
+      };
+    }
+  }
+
+  // 1. Fetch recent INBOUND conversation history for context (never scan outgoing staff replies)
   let history: Array<{ direction: 'inbound' | 'outbound'; content: string }> = [];
   try {
     const msgQuery = query(
@@ -51,10 +79,13 @@ export async function processInboundWhatsAppMessage(
       where('senderPhone', '==', formattedPhone)
     );
     const msgSnap = await getDocs(msgQuery);
-    history = msgSnap.docs.map(d => ({
-      direction: d.data().direction || 'inbound',
-      content: d.data().content || '',
-    })).slice(-5);
+    history = msgSnap.docs
+      .map(d => ({
+        direction: (d.data().direction || 'inbound') as 'inbound' | 'outbound',
+        content: d.data().content || '',
+      }))
+      .filter(m => m.direction === 'inbound' && m.content)
+      .slice(-5);
   } catch (e) {
     console.warn('[Inbound Processor] Could not fetch chat history for context:', e);
   }
@@ -67,36 +98,72 @@ export async function processInboundWhatsAppMessage(
     history
   );
 
-  // 3. De-duplication: Check if Lead already exists by phone
+  // 3. De-duplication: Match existing lead by normalized phone number
   let leadId = '';
   let isNewLead = false;
   let existingLeadData: any = null;
 
   try {
-    const leadsQuery = query(
-      collection(db, 'leads'),
-      where('phone', 'in', [formattedPhone, senderPhone, formattedPhone.replace(/^91/, '')])
-    );
-    const leadsSnap = await getDocs(leadsQuery);
-
-    if (!leadsSnap.empty) {
-      const docItem = leadsSnap.docs[0];
-      leadId = docItem.id;
-      existingLeadData = docItem.data();
+    const matched = await findLeadForWhatsAppContact({
+      phone: formattedPhone || senderPhone,
+      name: senderName,
+      email: aiAnalysis.extracted_details.email,
+    });
+    if (matched) {
+      leadId = matched.id;
+      existingLeadData = matched.data;
     }
   } catch (e) {
     console.warn('[Inbound Processor] Error during lead de-duplication check:', e);
   }
 
-  const leadName = aiAnalysis.extracted_details.name || senderName || existingLeadData?.name || `Lead +${formattedPhone}`;
+  const existingCustomer = await findExistingCustomer(
+    Array.from(new Set([formattedPhone, senderPhone, phone10].filter(Boolean)))
+  );
+
+  const identity = extractCustomerAndCompanyInfo({
+    text: messageText,
+    senderName,
+    pushname: senderName,
+    phone: formattedPhone,
+    aiName: aiAnalysis.extracted_details.name,
+    aiCompany: aiAnalysis.extracted_details.company,
+    existingName: existingLeadData?.name || existingCustomer?.name,
+    existingCompany: existingLeadData?.company || existingCustomer?.company,
+  });
+
+  const leadName = identity.name || (isRealContactName(existingLeadData?.name) ? existingLeadData.name : '');
   const initialStage = 'new_enquiry';
 
-  if (!leadId && aiAnalysis.is_business_lead !== true) {
+  const isGenuineEnquiry = isCustomerEnquiryLead({
+    latestText: messageText,
+    combinedText: [...history.map(h => h.content), messageText].join('\n'),
+    quantity: aiAnalysis.extracted_details.quantity,
+    budget: aiAnalysis.extracted_details.budget,
+    aiIsBusinessLead: aiAnalysis.is_business_lead,
+    aiClassification: aiAnalysis.classification,
+    aiQualificationStatus: aiAnalysis.qualification_status,
+    aiRecommendedStage: aiAnalysis.recommended_pipeline_stage,
+  });
+
+  if (!leadId && (!aiAnalysis.is_business_lead || !isGenuineEnquiry)) {
     return {
       leadId: '',
       isNewLead: false,
       leadName,
       pipelineStage: 'skipped',
+      qualificationStatus: aiAnalysis.qualification_status,
+      aiAnalysis,
+    };
+  }
+
+  // Keep genuine enquiries pending if no confirmed customer name or company is available
+  if (!leadId && (!identity.hasSpecificName || !isRealContactName(leadName))) {
+    return {
+      leadId: '',
+      isNewLead: false,
+      leadName: '',
+      pipelineStage: 'pending_name',
       qualificationStatus: aiAnalysis.qualification_status,
       aiAnalysis,
     };

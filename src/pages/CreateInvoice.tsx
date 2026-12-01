@@ -254,6 +254,8 @@ export default function CreateInvoice() {
 
     const mappedItems = items.map(item => ({
       ...item,
+      quantity: Number(item.quantity) || 1,
+      rate: Number(item.rate) || 0,
       tax_percentage: applyGst ? 18 : 0
     }));
 
@@ -571,11 +573,20 @@ export default function CreateInvoice() {
                             placeholder="1"
                             min="0"
                             step="any"
-                            value={item.quantity}
+                            value={item.quantity === 0 ? '' : (item.quantity ?? '')}
+                            onFocus={(e) => e.target.select()}
                             onChange={(e) => {
+                              const val = e.target.value;
                               const newItems = [...items];
-                              newItems[index].quantity = parseFloat(e.target.value) || 0;
+                              newItems[index].quantity = val === '' ? ('' as any) : (parseFloat(val) || 0);
                               setItems(newItems);
+                            }}
+                            onBlur={() => {
+                              if (!item.quantity || Number(item.quantity) <= 0) {
+                                const newItems = [...items];
+                                newItems[index].quantity = 1;
+                                setItems(newItems);
+                              }
                             }}
                           />
                         </div>
@@ -600,9 +611,11 @@ export default function CreateInvoice() {
                             min="0"
                             step="any"
                             value={item.rate || ''}
+                            onFocus={(e) => e.target.select()}
                             onChange={(e) => {
+                              const val = e.target.value;
                               const newItems = [...items];
-                              newItems[index].rate = parseFloat(e.target.value) || 0;
+                              newItems[index].rate = val === '' ? ('' as any) : (parseFloat(val) || 0);
                               setItems(newItems);
                             }}
                           />

@@ -702,7 +702,7 @@ export function AppLayout() {
             'flex-1 w-full min-w-0',
             isFullBleedWorkspace
               ? 'p-1.5 sm:p-2 md:p-2.5 min-h-0 flex flex-col pb-24 md:pb-2.5'
-              : 'p-3 sm:p-4 md:p-8 max-w-[1440px] mx-auto pb-28 sm:pb-32 md:pb-8'
+              : 'p-3 sm:p-4 md:p-8 max-w-[1440px] mx-auto pb-28 sm:pb-32 md:pb-16'
           )}
         >
           {(() => {

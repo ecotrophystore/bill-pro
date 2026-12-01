@@ -12,6 +12,8 @@ import {
   ArrowRight,
   ShieldAlert,
   ExternalLink,
+  Clock,
+  Calendar,
 } from 'lucide-react';
 import type { Lead, PipelineStage, StageMessageConfig } from '../../types';
 import {
@@ -19,6 +21,8 @@ import {
   getStageMessageConfig,
   executeManualStageMove,
   openWhatsAppWebDirect,
+  isDesignStage,
+  isProductionStage,
   type StageMoveResult,
 } from '../../services/stageNotificationService';
 import { buildTemplateContext, renderTemplateText } from '../../utils/templateVariables';
@@ -50,11 +54,17 @@ export function StageChangeConfirmModal({
   const [processing, setProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [customReason, setCustomReason] = useState('');
+  const [designDeadlineInput, setDesignDeadlineInput] = useState(lead?.design_deadline || '');
+  const [productionDeadlineInput, setProductionDeadlineInput] = useState(lead?.production_deadline || '');
   const [duplicateInfo, setDuplicateInfo] = useState<{ isDuplicate: boolean; lastSentAt?: string }>({
     isDuplicate: false,
   });
 
   const requiresReason = (toStage.required_fields || []).includes('reason') || toStage.id === 'lost_cancelled';
+  const requiresDesignDeadline =
+    isDesignStage(toStage.id, pipelineId) || (toStage.required_fields || []).includes('design_deadline');
+  const requiresProductionDeadline =
+    isProductionStage(toStage.id, pipelineId) || (toStage.required_fields || []).includes('production_deadline');
 
   useEffect(() => {
     if (!isOpen || !lead || !toStage) return;
@@ -62,6 +72,8 @@ export function StageChangeConfirmModal({
     setLoadingConfig(true);
     setErrorMessage('');
     setCustomReason(lead.reason || '');
+    setDesignDeadlineInput(lead.design_deadline || '');
+    setProductionDeadlineInput(lead.production_deadline || '');
 
     // 1. Check Duplicate Status
     const dup = checkDuplicateStageNotification(lead, toStage.id);
@@ -98,6 +110,16 @@ export function StageChangeConfirmModal({
       return;
     }
 
+    if (requiresDesignDeadline && !designDeadlineInput.trim()) {
+      setErrorMessage('The sales team must enter a design deadline before moving an order to the Design stage.');
+      return;
+    }
+
+    if (requiresProductionDeadline && !productionDeadlineInput.trim()) {
+      setErrorMessage('The design team must enter a production deadline before moving an order to the Production stage.');
+      return;
+    }
+
     setProcessing(true);
     setErrorMessage('');
 
@@ -110,6 +132,8 @@ export function StageChangeConfirmModal({
         pipelineName,
         sendMessage,
         customReason: requiresReason ? customReason.trim() : undefined,
+        customDesignDeadline: requiresDesignDeadline ? designDeadlineInput.trim() : undefined,
+        customProductionDeadline: requiresProductionDeadline ? productionDeadlineInput.trim() : undefined,
       });
 
       setProcessing(false);
@@ -202,6 +226,52 @@ export function StageChangeConfirmModal({
               value={customReason}
               onChange={(e) => setCustomReason(e.target.value)}
               required
+            />
+          </div>
+        )}
+
+        {/* Mandatory Design Deadline Input (Sales → Design) */}
+        {requiresDesignDeadline && (
+          <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
+              <Clock size={14} className="text-amber-600 dark:text-amber-400" />
+              <span>Design Deadline (Mandatory) <span className="text-rose-500">*</span></span>
+            </label>
+            <p className="text-[11px] text-secondary">
+              The sales team must enter a design deadline before moving an order to the Design stage.
+            </p>
+            <input
+              type="date"
+              required
+              value={designDeadlineInput}
+              onChange={(e) => {
+                setDesignDeadlineInput(e.target.value);
+                setErrorMessage('');
+              }}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-shadow-darker/25 bg-surface text-primary-dark font-medium focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+        )}
+
+        {/* Mandatory Production Deadline Input (Design → Production) */}
+        {requiresProductionDeadline && (
+          <div className="p-3.5 rounded-xl bg-orange-500/10 border border-orange-500/30 space-y-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-bold text-orange-900 dark:text-orange-200">
+              <Clock size={14} className="text-orange-600 dark:text-orange-400" />
+              <span>Production Deadline (Mandatory) <span className="text-rose-500">*</span></span>
+            </label>
+            <p className="text-[11px] text-secondary">
+              The design team must enter a production deadline before moving an order to the Production stage.
+            </p>
+            <input
+              type="date"
+              required
+              value={productionDeadlineInput}
+              onChange={(e) => {
+                setProductionDeadlineInput(e.target.value);
+                setErrorMessage('');
+              }}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-shadow-darker/25 bg-surface text-primary-dark font-medium focus:ring-2 focus:ring-primary/20"
             />
           </div>
         )}
@@ -319,8 +389,13 @@ export function StageChangeConfirmModal({
             <button
               type="button"
               onClick={() => handleConfirmMove(false)}
-              disabled={processing || (requiresReason && !customReason.trim())}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-surface hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-sm transition-all flex items-center gap-1.5"
+              disabled={
+                processing ||
+                (requiresReason && !customReason.trim()) ||
+                (requiresDesignDeadline && !designDeadlineInput.trim()) ||
+                (requiresProductionDeadline && !productionDeadlineInput.trim())
+              }
+              className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-surface hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50"
             >
               <CheckCircle2 size={14} className="text-slate-400" />
               <span>Move Without Message</span>
@@ -330,8 +405,13 @@ export function StageChangeConfirmModal({
               <button
                 type="button"
                 onClick={() => handleConfirmMove(true)}
-                disabled={processing || (requiresReason && !customReason.trim())}
-                className="neo-btn-primary text-xs px-4 py-2.5 font-bold flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md hover:shadow-lg transition-all"
+                disabled={
+                  processing ||
+                  (requiresReason && !customReason.trim()) ||
+                  (requiresDesignDeadline && !designDeadlineInput.trim()) ||
+                  (requiresProductionDeadline && !productionDeadlineInput.trim())
+                }
+                className="neo-btn-primary text-xs px-4 py-2.5 font-bold flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md hover:shadow-lg transition-all disabled:opacity-50"
               >
                 {processing ? (
                   <>

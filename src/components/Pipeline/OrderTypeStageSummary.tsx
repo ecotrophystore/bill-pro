@@ -112,7 +112,7 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
   dbUser,
 }) => {
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
-    return localStorage.getItem('billpro.orderSummaryCollapsed') === 'true';
+    return localStorage.getItem('billpro.orderSummaryCollapsed') !== 'false';
   });
   const [filterActiveOnly, setFilterActiveOnly] = useState<boolean>(false);
 
@@ -135,6 +135,10 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
     totalSmallValue,
     grandTotal,
     grandTotalValue,
+    activeDealsCount,
+    activeDealsValue,
+    lostDealsCount,
+    lostDealsValue,
     activeStagesCount,
   } = useMemo(() => {
     // Apply search and assignee filters if present
@@ -191,25 +195,37 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
     let smallVal = 0;
     let totalCount = 0;
     let totalVal = 0;
+    let activeCount = 0;
+    let activeVal = 0;
+    let lostCount = 0;
+    let lostVal = 0;
 
     filteredLeads.forEach((lead) => {
       const stageId = getLeadActiveStageId(lead, isDesignPipeline, isProductionPipeline);
       const cat = classifyLeadOrder(lead);
       const val = Number(lead.value) || 0;
+      const isLost = lead.status === 'lost_cancelled' || lead.status === 'lost';
 
       if (cat === 'bulk') {
         bulkCount++;
-        bulkVal += val;
+        if (!isLost) bulkVal += val;
       } else if (cat === 'regular') {
         regularCount++;
-        regularVal += val;
+        if (!isLost) regularVal += val;
       } else if (cat === 'small') {
         smallCount++;
-        smallVal += val;
+        if (!isLost) smallVal += val;
       }
 
       totalCount++;
       totalVal += val;
+      if (isLost) {
+        lostCount++;
+        lostVal += val;
+      } else {
+        activeCount++;
+        activeVal += val;
+      }
 
       if (stageMap[stageId]) {
         if (cat === 'bulk') {
@@ -242,6 +258,10 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
       totalSmallValue: smallVal,
       grandTotal: totalCount,
       grandTotalValue: totalVal,
+      activeDealsCount: activeCount,
+      activeDealsValue: activeVal,
+      lostDealsCount: lostCount,
+      lostDealsValue: lostVal,
       activeStagesCount: withOrders,
     };
   }, [
@@ -264,78 +284,69 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
     activePipelineId === 'regular_order' || activePipelineId === 'default';
 
   return (
-    <div className="bg-surface rounded-2xl border border-shadow-darker/20 shadow-neo-surface p-3 sm:p-4 space-y-3.5 transition-all w-full min-w-0">
+    <div className="bg-surface rounded-2xl border border-shadow-darker/20 shadow-neo-surface p-2.5 sm:p-3 transition-all w-full min-w-0">
       {/* Top Header & Quick Action Banner */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 via-primary to-teal-700 text-white flex items-center justify-center font-black shadow-sm shrink-0">
-            <Boxes size={18} />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center font-bold shrink-0">
+            <Boxes size={14} />
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-xs sm:text-sm font-black text-primary-dark tracking-wide flex items-center gap-1.5">
-                <span>Orders by Stage Summary</span>
-                <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 border border-indigo-200">
-                  Bulk (100+)
-                </span>
-                <span className="text-secondary font-bold text-xs">vs</span>
-                <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-200">
-                  Regular (10–99)
-                </span>
-              </h3>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 text-[10px] font-extrabold border border-emerald-500/20">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Live Stage Matrix
-              </span>
-            </div>
-            <p className="text-[11px] text-secondary mt-0.5">
-              Instant breakdown of order volumes sitting at every pipeline stage. Click any stage to jump directly to its board column.
-            </p>
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <h3 className="text-xs font-black text-primary-dark tracking-wide">
+              Order Volume &amp; Stage Matrix
+            </h3>
+            <span className="text-[11px] text-secondary font-medium">
+              &bull; {activeDealsCount} Active Deals ({activeStagesCount} stages with orders) &bull;{' '}
+              <strong className="text-primary font-bold">₹{activeDealsValue.toLocaleString('en-IN')}</strong>
+            </span>
           </div>
         </div>
 
         {/* View Controls & Collapse Toggle */}
-        <div className="flex items-center gap-2 self-end md:self-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => setFilterActiveOnly((prev) => !prev)}
-            className={`text-xs px-2.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5 border transition-all ${
-              filterActiveOnly
-                ? 'bg-primary text-surface border-primary shadow-xs'
-                : 'bg-surface text-secondary hover:text-primary-dark border-shadow-darker/20 hover:bg-shadow-darker/10'
-            }`}
-            title="Filter to only stages that currently have orders"
-          >
-            <Filter size={12} />
-            <span>
-              {filterActiveOnly
-                ? `Active Only (${activeStagesCount})`
-                : `All Stages (${stages.length})`}
-            </span>
-          </button>
+        <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+          {!isCollapsed && (
+            <button
+              type="button"
+              onClick={() => setFilterActiveOnly((prev) => !prev)}
+              className={`text-xs px-2.5 py-1 rounded-xl font-bold flex items-center gap-1.5 border transition-all ${filterActiveOnly
+                  ? 'bg-primary text-surface border-primary shadow-xs'
+                  : 'bg-surface text-secondary hover:text-primary-dark border-shadow-darker/20 hover:bg-shadow-darker/10'
+                }`}
+              title="Filter to only stages that currently have orders"
+            >
+              <Filter size={12} />
+              <span>
+                {filterActiveOnly
+                  ? `Active Only (${activeStagesCount})`
+                  : `All Stages (${stages.length})`}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
             onClick={toggleCollapse}
-            className="p-1.5 rounded-xl border border-shadow-darker/20 hover:bg-shadow-darker/10 text-secondary hover:text-primary-dark transition-colors"
-            title={isCollapsed ? 'Expand Order Stage Summary' : 'Collapse Order Stage Summary'}
-            aria-label={isCollapsed ? 'Expand Summary' : 'Collapse Summary'}
+            className="neo-btn text-xs px-2.5 py-1 inline-flex items-center gap-1.5 font-bold text-primary-dark"
+            title={isCollapsed ? 'Expand Order Stage Matrix' : 'Collapse Order Stage Matrix'}
+            aria-label={isCollapsed ? 'Expand Matrix' : 'Collapse Matrix'}
           >
-            {isCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+            <span>{isCollapsed ? 'Show Stage Matrix' : 'Hide Stage Matrix'}</span>
+            {isCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </button>
         </div>
       </div>
 
-      {/* Aggregate KPI Summary Strip (Always Visible or Compacted) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        {/* Bulk Orders Card */}
+      {!isCollapsed && (
+        <div className="space-y-3 pt-3 border-t border-shadow-darker/10 mt-2.5">
+          {/* Aggregate KPI Summary Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {/* Bulk Orders Card */}
         <div
           onClick={() => onSelectPipeline('bulk_order')}
-          className={`group cursor-pointer p-2.5 sm:p-3 rounded-xl border transition-all flex flex-col justify-between ${
-            isBulkPipelineSelected
+          className={`group cursor-pointer p-2.5 sm:p-3 rounded-xl border transition-all flex flex-col justify-between ${isBulkPipelineSelected
               ? 'bg-indigo-50/80 border-indigo-400 ring-2 ring-indigo-400/20 shadow-sm'
               : 'bg-indigo-50/30 hover:bg-indigo-50/60 border-indigo-200/80 hover:border-indigo-300'
-          }`}
+            }`}
           title="Click to view Bulk Order Pipeline (100+ Pieces)"
         >
           <div className="flex items-center justify-between gap-1.5 mb-1">
@@ -371,11 +382,10 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
         {/* Regular Orders Card */}
         <div
           onClick={() => onSelectPipeline('regular_order')}
-          className={`group cursor-pointer p-2.5 sm:p-3 rounded-xl border transition-all flex flex-col justify-between ${
-            isRegularPipelineSelected
+          className={`group cursor-pointer p-2.5 sm:p-3 rounded-xl border transition-all flex flex-col justify-between ${isRegularPipelineSelected
               ? 'bg-emerald-50/80 border-emerald-400 ring-2 ring-emerald-400/20 shadow-sm'
               : 'bg-emerald-50/30 hover:bg-emerald-50/60 border-emerald-200/80 hover:border-emerald-300'
-          }`}
+            }`}
           title="Click to view Regular Order Pipeline (10–99 Pieces)"
         >
           <div className="flex items-center justify-between gap-1.5 mb-1">
@@ -458,26 +468,32 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
           <div className="flex items-baseline justify-between gap-2 mt-1">
             <div className="flex items-baseline gap-1.5">
               <span className="text-xl sm:text-2xl font-black text-primary-dark tracking-tight">
-                {grandTotal}
+                {activeDealsCount}
               </span>
-              <span className="text-xs font-bold text-secondary">total</span>
+              <span className="text-xs font-bold text-secondary">
+                active / {grandTotal} total
+              </span>
             </div>
-            {grandTotalValue > 0 && (
-              <span className="text-xs font-black text-primary">
-                ₹{grandTotalValue.toLocaleString('en-IN')}
-              </span>
-            )}
+            <span
+              className="text-xs font-black text-primary"
+              title="Original / Active pipeline value (excluding Lost/Cancelled deals)"
+            >
+              ₹{activeDealsValue.toLocaleString('en-IN')}
+            </span>
           </div>
-          <div className="mt-1 flex items-center justify-between text-[10px] text-secondary font-bold">
-            <span>Stage volume &amp; velocity</span>
-            <span className="font-mono text-primary-dark font-extrabold">100% tracked</span>
+          <div className="mt-1 flex items-center justify-between text-[10px] font-bold gap-2">
+            <span className="text-rose-600 font-extrabold">
+              Lost ({lostDealsCount}): ₹{lostDealsValue.toLocaleString('en-IN')}
+            </span>
+            <span className="text-secondary font-mono">
+              Gross: ₹{grandTotalValue.toLocaleString('en-IN')}
+            </span>
           </div>
         </div>
       </div>
 
       {/* Stage-by-Stage Matrix Strip */}
-      {!isCollapsed && (
-        <div className="space-y-1.5 pt-1">
+      <div className="space-y-1.5 pt-1">
           <div className="flex items-center justify-between text-[11px] font-extrabold text-secondary px-0.5">
             <span className="flex items-center gap-1 text-primary-dark">
               <span>Stage Distribution Matrix</span>
@@ -509,11 +525,10 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
                 <div
                   key={stat.stageId}
                   onClick={() => onScrollToStage(stat.stageId)}
-                  className={`p-2.5 rounded-xl border transition-all text-xs flex flex-col justify-between shrink-0 snap-start cursor-pointer group min-w-[170px] sm:min-w-[190px] ${
-                    hasOrders
+                  className={`p-2.5 rounded-xl border transition-all text-xs flex flex-col justify-between shrink-0 snap-start cursor-pointer group min-w-[170px] sm:min-w-[190px] ${hasOrders
                       ? 'bg-surface hover:bg-surface/90 border-shadow-darker/30 hover:border-primary/50 shadow-neo-surface hover:shadow-md'
                       : 'bg-surface/40 border-shadow-darker/10 opacity-60 hover:opacity-100 hover:border-shadow-darker/25'
-                  }`}
+                    }`}
                   title={`Click to jump to ${stat.stageLabel} column on the board`}
                 >
                   {/* Stage Label & Index */}
@@ -525,11 +540,10 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
                       {stat.stageLabel}
                     </span>
                     <span
-                      className={`text-[10px] font-black px-1.5 py-0.2 rounded-full border ${
-                        hasOrders
+                      className={`text-[10px] font-black px-1.5 py-0.2 rounded-full border ${hasOrders
                           ? 'bg-primary/10 text-primary border-primary/25 font-mono'
                           : 'bg-shadow-darker/10 text-secondary border-shadow-darker/15 font-mono'
-                      }`}
+                        }`}
                     >
                       {stat.totalCount}
                     </span>
@@ -545,11 +559,10 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
                         onSelectPipeline('bulk_order');
                         onScrollToStage(stat.stageId);
                       }}
-                      className={`py-1 px-1.5 rounded-lg border text-left flex flex-col justify-between transition-all ${
-                        stat.bulkCount > 0
+                      className={`py-1 px-1.5 rounded-lg border text-left flex flex-col justify-between transition-all ${stat.bulkCount > 0
                           ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-950 font-black shadow-xs'
                           : 'bg-shadow-darker/5 border-shadow-darker/10 text-secondary/60 font-semibold'
-                      }`}
+                        }`}
                       title={`${stat.bulkCount} Bulk orders at ${stat.stageLabel}. Click to filter bulk.`}
                     >
                       <div className="flex items-center justify-between text-[9px] uppercase tracking-wider text-indigo-800">
@@ -569,11 +582,10 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
                         onSelectPipeline('regular_order');
                         onScrollToStage(stat.stageId);
                       }}
-                      className={`py-1 px-1.5 rounded-lg border text-left flex flex-col justify-between transition-all ${
-                        stat.regularCount > 0
+                      className={`py-1 px-1.5 rounded-lg border text-left flex flex-col justify-between transition-all ${stat.regularCount > 0
                           ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-950 font-black shadow-xs'
                           : 'bg-shadow-darker/5 border-shadow-darker/10 text-secondary/60 font-semibold'
-                      }`}
+                        }`}
                       title={`${stat.regularCount} Regular orders at ${stat.stageLabel}. Click to filter regular.`}
                     >
                       <div className="flex items-center justify-between text-[9px] uppercase tracking-wider text-emerald-800">
@@ -627,7 +639,8 @@ export const OrderTypeStageSummary: React.FC<OrderTypeStageSummaryProps> = ({
             })}
           </div>
         </div>
-      )}
-    </div>
-  );
+      </div>
+    )}
+  </div>
+);
 };

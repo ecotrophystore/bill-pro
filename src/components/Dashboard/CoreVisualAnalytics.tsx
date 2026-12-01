@@ -161,7 +161,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
       {/* 1. Sales Trends Over Time */}
-      <div 
+      <div
         onClick={() => onSalesClick?.()}
         className="neo-card p-5 border border-shadow-darker/10 flex flex-col justify-between hover:shadow-neo-raised transition-all cursor-pointer group"
         title="Click anywhere to view Sales breakdown & individual transactions"
@@ -236,7 +236,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
       </div>
 
       {/* 2. Monthly Sales & Orders (Dual-Axis Chart) */}
-      <div 
+      <div
         onClick={() => onSalesClick?.()}
         className="neo-card p-5 border border-shadow-darker/10 flex flex-col justify-between hover:shadow-neo-raised transition-all cursor-pointer group"
         title="Click anywhere to view Monthly Sales breakdown & individual transactions"
@@ -321,7 +321,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
       </div>
 
       {/* 3. Leads by Pipeline Stage */}
-      <div 
+      <div
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('.recharts-bar-rectangle, button')) return;
           onStageClick?.('all');
@@ -392,7 +392,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
       </div>
 
       {/* 4. Collections vs. Outstanding (Ratio Chart) */}
-      <div 
+      <div
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('[role="button"], button')) return;
           onCollectionsClick?.();
@@ -491,7 +491,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
       </div>
 
       {/* 5. Separate Vendor Purchases Graph with Daily / Monthly / Yearly / Custom Switch */}
-      <div 
+      <div
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('button, input, select')) return;
           onPurchasesClick ? onPurchasesClick() : navigate('/purchases');
@@ -619,7 +619,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
       </div>
 
       {/* 6. Separate Operational Expenses Graph with Daily / Monthly / Yearly / Custom Switch */}
-      <div 
+      <div
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('button, input, select')) return;
           onExpensesClick ? onExpensesClick() : navigate('/expense');

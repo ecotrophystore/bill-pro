@@ -6,6 +6,7 @@ import { resolveApiUrl } from '../lib/apiBase';
 import { processInboundWhatsAppMessage } from '../lib/whatsappInboundProcessor';
 import {
   fetchAllSessions,
+  fetchMessagesForContact,
   subscribeToWhatsAppEvents,
   type SessionInfo,
   type AiLeadInsight
@@ -15,6 +16,8 @@ import {
   subscribeAutoCrmSyncChange,
   syncWhatsAppLeadToCrm
 } from '../services/whatsappCrmSyncService';
+import { hasCommercialEnquirySignal } from '../utils/whatsappEnquiryQualifier';
+import { playTempleBell, playRejectionBeep } from '../services/alarmSoundService';
 
 const syncedSseKeys = new Set<string>();
 const syncedBulkBatches = new Set<string>();
@@ -46,6 +49,7 @@ export function useWhatsAppAutoProcessor() {
       name?: string;
       sessionLabel?: string;
       messageText?: string;
+      combinedThreadText?: string;
       insight: any;
     }) => {
       const { sessionId, remoteJid, insight } = payload;
@@ -88,37 +92,47 @@ export function useWhatsAppAutoProcessor() {
           phone: payload.phone || effectiveInsight.phone,
           name: payload.name || effectiveInsight.leadName,
           messageText: payload.messageText || effectiveInsight.requirement,
+          combinedThreadText: payload.combinedThreadText,
           insight: effectiveInsight,
           forceCreate: false,
           triggeredBy: 'auto'
         });
 
         if (outcome.action === 'created') {
+          playTempleBell();
           toast.success(
-            `New WhatsApp Contact & Lead saved: ${outcome.leadName} → ${outcome.pipelineName} (${outcome.stageLabel})`,
-            { duration: 5000 }
+            `🔔 New SQL Lead Saved: ${outcome.leadName} → ${outcome.pipelineName} (${outcome.stageLabel})`,
+            { duration: 6000 }
           );
         } else if (outcome.action === 'updated') {
           toast.success(
             `WhatsApp Lead updated: ${outcome.leadName} (${outcome.pipelineName} • ${outcome.stageLabel})`,
             { duration: 4000 }
           );
-        } else if (outcome.action === 'skipped' && outcome.reason?.includes('Waiting for user')) {
-          // Trigger the interactive approval modal across all active screens to save contact
-          window.dispatchEvent(
-            new CustomEvent('ecobill:whatsapp-confirm-lead', {
-              detail: {
-                sessionId,
-                remoteJid,
-                phone: payload.phone || effectiveInsight.phone,
-                name: payload.name || effectiveInsight.leadName || outcome.leadName,
-                messageText: payload.messageText || effectiveInsight.requirement,
-                sessionLabel: payload.sessionLabel || matchedSession?.label,
-                insight: effectiveInsight,
-                messageTimestamp: Date.now()
-              }
-            })
-          );
+        } else if (outcome.action === 'skipped') {
+          if (outcome.reason && !outcome.reason.includes('already exists') && !outcome.reason.includes('Waiting for user')) {
+            playRejectionBeep();
+            toast.error(
+              `⚠️ Lead Disqualified: ${outcome.leadName || 'Inquiry'} (${outcome.reason})`,
+              { duration: 5000 }
+            );
+          } else if (outcome.reason?.includes('Waiting for user')) {
+            // Trigger the interactive approval modal across all active screens to save contact
+            window.dispatchEvent(
+              new CustomEvent('ecobill:whatsapp-confirm-lead', {
+                detail: {
+                  sessionId,
+                  remoteJid,
+                  phone: payload.phone || effectiveInsight.phone,
+                  name: payload.name || effectiveInsight.leadName || outcome.leadName,
+                  messageText: payload.messageText || effectiveInsight.requirement,
+                  sessionLabel: payload.sessionLabel || matchedSession?.label,
+                  insight: effectiveInsight,
+                  messageTimestamp: Date.now()
+                }
+              })
+            );
+          }
         }
       } catch (err) {
         console.warn('[AutoProcessor] Baileys CRM sync skipped:', err);
@@ -156,13 +170,42 @@ export function useWhatsAppAutoProcessor() {
           onSessionUpdate: (session) => {
             sessionsByIdRef.current[session.id] = session;
           },
-          onIncomingMessage: (data) => {
+          onIncomingMessage: async (data) => {
             const { message, sessionId, remoteJid, conversation } = data;
             // Ignore messages sent by ourselves or group/newsletter messages
             if (message.fromMe || remoteJid.endsWith('@g.us') || remoteJid.includes('status') || remoteJid.includes('newsletter')) return;
 
             const text = (message.text || '').trim();
             if (!text) return;
+
+            // Rolling thread analysis: Fetch up to 20 recent messages so requirements
+            // stated on the 5th, 10th or 15th message are recognized retroactively!
+            let fullThreadText = text;
+            try {
+              const hist = await fetchMessagesForContact(sessionId, remoteJid);
+              if (hist && Array.isArray(hist.messages) && hist.messages.length > 0) {
+                // ONLY read customer incoming messages (never include outgoing staff/owner replies like "I am Mounisha")
+                const recentIncoming = hist.messages
+                  .filter((m) => !m.fromMe && (m.text || '').trim())
+                  .slice(-20);
+                const lines = recentIncoming.map((m) => {
+                  const who = m.senderName || 'Customer';
+                  return `${who}: ${m.text || ''}`;
+                });
+                if (lines.length > 0) {
+                  fullThreadText = lines.join('\n');
+                }
+              }
+            } catch (err) {
+              console.warn('[AutoProcessor] Could not fetch rolling thread context:', err);
+            }
+
+            // Strict filter: Check commercial intent across current message OR rolling thread context
+            const hasCommercialSignal = hasCommercialEnquirySignal(text) || hasCommercialEnquirySignal(fullThreadText);
+            const hasExistingLeadInsight = conversation?.insight?.isBusinessLead === true;
+            if (!hasCommercialSignal && !hasExistingLeadInsight) {
+              return;
+            }
 
             // Trigger lead evaluation and prompt approval if non-requirement chat
             handleDetectedLead({
@@ -172,6 +215,7 @@ export function useWhatsAppAutoProcessor() {
               name: message.senderName || conversation?.name,
               sessionLabel: conversation?.sessionLabel,
               messageText: text,
+              combinedThreadText: fullThreadText,
               insight: conversation?.insight || {
                 leadName: message.senderName || conversation?.name || 'Customer',
                 company: '',

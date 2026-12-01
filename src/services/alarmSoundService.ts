@@ -164,3 +164,105 @@ export function sendBrowserNotification(title: string, options?: NotificationOpt
     }
   }
 }
+
+let lastPlayedSoundTime = 0;
+let lastPlayedSoundType = '';
+
+/**
+ * Play authentic resonant Temple Bell (Ghanti / Bronze Bell) sound for newly created SQL leads
+ */
+export function playTempleBell() {
+  try {
+    const nowMs = Date.now();
+    if (lastPlayedSoundType === 'temple_bell' && nowMs - lastPlayedSoundTime < 1500) {
+      return; // Debounce rapid triggers within 1.5s
+    }
+    lastPlayedSoundTime = nowMs;
+    lastPlayedSoundType = 'temple_bell';
+
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Resonant acoustic partials of a brass temple bell
+    // Fundamental ~587.33 Hz (D5) with slight detuning for authentic shimmering vibrato
+    const partials = [
+      { freq: 293.66, type: 'sine' as OscillatorType, vol: 0.18, decay: 2.8 }, // Warm low sub-hum
+      { freq: 587.33, type: 'sine' as OscillatorType, vol: 0.35, decay: 2.6 }, // Primary strike fundamental
+      { freq: 589.20, type: 'sine' as OscillatorType, vol: 0.28, decay: 2.4 }, // Detuned fundamental (temple bell beat)
+      { freq: 880.00, type: 'sine' as OscillatorType, vol: 0.22, decay: 2.0 }, // Perfect fifth resonance
+      { freq: 1174.66, type: 'triangle' as OscillatorType, vol: 0.18, decay: 1.6 }, // Bright octave chime
+      { freq: 1760.00, type: 'sine' as OscillatorType, vol: 0.12, decay: 1.1 }, // Higher harmonic overtone
+      { freq: 2349.32, type: 'sine' as OscillatorType, vol: 0.08, decay: 0.7 }, // Metallic high shimmer attack
+    ];
+
+    partials.forEach(({ freq, type, vol, decay }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.008); // Instant metallic strike
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(now);
+      osc.stop(now + decay + 0.1);
+    });
+  } catch (err) {
+    console.warn('Could not play temple bell sound:', err);
+  }
+}
+
+/**
+ * Play clear double-beep warning tone for rejected / below MOV inquiries
+ */
+export function playRejectionBeep() {
+  try {
+    const nowMs = Date.now();
+    if (lastPlayedSoundType === 'rejection_beep' && nowMs - lastPlayedSoundTime < 1500) {
+      return; // Debounce rapid triggers within 1.5s
+    }
+    lastPlayedSoundTime = nowMs;
+    lastPlayedSoundType = 'rejection_beep';
+
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Two descending warning pulses: 440 Hz -> 280 Hz
+    const pulses = [
+      { freq: 440, offset: 0, duration: 0.12, vol: 0.22 },
+      { freq: 280, offset: 0.14, duration: 0.18, vol: 0.26 },
+    ];
+
+    pulses.forEach(({ freq, offset, duration, vol }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1400, now + offset);
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + offset);
+
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.linearRampToValueAtTime(vol, now + offset + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + duration);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(now + offset);
+      osc.stop(now + offset + duration + 0.05);
+    });
+  } catch (err) {
+    console.warn('Could not play rejection beep:', err);
+  }
+}

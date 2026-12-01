@@ -69,6 +69,10 @@ const defaultSettings: Settings = {
   instagramWebhookSubscribed: false,
   whatsappWebhookSubscribed: false,
   metaWhatsAppAccessToken: '',
+  notifyOnLeadCreated: true,
+  notifyOnLeadRejected: true,
+  soundOnLeadCreated: true,
+  soundOnLeadRejected: true,
 };
 
 const SettingsContext = createContext<SettingsContextType>({

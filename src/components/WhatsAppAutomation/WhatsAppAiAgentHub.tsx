@@ -17,14 +17,22 @@ import {
   Send,
   Smartphone,
   Smile,
+  AlertTriangle,
+  Award,
   Sparkles,
   UserPlus,
   Users,
   X,
   Zap
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { playTempleBell, playRejectionBeep } from '../../services/alarmSoundService';
+import {
+  getCustomerHistoryByPhone,
+  type CustomerHistoryProfile
+} from '../../utils/customerHistoryBadges';
+import { extractLast10Digits } from '../../utils/whatsappNumberUtils';
 import {
   type SessionInfo,
   type ChatMessage,
@@ -50,6 +58,7 @@ import {
 import { doc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { type Lead, STANDARD_CRM_STAGES } from '../../types';
+import { isDesignStage, isProductionStage } from '../../services/stageNotificationService';
 import {
   getAutoCrmSyncEnabled,
   previewCrmPipelineAndStage,
@@ -81,12 +90,14 @@ const QUICK_EMOJIS = ['👋', '👍', '🙏', '✅', '🏆', '🎉', '📄', '�
 
 export function WhatsAppAiAgentHub() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('all'); // 'all' or sessionId
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [selectedThread, setSelectedThread] = useState<ConversationSummary | null>(null);
   const [activeMessages, setActiveMessages] = useState<ChatMessage[]>([]);
   const [activeInsight, setActiveInsight] = useState<AiLeadInsight | null>(null);
+  const [customerHistory, setCustomerHistory] = useState<CustomerHistoryProfile | null>(null);
   const [avatarCache, setAvatarCache] = useState<Record<string, string>>({});
   const [statuses, setStatuses] = useState<WhatsAppStatusItem[]>([]);
   const [railMode, setRailMode] = useState<'chats' | 'status'>('chats');
@@ -148,6 +159,65 @@ export function WhatsAppAiAgentHub() {
     return subscribeAutoCrmSyncChange((enabled) => setAutoPilotEnabled(enabled));
   }, []);
 
+  // Fetch real-time customer history (orders, LTV, tier badges) whenever selected thread changes
+  useEffect(() => {
+    if (!selectedThread?.phone) {
+      setCustomerHistory(null);
+      return;
+    }
+    let active = true;
+    getCustomerHistoryByPhone(selectedThread.phone)
+      .then((profile) => {
+        if (active) setCustomerHistory(profile);
+      })
+      .catch(() => {
+        if (active) setCustomerHistory(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedThread?.phone]);
+
+  // Deep linking: Automatically select conversation when arriving from notification click
+  useEffect(() => {
+    const targetPhone = searchParams.get('phone');
+    const targetJid = searchParams.get('remoteJid');
+    const targetSessionId = searchParams.get('sessionId');
+
+    if (!targetPhone && !targetJid) return;
+
+    const digits10 = targetPhone ? extractLast10Digits(targetPhone) : '';
+
+    const matched = conversations.find((c) => {
+      if (targetJid && c.remoteJid === targetJid) return true;
+      if (targetPhone && c.phone === targetPhone) return true;
+      if (digits10 && c.phone && extractLast10Digits(c.phone) === digits10) return true;
+      return false;
+    });
+
+    if (matched) {
+      setSelectedThread(matched);
+      if (targetSessionId && activeTabId !== targetSessionId && activeTabId !== 'all') {
+        setActiveTabId(targetSessionId);
+      }
+    } else if (conversations.length > 0 && (targetPhone || targetJid)) {
+      const fallbackSession = sessions.find((s) => s.id === targetSessionId) || sessions[0];
+      const tempThread: ConversationSummary = {
+        id: `${targetSessionId || fallbackSession?.id || 'wa'}:${targetJid || `${targetPhone}@s.whatsapp.net`}`,
+        sessionId: targetSessionId || fallbackSession?.id || '',
+        remoteJid: targetJid || `${targetPhone}@s.whatsapp.net`,
+        name: targetPhone ? `+${targetPhone}` : 'Customer',
+        phone: targetPhone || '',
+        phoneResolved: Boolean(targetPhone),
+        lastMessage: 'Notification opened conversation',
+        timestamp: Date.now(),
+        unreadCount: 0,
+        sessionLabel: fallbackSession?.label || 'WhatsApp Web'
+      };
+      setSelectedThread(tempThread);
+    }
+  }, [searchParams, conversations, sessions]);
+
   // Look up & real-time sync matching CRM lead for the selected contact
   useEffect(() => {
     if (!selectedThread) {
@@ -208,6 +278,19 @@ export function WhatsAppAiAgentHub() {
   // Handle stage change directly beside WhatsApp chat
   const handleUpdateLeadStage = async (newStageId: string) => {
     if (!db) return;
+
+    if (matchedLead) {
+      const leadData = matchedLead.data;
+      if (isDesignStage(newStageId) && (!leadData?.design_deadline || !leadData.design_deadline.trim())) {
+        toast.error('The sales team must enter a design deadline before moving an order to the Design stage.');
+        return;
+      }
+      if (isProductionStage(newStageId) && (!leadData?.production_deadline || !leadData.production_deadline.trim())) {
+        toast.error('The design team must enter a production deadline before moving an order to the Production stage.');
+        return;
+      }
+    }
+
     setUpdatingLeadStage(true);
     try {
       const stageName = STANDARD_CRM_STAGES.find((s) => s.id === newStageId)?.label || newStageId;
@@ -1570,9 +1653,25 @@ export function WhatsAppAiAgentHub() {
                             sizeClass="w-10 h-10 text-xs"
                           />
                           <div className="min-w-0">
-                            <h4 className="text-xs sm:text-sm font-bold text-primary-dark group-hover:text-primary transition-colors truncate">
-                              {selectedThread.name}
-                            </h4>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h4 className="text-xs sm:text-sm font-bold text-primary-dark group-hover:text-primary transition-colors truncate">
+                                {selectedThread.name}
+                              </h4>
+                              {customerHistory && customerHistory.tier !== 'NEW' && (
+                                <span
+                                  title={`LTV: ₹${customerHistory.lifetimeValue.toLocaleString('en-IN')} • Orders: ${customerHistory.orderCount} • Leads: ${customerHistory.leadCount}`}
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${customerHistory.badgeColor.bg} ${customerHistory.badgeColor.text} ${customerHistory.badgeColor.border}`}
+                                >
+                                  <Award size={10} />
+                                  {customerHistory.badgeLabel}
+                                </span>
+                              )}
+                              {matchedLead?.data?.sales_person && (
+                                <span className="text-[10px] bg-primary/10 text-primary-dark font-medium px-2 py-0.5 rounded inline-flex items-center gap-1">
+                                  👤 Rep: {matchedLead.data.sales_person}
+                                </span>
+                              )}
+                            </div>
                             {(() => {
                               const activePresence = presenceCache[selectedThread.id];
                               const subtitleInfo = formatPresenceSubtitle(
@@ -1647,8 +1746,38 @@ export function WhatsAppAiAgentHub() {
                       </div>
                     )}
 
+                    {/* Disqualified / Rejected Lead Banner with Instant 1-Click Override */}
+                    {searchParams.get('status') === 'rejected' && !matchedLead && (
+                      <div className="mx-4 mt-2.5 mb-1 p-3 rounded-card bg-rose-500/10 border border-rose-500/30 shadow-neo-surface flex flex-wrap items-center justify-between gap-3 animate-fade-in shrink-0">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-rose-500/20 text-rose-700 flex items-center justify-center shrink-0 font-bold">
+                            <AlertTriangle size={16} />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-rose-800 dark:text-rose-300">
+                              Inquiry Disqualified by Auto-Qualifier
+                            </p>
+                            <p className="text-[11px] text-secondary">
+                              Order value is below ₹10,000 Minimum Order Value or non-commercial chat. You can manually override and accept as a Lead.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={handleSaveToCrm}
+                            disabled={saveLeadSuccess}
+                            className="neo-btn-primary !py-1.5 !px-3 text-xs font-bold flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                          >
+                            <Zap size={13} />
+                            <span>⚡ Override & Accept as Lead in CRM</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Interactive Lead Confirmation Prompt: If contact chatted without requirement and is not in CRM */}
-                    {!matchedLead && !selectedThread.isGroup && !selectedThread.remoteJid?.endsWith('@g.us') && !dismissedAddLeadKeys.has(selectedThread.id) && (
+                    {!matchedLead && !selectedThread.isGroup && !selectedThread.remoteJid?.endsWith('@g.us') && !dismissedAddLeadKeys.has(selectedThread.id) && searchParams.get('status') !== 'rejected' && (
                       <div className="mx-4 mt-2.5 mb-1 p-3 rounded-card bg-amber-500/10 border border-amber-500/30 shadow-neo-surface flex flex-wrap items-center justify-between gap-3 animate-fade-in shrink-0">
                         <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-full bg-amber-500/20 text-amber-700 flex items-center justify-center shrink-0 font-bold">
@@ -1844,6 +1973,8 @@ export function WhatsAppAiAgentHub() {
                   about={contactAboutCache[selectedThread.id]}
                   presence={presenceCache[selectedThread.id]?.presence}
                   lastSeen={presenceCache[selectedThread.id]?.lastSeen}
+                  customerHistory={customerHistory}
+                  matchedLead={matchedLead}
                   onClose={() => setIsProfileDrawerOpen(false)}
                   onOpenCopilot={() => {
                     setIsProfileDrawerOpen(false);

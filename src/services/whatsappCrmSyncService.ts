@@ -26,16 +26,20 @@ import {
   isMediaOrSystemNoise,
   isCustomerEnquiryLead,
   hasCommercialEnquirySignal,
+  hasRequiredLeadFields,
   extractCustomerAndCompanyInfo,
   isRealContactName,
   WHATSAPP_VENDOR_OR_INDIAMART_RE,
-  WHATSAPP_SPAM_OR_ALERT_RE
+  WHATSAPP_SPAM_OR_ALERT_RE,
+  WHATSAPP_PRODUCT_NOUN_RE,
+  MINIMUM_ORDER_VALUE
 } from '../utils/whatsappEnquiryQualifier';
 import {
   extractLast10Digits,
   formatWhatsAppNumberDisplay,
   normalizeWhatsAppDigits
 } from '../utils/whatsappNumberUtils';
+import { getCustomerHistoryByPhone } from '../utils/customerHistoryBadges';
 import type { AiLeadInsight } from './whatsappMultiSessionService';
 import { resolveLeadAssignment } from './leadAssignmentService';
 import {
@@ -64,6 +68,29 @@ export interface CrmSyncOutcome {
 
 const inFlightSyncs = new Map<string, Promise<CrmSyncOutcome>>();
 let cachedConfig: { pipelines: Pipeline[]; rules: PipelineRule[]; loadedAt: number } | null = null;
+let cachedStaffPhones: { phones: Set<string>; loadedAt: number } | null = null;
+
+export async function getKnownStaffPhones(): Promise<Set<string>> {
+  if (!db) return new Set();
+  if (cachedStaffPhones && Date.now() - cachedStaffPhones.loadedAt < 60_000) {
+    return cachedStaffPhones.phones;
+  }
+  const phones = new Set<string>();
+  try {
+    const usersSnap = await getDocs(collection(db, 'users')).catch(() => null);
+    usersSnap?.docs.forEach((d) => {
+      const data = d.data() as any;
+      [data.phone, data.whatsapp_number, data.mobile].forEach((p) => {
+        const d10 = extractLast10Digits(String(p || ''));
+        if (d10.length >= 7) phones.add(d10);
+      });
+    });
+  } catch {
+    // ignore
+  }
+  cachedStaffPhones = { phones, loadedAt: Date.now() };
+  return phones;
+}
 
 export function getAutoCrmSyncEnabled(): boolean {
   if (typeof window === 'undefined') return true;
@@ -161,7 +188,61 @@ function parseNumericBudgetValue(rawBudget?: string): number {
   if (!match) return 0;
   const num = parseFloat(match[1]);
   if (isNaN(num)) return 0;
-  return match[2] ? Math.round(num * 1000) : Math.round(num);
+  const val = match[2] ? Math.round(num * 1000) : Math.round(num);
+  return val >= 50 ? val : 0;
+}
+
+const recentLeadNotificationKeys = new Set<string>();
+
+async function recordLeadNotification(params: {
+  status: 'created' | 'rejected';
+  title: string;
+  message: string;
+  leadId?: string;
+  link?: string;
+  dedupeKey?: string;
+  phone?: string;
+  remoteJid?: string;
+  sessionId?: string;
+  sessionLabel?: string;
+  ownerId?: string;
+  ownerName?: string;
+  customerBadge?: string;
+  badgeTier?: string;
+}): Promise<void> {
+  if (!db) return;
+  if (params.dedupeKey) {
+    if (recentLeadNotificationKeys.has(params.dedupeKey)) return;
+    recentLeadNotificationKeys.add(params.dedupeKey);
+    setTimeout(() => {
+      if (params.dedupeKey) recentLeadNotificationKeys.delete(params.dedupeKey);
+    }, 30000);
+  }
+
+  try {
+    const defaultLink = `/whatsapp-automation?phone=${params.phone || ''}&remoteJid=${encodeURIComponent(params.remoteJid || '')}&sessionId=${encodeURIComponent(params.sessionId || '')}&leadId=${params.leadId || ''}&status=${params.status}`;
+
+    await addDoc(collection(db, 'notifications'), {
+      title: params.title,
+      message: params.message,
+      type: params.status === 'created' ? 'lead_created' : 'lead_rejected',
+      lead_status: params.status,
+      lead_id: params.leadId || '',
+      phone: params.phone || '',
+      remote_jid: params.remoteJid || '',
+      session_id: params.sessionId || '',
+      session_label: params.sessionLabel || '',
+      owner_id: params.ownerId || '',
+      owner_name: params.ownerName || '',
+      customer_badge: params.customerBadge || '',
+      badge_tier: params.badgeTier || '',
+      link: params.link || defaultLink,
+      is_read: false,
+      created_at: serverTimestamp()
+    });
+  } catch (err) {
+    console.warn('[SyncService] Could not persist notification to Firestore:', err);
+  }
 }
 
 async function loadPipelinesAndRules(): Promise<{ pipelines: Pipeline[]; rules: PipelineRule[] }> {
@@ -249,8 +330,13 @@ export async function previewCrmPipelineAndStage(
     } else if (insight.stage === 'contacted') {
       candidateStageId = 'follow_up';
     } else {
-      candidateStageId = validStages[0]?.id || 'new_enquiry';
+      candidateStageId = requiredQuantity ? (validStages[0]?.id || 'new_enquiry') : 'requirement_collection';
     }
+  }
+
+  // Never jump straight to post-discovery design or payment stages on initial inbound classification
+  if (candidateStageId === 'design_stage' || candidateStageId === 'design_approval' || candidateStageId === 'advance_payment') {
+    candidateStageId = requiredQuantity ? 'requirement_confirmed' : 'requirement_collection';
   }
 
   // Never jump past discovery/design stages on initial auto-classification unless explicitly verified
@@ -434,16 +520,20 @@ function hasRepeatOrderIntent(params: {
   const trimmed = (params.incomingText || '').trim();
   if (!trimmed || REPEAT_ACK_ONLY_RE.test(trimmed)) return false;
 
-  return Boolean(
-    params.requiredQuantity ||
-    params.numericBudget > 0 ||
-    EXPLICIT_NEW_ORDER_RE.test(trimmed) ||
-    params.insight.trophyType ||
-    params.extractedTrophyType ||
-    /\b(troph|memento|momento|award|medal|shield|plaque|cup|crystal|acrylic|wooden|gift|souvenir|badge|crest|order|quote|quot|pric|rate|cost|brochure|catalog|design|mockup|enquir|inquir|need|want|requir|pcs|pieces|units)\b/i.test(
-      trimmed
-    )
+  // Explicit new order indicator (e.g. "new order", "repeat order", "another order")
+  if (EXPLICIT_NEW_ORDER_RE.test(trimmed)) return true;
+
+  // Specific commercial requirement: Must mention product noun AND (quantity, budget >= 50, or quote/pricing)
+  const hasProductNoun =
+    WHATSAPP_PRODUCT_NOUN_RE.test(trimmed) ||
+    Boolean(params.insight.trophyType || params.extractedTrophyType);
+  const hasCommercialDetails = Boolean(
+    (params.requiredQuantity && params.requiredQuantity > 0) ||
+    params.numericBudget >= 50 ||
+    /\b(quot(?:e|ation)|pric(?:e|ing)|rate|how\s*much|cost|catalog(?:ue)?)\b/i.test(trimmed)
   );
+
+  return hasProductNoun && hasCommercialDetails;
 }
 
 async function findExistingLead(
@@ -678,6 +768,7 @@ export async function syncWhatsAppLeadToCrm(params: {
   name?: string;
   pushname?: string;
   messageText?: string;
+  combinedThreadText?: string;
   insight: AiLeadInsight;
   forceCreate?: boolean;
   triggeredBy?: 'auto' | 'manual';
@@ -703,14 +794,14 @@ export async function syncWhatsAppLeadToCrm(params: {
   }
 
   const runPromise = (async (): Promise<CrmSyncOutcome> => {
-    const resolved = await previewCrmPipelineAndStage(params.insight, params.messageText || '');
-    // Prioritize customer's own details (pushname or self-introduction/AI details) over sales-team entered contact name
+    const fullContextText = (params.combinedThreadText || params.messageText || params.insight.requirement || '').trim();
+    const resolved = await previewCrmPipelineAndStage(params.insight, fullContextText);
+    // Prioritize customer's own verified details; NEVER use phone numbers or chat snippets
     const leadDisplayName =
-      (params.pushname && isSpecificContactName(params.pushname) ? params.pushname : '') ||
-      (isSpecificContactName(params.insight.leadName) ? params.insight.leadName : '') ||
-      (params.pushname ? params.pushname : '') ||
-      params.insight.leadName ||
-      (canonical ? `+${canonical}` : 'WhatsApp Lead');
+      (params.pushname && isRealContactName(params.pushname) ? params.pushname.trim() : '') ||
+      (isRealContactName(params.insight.leadName) ? params.insight.leadName.trim() : '') ||
+      (params.name && isRealContactName(params.name) ? params.name.trim() : '') ||
+      '';
 
     if (!db) {
       return {
@@ -722,6 +813,23 @@ export async function syncWhatsAppLeadToCrm(params: {
         stageLabel: resolved.stageLabel,
         reason: 'Firestore not initialized'
       };
+    }
+
+    // Exclude known EcoTrophy staff / internal WhatsApp numbers
+    if (!params.forceCreate && phone10.length >= 7) {
+      const staffPhones = await getKnownStaffPhones();
+      const sourceLast10 = extractLast10Digits(sourceWhatsappDigits);
+      if (staffPhones.has(phone10) || (sourceLast10 && phone10 === sourceLast10)) {
+        return {
+          action: 'skipped',
+          leadName: leadDisplayName || 'EcoTrophy Staff',
+          pipelineId: resolved.pipelineId,
+          pipelineName: resolved.pipelineName,
+          stageId: resolved.stageId,
+          stageLabel: resolved.stageLabel,
+          reason: 'Excluded: message from known EcoTrophy staff or internal number'
+        };
+      }
     }
 
     const threadEventKey = `${params.sessionId || 'wa'}:${params.remoteJid}`;
@@ -1094,9 +1202,9 @@ export async function syncWhatsAppLeadToCrm(params: {
 
     const candidateIncomingText = (params.messageText || params.insight.requirement || '').trim();
 
-    // 2. Extract real customer personal name and company/organization name from chat text and AI signals
+    // 2. Extract real customer personal name and company/organization name from rolling chat text and AI signals
     const extractedContact = extractCustomerAndCompanyInfo({
-      text: candidateIncomingText,
+      text: fullContextText || candidateIncomingText,
       senderName: params.pushname || '',
       pushname: params.pushname,
       phone: canonical,
@@ -1115,6 +1223,10 @@ export async function syncWhatsAppLeadToCrm(params: {
         quantity: params.insight.quantity,
         budget: params.insight.budget
       }) ||
+      hasCommercialEnquirySignal(fullContextText, {
+        quantity: params.insight.quantity,
+        budget: params.insight.budget
+      }) ||
       hasCommercialEnquirySignal(params.insight.requirement || '', {
         quantity: params.insight.quantity,
         budget: params.insight.budget
@@ -1128,6 +1240,25 @@ export async function syncWhatsAppLeadToCrm(params: {
       isMediaOrSystemNoise(candidateIncomingText);
 
     if (!params.forceCreate && isSpamOrNoise) {
+      const skipReason = WHATSAPP_VENDOR_OR_INDIAMART_RE.test(candidateIncomingText)
+        ? 'Filtered out vendor pitch / IndiaMART broadcast'
+        : 'Filtered out promotional message / noise';
+
+      getCustomerHistoryByPhone(canonical).then((hist) => {
+        recordLeadNotification({
+          status: 'rejected',
+          title: `Inquiry Rejected: ${leadDisplayName || canonical}`,
+          message: skipReason,
+          dedupeKey: `rejected_${canonical}_${threadEventKey}`,
+          phone: canonical,
+          remoteJid: params.remoteJid,
+          sessionId: params.sessionId,
+          sessionLabel: effectiveSessionLabel,
+          customerBadge: hist?.badgeLabel,
+          badgeTier: hist?.tier
+        }).catch(() => { });
+      }).catch(() => { });
+
       return {
         action: 'skipped',
         leadName: leadDisplayName,
@@ -1135,21 +1266,58 @@ export async function syncWhatsAppLeadToCrm(params: {
         pipelineName: resolved.pipelineName,
         stageId: resolved.stageId,
         stageLabel: resolved.stageLabel,
-        reason: 'Filtered out vendor pitch / IndiaMART broadcast / promotional message / noise'
+        reason: skipReason
       };
     }
 
-    // 4. TROPHY ENQUIRY & AI QUALIFICATION GATE FOR NEW LEADS:
-    // Only add a new contact to the CRM as a lead when they enquire about a trophy/awards.
-    // - If AI is unsure (flag_for_review or confidence < 0.70) -> prompt rep: "Is this a lead?"
-    // - If non-trophy message from a new contact -> skip cleanly (no CRM lead entry)
-    const isTrophyEnquiry =
-      hasExplicitRequirement ||
-      params.insight.isBusinessLead === true ||
-      Boolean(params.insight.trophyType || resolved.extracted.trophy_type);
+    // 4. STRICT COMMERCIAL & TROPHY ENQUIRY GATE:
+    // Only add a contact to the CRM as a lead when there is a genuine commercial buyer enquiry
+    // (trophies, awards, medals, mementos, corporate gifts, quantities, quotes, or budgets).
+    // Casual chats, personal greetings, administrative questions, and non-enquiry messages are strictly skipped.
+    const isRepeatCust = Boolean(repeatOrderSourceLead || (existingCustomer && existingCustomer.id));
+    const hasArtworkSignal =
+      Boolean((params.insight as any)?.hasMediaOrLogo) ||
+      /\b(logo|artwork|cdr|corel\s*draw|vector|ai\s*file|illustrator|eps|svg|high\s*res\s*pdf|png\s*file|design\s*file)\b/i.test(candidateIncomingText) ||
+      /\b(logo|artwork|cdr|corel\s*draw|vector|ai\s*file|illustrator|eps|svg|high\s*res\s*pdf|png\s*file|design\s*file)\b/i.test(fullContextText) ||
+      /\b(logo|artwork|cdr|corel\s*draw|vector|ai\s*file|illustrator|eps|svg|high\s*res\s*pdf|png\s*file|design\s*file)\b/i.test(params.insight.requirement || '');
 
-    if (!params.forceCreate && !isContactSaved && !repeatOrderSourceLead) {
-      if (params.insight.flagForReview || (params.insight.confidenceScore && params.insight.confidenceScore < 0.7)) {
+    const isQualifiedCustomerLead = isCustomerEnquiryLead({
+      latestText: candidateIncomingText,
+      combinedText: fullContextText || `${candidateIncomingText}\n${params.insight.requirement || ''}`,
+      quantity: params.insight.quantity,
+      budget: params.insight.budget,
+      aiIsBusinessLead: params.insight.isBusinessLead,
+      aiClassification: (params.insight as any)?.classification,
+      aiQualificationStatus: (params.insight as any)?.qualification_status,
+      aiRecommendedStage: params.insight.stage === 'lost' ? 'lost' : undefined,
+      isRepeatCustomer: isRepeatCust,
+      hasArtworkOrLogo: hasArtworkSignal
+    });
+
+    if (!params.forceCreate) {
+      if (!isQualifiedCustomerLead) {
+        const rawBudget = params.insight.budget || '';
+        const parsedBudget = parseNumericBudgetValue(rawBudget);
+        const skipReason =
+          parsedBudget > 0 && parsedBudget < MINIMUM_ORDER_VALUE && !isRepeatCust
+            ? `Total budget (₹${parsedBudget.toLocaleString('en-IN')}) is below ₹10,000 Minimum Order Value`
+            : 'Non-trophy enquiry or casual chat. CRM lead creation skipped.';
+
+        getCustomerHistoryByPhone(canonical).then((hist) => {
+          recordLeadNotification({
+            status: 'rejected',
+            title: `Inquiry Disqualified: ${leadDisplayName || canonical}`,
+            message: skipReason,
+            dedupeKey: `rejected_${canonical}_${threadEventKey}`,
+            phone: canonical,
+            remoteJid: params.remoteJid,
+            sessionId: params.sessionId,
+            sessionLabel: effectiveSessionLabel,
+            customerBadge: hist?.badgeLabel,
+            badgeTier: hist?.tier
+          }).catch(() => { });
+        }).catch(() => { });
+
         return {
           action: 'skipped',
           leadName: leadDisplayName,
@@ -1157,11 +1325,18 @@ export async function syncWhatsAppLeadToCrm(params: {
           pipelineName: resolved.pipelineName,
           stageId: resolved.stageId,
           stageLabel: resolved.stageLabel,
-          reason: 'Waiting for user confirmation - Is this a lead?'
+          reason: skipReason
         };
       }
 
-      if (!isTrophyEnquiry) {
+      // Strict Requirement Gate: Without Event Name, Number of Pieces, or Price, do NOT take as lead
+      const hasRequiredDetails = hasRequiredLeadFields({
+        text: fullContextText,
+        eventName: params.insight?.eventName,
+        quantity: params.insight?.quantity,
+        budget: params.insight?.budget
+      });
+      if (!hasRequiredDetails) {
         return {
           action: 'skipped',
           leadName: leadDisplayName,
@@ -1169,15 +1344,11 @@ export async function syncWhatsAppLeadToCrm(params: {
           pipelineName: resolved.pipelineName,
           stageId: resolved.stageId,
           stageLabel: resolved.stageLabel,
-          reason: 'Non-trophy enquiry from new contact. CRM lead creation skipped.'
+          reason: 'Missing Event Name, Number of Pieces, or Price — not added as lead.'
         };
       }
-    }
 
-    // 5. USER CONTACT SAVING RULE:
-    // If the contact is not saved and neither name, company, nor order specs are present:
-    // prompt user confirmation rather than creating an empty anonymous lead
-    if (!params.forceCreate && !isContactSaved && !hasIntroducedNameOrCompany && !hasExplicitRequirement) {
+      // Always ask user before adding a new lead (manual approval gate)
       return {
         action: 'skipped',
         leadName: leadDisplayName,
@@ -1185,7 +1356,33 @@ export async function syncWhatsAppLeadToCrm(params: {
         pipelineName: resolved.pipelineName,
         stageId: resolved.stageId,
         stageLabel: resolved.stageLabel,
-        reason: 'Waiting for user confirmation - Is this a lead?'
+        reason: 'Waiting for user confirmation - Add as Lead?'
+      };
+    }
+
+    // 5. CONFIRMED CUSTOMER NAME / COMPANY GATE:
+    // Keep genuine trophy enquiries pending until a confirmed customer name or company name is available.
+    // Never create a lead using a phone number or chat snippet as the lead name.
+    if (!params.forceCreate && !hasIntroducedNameOrCompany) {
+      // Preserve the conversation & message history in Firestore while keeping lead creation pending
+      await syncConversationAndMessageToCrm({
+        leadId: '',
+        leadName: '',
+        phone: canonical,
+        sessionLabel: effectiveSessionLabel,
+        messageText: candidateIncomingText,
+        insight: params.insight,
+        messageTimestamp: params.messageTimestamp
+      }).catch(() => { });
+
+      return {
+        action: 'skipped',
+        leadName: leadDisplayName,
+        pipelineId: resolved.pipelineId,
+        pipelineName: resolved.pipelineName,
+        stageId: resolved.stageId,
+        stageLabel: resolved.stageLabel,
+        reason: 'Waiting for user confirmation - Customer name or company required'
       };
     }
 
@@ -1307,7 +1504,7 @@ export async function syncWhatsAppLeadToCrm(params: {
       trophy_size: params.insight.trophySize || resolved.extracted.trophy_size || '',
       customer_type: resolved.extracted.customer_type || '',
       requirement: params.insight.requirement || params.messageText || '',
-      urgency: params.insight.urgency || resolved.extracted.urgency || 'medium',
+      urgency: hasArtworkSignal ? 'high' : (params.insight.urgency || resolved.extracted.urgency || 'medium'),
       pipeline_id: resolved.pipelineId,
       status: resolved.stageId,
       owner_id: finalOwnerId,
@@ -1330,14 +1527,20 @@ export async function syncWhatsAppLeadToCrm(params: {
       last_message_channel: 'whatsapp',
       last_event_id: threadEventKey,
       qualification_status: qualificationStatus,
-      qualification_reason: `${resolved.matchedRuleName} • ${params.insight.suggestedAction}`,
+      qualification_reason: hasArtworkSignal
+        ? `High Priority SQL: Artwork / Logo Ready • ${resolved.matchedRuleName}`
+        : isRepeatCustomer
+          ? `Repeat Customer Auto-Qualified SQL • ${resolved.matchedRuleName}`
+          : !resolved.requiredQuantity
+            ? `Commercial Enquiry Received (Pending Quantity / Specs) • ${resolved.matchedRuleName}`
+            : `${resolved.matchedRuleName} • ${params.insight.suggestedAction}`,
       suggested_reply: params.insight.suggestedReply || '',
       next_action: params.insight.suggestedAction || '',
-      notes: `${isRepeatCustomer ? `New requirement from existing customer (Previous Order Status: ${STANDARD_CRM_STAGES.find((s) => s.id === priorData?.status)?.label || priorData?.status || 'Closed'})\n` : ''}Account: ${params.sessionLabel || 'WhatsApp Web'}\nRequirement: ${params.insight.requirement || params.messageText || ''}\nQuantity: ${resolved.requiredQuantity || params.insight.quantity || 'Not specified'}\nBudget: ${budgetStr || 'Not specified'}\nAI Action: ${params.insight.suggestedAction}`,
+      notes: `${hasArtworkSignal ? '[HIGH PRIORITY SQL: Artwork / Logo Ready]\n' : ''}${isRepeatCustomer ? `New requirement from existing customer (Previous Order Status: ${STANDARD_CRM_STAGES.find((s) => s.id === priorData?.status)?.label || priorData?.status || 'Closed'})\n` : ''}Account: ${params.sessionLabel || 'WhatsApp Web'}\nRequirement: ${params.insight.requirement || params.messageText || ''}\nQuantity: ${resolved.requiredQuantity || params.insight.quantity || 'Not specified (Requirement Pending)'}\nBudget: ${budgetStr || 'Not specified'}\nAI Action: ${params.insight.suggestedAction}`,
       is_repeat_customer: isRepeatCustomer,
       customer_lifecycle: isRepeatCustomer ? 'repeat_customer' : 'new_customer',
       // EcoTrophy AI Sales Intelligence Fields
-      intent_tier: intentResult.tier,
+      intent_tier: hasArtworkSignal || isRepeatCustomer ? 'HIGH' : intentResult.tier,
       intent_score: intentResult.score,
       intent_reasons: intentResult.reasons,
       fits_data: initialFits,
@@ -1431,6 +1634,27 @@ export async function syncWhatsAppLeadToCrm(params: {
     }
 
     upsertCachedLeadIndex(leadRefId, newLeadPayload as unknown as Lead);
+
+    if (finalAction === 'created') {
+      getCustomerHistoryByPhone(canonical).then((hist) => {
+        recordLeadNotification({
+          status: 'created',
+          title: `Lead Created (SQL): ${effectiveLeadName}`,
+          message: `${effectiveCompany ? `${effectiveCompany} • ` : ''}Added to ${resolved.pipelineName} (${resolved.stageLabel}). ${resolved.requiredQuantity ? `Qty: ${resolved.requiredQuantity} pcs` : 'Requirement Pending'}`,
+          leadId: leadRefId,
+          phone: canonical,
+          remoteJid: params.remoteJid,
+          sessionId: params.sessionId,
+          sessionLabel: effectiveSessionLabel,
+          ownerId: finalOwnerId || '',
+          ownerName: finalSalesPerson || '',
+          customerBadge: hist?.badgeLabel,
+          badgeTier: hist?.tier,
+          link: `/whatsapp-automation?phone=${canonical}&remoteJid=${encodeURIComponent(params.remoteJid || '')}&sessionId=${encodeURIComponent(params.sessionId || '')}&leadId=${leadRefId}&status=created`,
+          dedupeKey: `created_${leadRefId}_${threadEventKey}`
+        }).catch(() => { });
+      }).catch(() => { });
+    }
 
     // Ensure matching Customer doc exists (deduplicated by phone)
     if (variants.length > 0) {

@@ -36,3 +36,38 @@ export function formatWhatsAppNumberDisplay(raw?: string | null): string {
   return `+${digits}`;
 }
 
+/**
+ * Checks whether a lead's name is just a phone number, lead phone placeholder, or empty.
+ * Returns true if the lead has no real contact name and only shows a phone number.
+ */
+export function isOnlyPhoneNumber(name?: string | null, phone?: string | null): boolean {
+  if (!name || !name.trim()) return true;
+  const trimmed = name.trim();
+  if (phone && trimmed === phone.trim()) return true;
+
+  // Strip generic prefix like "Lead", "Lead #", "Lead:"
+  const strippedLeadPrefix = trimmed.replace(/^lead\s*[:#-]?\s*/i, '').trim();
+  if (!strippedLeadPrefix) return true;
+
+  const digitsOnly = strippedLeadPrefix.replace(/\D/g, '');
+  const nonPhoneChars = strippedLeadPrefix.replace(/[\d\s+\-()]/g, '');
+
+  // If there are no alphabetical/word characters other than standard phone formatting symbols
+  if (nonPhoneChars.length === 0 && digitsOnly.length >= 7) {
+    return true;
+  }
+
+  // If phone exists, compare digits
+  if (phone) {
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (
+      phoneDigits.length >= 7 &&
+      (digitsOnly === phoneDigits || (phoneDigits.length >= 10 && digitsOnly.endsWith(phoneDigits.slice(-10))))
+    ) {
+      if (nonPhoneChars.length === 0) return true;
+    }
+  }
+
+  return false;
+}
+

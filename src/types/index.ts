@@ -264,9 +264,12 @@ export interface Notification {
   id: string;
   title: string;
   message: string;
-  user_id: string;
+  user_id?: string;
   is_read: boolean;
   created_at: Timestamp;
+  type?: 'invoice' | 'lead' | 'lead_created' | 'lead_rejected' | 'system' | 'expense' | 'reconciliation';
+  lead_status?: 'created' | 'rejected';
+  link?: string;
 }
 
 export interface Settings {
@@ -346,6 +349,12 @@ export interface Settings {
   instagramWebhookSubscribed?: boolean;
   whatsappWebhookSubscribed?: boolean;
   metaWhatsAppAccessToken?: string;
+
+  // Lead Intake Notification & Audio Settings
+  notifyOnLeadCreated?: boolean;
+  notifyOnLeadRejected?: boolean;
+  soundOnLeadCreated?: boolean;
+  soundOnLeadRejected?: boolean;
 }
 
 export interface StatementUploadLog {
@@ -837,7 +846,7 @@ export interface Pipeline {
 }
 
 export const DEFAULT_DESIGN_STAGES: PipelineStage[] = [
-  { id: 'concept_creation', label: '1. Concept Creation' },
+  { id: 'concept_creation', label: '1. Concept Creation', required_fields: ['design_deadline'] },
   { id: 'mockup_drafting', label: '2. Mockup Drafting (v1)' },
   { id: 'client_proofing', label: '3. Client Proofing' },
   { id: 'revision_needed', label: '4. Revision Needed' },
@@ -855,7 +864,7 @@ export const DEFAULT_DESIGN_PIPELINE: Pipeline = {
 };
 
 export const DEFAULT_PRODUCTION_STAGES: PipelineStage[] = [
-  { id: 'material_prep', label: '1. Material Prep & Cutting' },
+  { id: 'material_prep', label: '1. Material Prep & Cutting', required_fields: ['production_deadline'] },
   { id: 'uv_laser_engraving', label: '2. UV Print & Laser Engraving' },
   { id: 'assembly_polish', label: '3. Assembly & Polishing' },
   { id: 'quality_check', label: '4. Quality Inspection (QC)' },
@@ -875,11 +884,11 @@ export const DEFAULT_PRODUCTION_PIPELINE: Pipeline = {
 export const ECOTROPHY_SALES_STAGES: PipelineStage[] = [
   { id: 'new_enquiry', label: '1. New Enquiry' },
   { id: 'fits_qualification', label: '2. FITS Qualification' },
-  { id: 'requirement_design_finalization', label: '3. Req & Design Finalization' },
+  { id: 'requirement_design_finalization', label: '3. Req & Design Finalization', required_fields: ['design_deadline'] },
   { id: 'quotation', label: '4. Quotation' },
   { id: 'follow_up', label: '5. Follow-up' },
   { id: 'payment', label: '6. Payment' },
-  { id: 'order_confirmation', label: '7. Order Confirmation' },
+  { id: 'order_confirmation', label: '7. Order Confirmation', required_fields: ['production_deadline'] },
   { id: 'won_lost', label: '8. Won / Lost', required_fields: ['reason'] },
 ];
 
@@ -887,12 +896,12 @@ export const STANDARD_CRM_STAGES: PipelineStage[] = [
   { id: 'new_enquiry', label: 'New Enquiry' },
   { id: 'requirement_collection', label: 'Requirement Collection' },
   { id: 'requirement_confirmed', label: 'Requirement Confirmed' },
-  { id: 'design_stage', label: 'Design Stage' },
+  { id: 'design_stage', label: 'Design Stage', required_fields: ['design_deadline'] },
   { id: 'design_approval', label: 'Design Approval' },
   { id: 'quotation_sent', label: 'Quotation Sent' },
   { id: 'follow_up', label: 'Follow Up' },
   { id: 'advance_payment', label: 'Advance Payment' },
-  { id: 'production', label: 'Production' },
+  { id: 'production', label: 'Production', required_fields: ['production_deadline'] },
   { id: 'quality_check', label: 'Quality Check' },
   { id: 'ready_for_dispatch', label: 'Ready for Dispatch' },
   { id: 'dispatch', label: 'Dispatch' },

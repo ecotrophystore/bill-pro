@@ -6,7 +6,10 @@ import {
   checkMonthlyStatementCoverage,
   evaluateAutomaticMatches,
   buildMonthlyReconciliationReport,
-  renderMonthlyReportEmailHtml
+  renderMonthlyReportEmailHtml,
+  extractGstReconciliationPackage,
+  renderGstAdminReviewEmailHtml,
+  renderGstAuditorForwardEmailHtml
 } from './reconciliationEngine';
 import { canAccessRoute } from '../config/roleAccess';
 
@@ -313,4 +316,170 @@ test('Bank Reconciliation route remains restricted to Admin and Accounts roles',
   assert.equal(canAccessRoute('sales', '/reconciliation'), false);
   assert.equal(canAccessRoute('hr', '/reconciliation'), false);
   assert.equal(canAccessRoute('user', '/reconciliation'), false);
+});
+
+test('Statement upload separates sales invoices from purchase invoices and isolates ONLY GST invoices', () => {
+  const salesInvoices = [
+    // GST Sales Invoice 1 (With GST tax total and customer GSTIN)
+    {
+      id: 'inv-gst-1',
+      number: 'ECO/2026/0501',
+      customer_name: 'Metro Trophy Corp',
+      customer_gstin: '33AABCT1234F1Z5',
+      custom_date: '2026-10-04',
+      grand_total: 11800,
+      subtotal: 10000,
+      cgst: 900,
+      sgst_igst: 900,
+      tax_total: 1800,
+      is_gst: true,
+      status: 'finalized',
+    },
+    // GST Sales Invoice 2 (With GST flag)
+    {
+      id: 'inv-gst-2',
+      number: 'ECO/2026/0502',
+      customer_name: 'St. Xavier School',
+      custom_date: '2026-10-18',
+      grand_total: 5900,
+      subtotal: 5000,
+      cgst: 450,
+      sgst_igst: 450,
+      tax_total: 900,
+      is_gst: true,
+      status: 'finalized',
+    },
+    // Non-GST Cash Memo (Should be EXCLUDED from GST review schedule)
+    {
+      id: 'memo-non-gst',
+      number: 'MEMO/2026/0012',
+      customer_name: 'Walk-in Cash Customer',
+      custom_date: '2026-10-20',
+      grand_total: 2500,
+      subtotal: 2500,
+      tax_total: 0,
+      is_gst: false,
+      status: 'finalized',
+    },
+    // Cancelled Invoice (Should be EXCLUDED)
+    {
+      id: 'inv-cancelled',
+      number: 'ECO/2026/0503',
+      customer_name: 'Cancelled Order',
+      custom_date: '2026-10-22',
+      grand_total: 10000,
+      tax_total: 1800,
+      is_gst: true,
+      status: 'cancelled',
+    },
+  ];
+
+  const purchases = [
+    // GST Purchase Invoice 1 (With taxAmount and vendor GSTIN)
+    {
+      id: 'pur-gst-1',
+      invoice: {
+        invoice_number: 'SUP/2026/881',
+        invoice_date: '2026-10-08',
+      },
+      vendor: {
+        name: 'Apex Raw Metals & Acrylics',
+        gst_number: '33AAAPL9999M1ZQ',
+      },
+      grandTotal: 7080,
+      taxAmount: 1080,
+      status: 'submitted',
+    },
+    // Non-GST / Exempt Purchase (Should be EXCLUDED)
+    {
+      id: 'pur-local-cash',
+      invoice: {
+        invoice_number: 'PETTY/101',
+        invoice_date: '2026-10-15',
+      },
+      vendor: {
+        name: 'Local Packing Materials Stall',
+      },
+      grandTotal: 1200,
+      taxAmount: 0,
+      status: 'cleared',
+    },
+  ];
+
+  const pkg = extractGstReconciliationPackage(salesInvoices, purchases, 2026, 10);
+
+  // 1. Separation and filtering verification
+  assert.equal(pkg.monthKey, '2026-10');
+  assert.equal(pkg.salesGstInvoices.length, 2, 'Should include exactly 2 GST sales invoices');
+  assert.equal(pkg.purchaseGstInvoices.length, 1, 'Should include exactly 1 GST purchase invoice');
+  assert.equal(pkg.nonGstSalesCount, 1, 'Should filter out 1 non-GST sales memo');
+  assert.equal(pkg.nonGstPurchaseCount, 1, 'Should filter out 1 non-GST purchase');
+
+  // 2. Sales Totals
+  assert.equal(pkg.salesSummary.grandTotal, 17700);
+  assert.equal(pkg.salesSummary.taxableAmount, 15000);
+  assert.equal(pkg.salesSummary.taxTotal, 2700);
+  assert.equal(pkg.salesSummary.cgst, 1350);
+  assert.equal(pkg.salesSummary.sgst, 1350);
+
+  // 3. Purchase Totals (ITC)
+  assert.equal(pkg.purchaseSummary.grandTotal, 7080);
+  assert.equal(pkg.purchaseSummary.taxableAmount, 6000);
+  assert.equal(pkg.purchaseSummary.taxTotal, 1080);
+
+  // 4. Net GST Liability (Output 2700 - Input 1080 = 1620)
+  assert.equal(pkg.netGstLiability, 1620);
+});
+
+test('GST Admin Review Email and Auditor Forward Email generate correct separation and approval banners', () => {
+  const salesInvoices = [
+    {
+      id: 'inv-1',
+      number: 'ECO/2026/099',
+      customer_name: 'Pioneer Trophies',
+      customer_gstin: '33AABCP1111Q1Z1',
+      custom_date: '2026-10-05',
+      grand_total: 11800,
+      subtotal: 10000,
+      cgst: 900,
+      sgst_igst: 900,
+      tax_total: 1800,
+      is_gst: true,
+      status: 'finalized',
+    },
+  ];
+
+  const purchases = [
+    {
+      id: 'pur-1',
+      invoice: { invoice_number: 'BILL-441', invoice_date: '2026-10-09' },
+      vendor: { name: 'Wood Shield Crafts', gst_number: '33AAACW2222R1Z2' },
+      grandTotal: 5900,
+      taxAmount: 900,
+      status: 'submitted',
+    },
+  ];
+
+  const pkg = extractGstReconciliationPackage(salesInvoices, purchases, 2026, 10);
+
+  // Admin Review Email
+  const adminEmail = renderGstAdminReviewEmailHtml(pkg, 'EcoTrophy Store');
+  assert.match(adminEmail.subject, /\[Action Required\] Review GST Invoices/);
+  assert.match(adminEmail.html, /ADMIN REVIEW REQUIRED/);
+  assert.match(adminEmail.html, /These invoices will NOT be forwarded to the auditor until you approve them/);
+  assert.match(adminEmail.html, /Pioneer Trophies/);
+  assert.match(adminEmail.html, /Wood Shield Crafts/);
+
+  // Auditor Forward Email (Sent only after admin approval)
+  const auditorEmail = renderGstAuditorForwardEmailHtml(pkg, 'EcoTrophy Store', {
+    approvedBy: 'admin@ecotrophy.in',
+    approvedAt: '2026-10-31',
+    notes: 'Reconciled with bank statement. Approved for October GSTR filing.',
+  });
+  assert.match(auditorEmail.subject, /\[Auditor Copy\] Approved GST Invoices Reconciliation/);
+  assert.match(auditorEmail.html, /APPROVED FOR AUDIT & GST FILING/);
+  assert.match(auditorEmail.html, /Approved by <strong>admin@ecotrophy\.in<\/strong>/);
+  assert.match(auditorEmail.html, /Reconciled with bank statement/);
+  assert.match(auditorEmail.html, /GSTR-1 Outward Supplies/);
+  assert.match(auditorEmail.html, /GSTR-2B\/3B Inward Supplies/);
 });

@@ -216,7 +216,11 @@ export async function analyzeIncomingWhatsAppMessage(
 
   try {
     const genAI = new GoogleGenerativeAI(apiKey);
-    const historyFormatted = chatHistory.slice(-6).map(m => `[${m.direction.toUpperCase()}]: ${m.content}`).join('\n');
+    const historyFormatted = chatHistory
+      .filter(m => m.direction === 'inbound' && m.content)
+      .slice(-6)
+      .map(m => `[CUSTOMER]: ${m.content}`)
+      .join('\n');
 
     const prompt = `
 You are an expert AI Sales Qualification and CRM Assistant for "EcoTrophy Innovations" (a company specializing in custom eco-friendly corporate trophies, mementos, medals, plaques, and awards).
@@ -232,9 +236,10 @@ RULES:
    - FALSE for ALL IndiaMART, TradeIndia, JustDial broadcasts, alerts ("buy lead", "view enquiry"), advertisements, spam, job seekers, and promotional broadcasts.
    - FALSE for ALL regular personal conversations ("Hi", "Hello", "Call me", "Where are you", casual friend/family chats), greetings, acknowledgements ("Ok", "Thanks"), media-only placeholders ("Photo", "Video"), OTPs, bank alerts.
 4. Name & Company Extraction:
-   - Extract real personal name into "name" (e.g. from "I am Rajesh", "Name: Suresh", "Regards, Anand", or sender profile name if not a phone number).
+   - Extract real personal name into "name" ONLY if explicitly provided by the customer (e.g. from "I am Rajesh", "Name: Suresh", "Regards, Anand", or verified sender profile name).
    - Extract company / institution name into "company" (e.g. from "ABC School", "Infosys", "Company: Tech Corp").
-   - NEVER set "name" to a phone number or generic "Customer" if an actual name or company name is found. If only a company is mentioned, use the company name in "name".
+   - NEVER extract EcoTrophy staff names or "EcoTrophy" / "EcoTrophy Innovations" as the customer's name or company.
+   - NEVER set "name" to a phone number, generic "Customer", or a chat snippet (like "looking for Acrylic"). If no confirmed name or company is known, return "".
 5. Strict Qualification:
    - "Qualified": Matches our business ICP (trophies, mementos, plaques, medals, corporate gifts) with clear customer buying intent, quantity, or budget.
    - "Not Qualified": Vendor/supplier pitches, IndiaMART broadcasts, advertisements, spam, or non-business message.

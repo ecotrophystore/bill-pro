@@ -28,6 +28,8 @@ import {
   CheckCheck,
   Tag,
   AlertCircle,
+  Award,
+  Receipt,
   UserPlus
 } from 'lucide-react';
 import type {
@@ -38,6 +40,7 @@ import type {
   WhatsAppStatusItem
 } from '../../services/whatsappMultiSessionService';
 import { STANDARD_CRM_STAGES, type Lead } from '../../types';
+import type { CustomerHistoryProfile } from '../../utils/customerHistoryBadges';
 import {
   calculateDeadlineInfo,
   generateClientSpecificReplies,
@@ -103,9 +106,8 @@ export function renderLinkifiedText(text: string, isOutbound: boolean) {
           href={part}
           target="_blank"
           rel="noopener noreferrer"
-          className={`underline break-all font-medium ${
-            isOutbound ? 'text-surface hover:opacity-85' : 'text-primary hover:text-primary-dark'
-          }`}
+          className={`underline break-all font-medium ${isOutbound ? 'text-surface hover:opacity-85' : 'text-primary hover:text-primary-dark'
+            }`}
         >
           {part}
         </a>
@@ -214,11 +216,10 @@ export function MessageBubble({
   return (
     <div className={`flex flex-col max-w-[78%] sm:max-w-[68%] ${isOutbound ? 'ml-auto items-end' : 'mr-auto items-start'}`}>
       <div
-        className={`rounded-card px-3.5 py-2.5 text-xs leading-relaxed break-words ${
-          isOutbound
+        className={`rounded-card px-3.5 py-2.5 text-xs leading-relaxed break-words ${isOutbound
             ? 'bg-primary text-surface shadow-neo-raised rounded-tr-sm'
             : 'bg-surface text-primary-dark shadow-neo-raised rounded-tl-sm border border-shadow-darker/60'
-        }`}
+          }`}
       >
         {!isOutbound && message.senderName && message.remoteJid?.endsWith('@g.us') && (
           <div className="text-[11px] font-bold text-primary mb-1">{message.senderName}</div>
@@ -257,9 +258,8 @@ export function MessageBubble({
             target="_blank"
             rel="noopener noreferrer"
             download={message.fileName || undefined}
-            className={`mb-2 flex items-center gap-2.5 p-2.5 rounded-input transition-opacity hover:opacity-90 ${
-              isOutbound ? 'bg-primary-dark/40 text-surface' : 'bg-surface shadow-neo-inset text-primary-dark'
-            }`}
+            className={`mb-2 flex items-center gap-2.5 p-2.5 rounded-input transition-opacity hover:opacity-90 ${isOutbound ? 'bg-primary-dark/40 text-surface' : 'bg-surface shadow-neo-inset text-primary-dark'
+              }`}
           >
             <FileText size={18} className="shrink-0" />
             <div className="min-w-0 flex-1">
@@ -276,9 +276,8 @@ export function MessageBubble({
             href={firstUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={`mb-1.5 flex items-center justify-between gap-2 px-2.5 py-2 rounded-input text-[11px] ${
-              isOutbound ? 'bg-primary-dark/35 text-surface' : 'bg-surface shadow-neo-inset text-primary-dark'
-            }`}
+            className={`mb-1.5 flex items-center justify-between gap-2 px-2.5 py-2 rounded-input text-[11px] ${isOutbound ? 'bg-primary-dark/35 text-surface' : 'bg-surface shadow-neo-inset text-primary-dark'
+              }`}
           >
             <div className="min-w-0">
               <div className="font-bold truncate">{urlDomain}</div>
@@ -296,15 +295,14 @@ export function MessageBubble({
             message.text === 'Voice message' ||
             message.text === message.fileName)
         ) && (
-          <p className="whitespace-pre-wrap text-xs leading-relaxed">
-            {renderLinkifiedText(message.text, isOutbound)}
-          </p>
-        )}
+            <p className="whitespace-pre-wrap text-xs leading-relaxed">
+              {renderLinkifiedText(message.text, isOutbound)}
+            </p>
+          )}
 
         <div
-          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-            isOutbound ? 'text-surface/80' : 'text-secondary'
-          }`}
+          className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${isOutbound ? 'text-surface/80' : 'text-secondary'
+            }`}
         >
           <span>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           {isOutbound && <Check size={11} />}
@@ -408,8 +406,8 @@ export function InlineQrSetupView({
                   {session.status === 'qr_ready'
                     ? 'QR expires every ~20s automatically.'
                     : session.status === 'disconnected'
-                    ? 'QR expired or disconnected — click Refresh to try again.'
-                    : 'Preparing WhatsApp connection...'}
+                      ? 'QR expired or disconnected — click Refresh to try again.'
+                      : 'Preparing WhatsApp connection...'}
                 </span>
               </div>
 
@@ -845,66 +843,60 @@ export function AiCopilotDrawer({
                 <button
                   type="button"
                   onClick={() => setReplyFilter('all')}
-                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${
-                    replyFilter === 'all'
+                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${replyFilter === 'all'
                       ? 'bg-primary text-white shadow-neo-pressed'
                       : 'bg-surface shadow-neo-surface text-secondary hover:text-primary-dark'
-                  }`}
+                    }`}
                 >
                   All
                 </button>
                 <button
                   type="button"
                   onClick={() => setReplyFilter('recommended')}
-                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all flex items-center gap-1 ${
-                    replyFilter === 'recommended'
+                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all flex items-center gap-1 ${replyFilter === 'recommended'
                       ? 'bg-emerald-600 text-white shadow-neo-pressed'
                       : 'bg-surface shadow-neo-surface text-emerald-700 dark:text-emerald-400 hover:text-emerald-800'
-                  }`}
+                    }`}
                 >
                   ⭐ Stage Focus
                 </button>
                 <button
                   type="button"
                   onClick={() => setReplyFilter('quote')}
-                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${
-                    replyFilter === 'quote'
+                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${replyFilter === 'quote'
                       ? 'bg-primary text-white shadow-neo-pressed'
                       : 'bg-surface shadow-neo-surface text-secondary hover:text-primary-dark'
-                  }`}
+                    }`}
                 >
                   Quote
                 </button>
                 <button
                   type="button"
                   onClick={() => setReplyFilter('deadline')}
-                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${
-                    replyFilter === 'deadline'
+                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${replyFilter === 'deadline'
                       ? 'bg-primary text-white shadow-neo-pressed'
                       : 'bg-surface shadow-neo-surface text-secondary hover:text-primary-dark'
-                  }`}
+                    }`}
                 >
                   Deadline
                 </button>
                 <button
                   type="button"
                   onClick={() => setReplyFilter('payment')}
-                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${
-                    replyFilter === 'payment'
+                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${replyFilter === 'payment'
                       ? 'bg-primary text-white shadow-neo-pressed'
                       : 'bg-surface shadow-neo-surface text-secondary hover:text-primary-dark'
-                  }`}
+                    }`}
                 >
                   Advance
                 </button>
                 <button
                   type="button"
                   onClick={() => setReplyFilter('knowledge')}
-                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${
-                    replyFilter === 'knowledge'
+                  className={`px-2.5 py-1 rounded-full whitespace-nowrap font-bold transition-all ${replyFilter === 'knowledge'
                       ? 'bg-primary text-white shadow-neo-pressed'
                       : 'bg-surface shadow-neo-surface text-secondary hover:text-primary-dark'
-                  }`}
+                    }`}
                 >
                   Knowledge
                 </button>
@@ -915,9 +907,8 @@ export function AiCopilotDrawer({
                 {filteredReplies.map((r) => (
                   <div
                     key={r.id}
-                    className={`p-3 rounded-card bg-surface shadow-neo-inset space-y-2 border transition-all ${
-                      r.isStageRecommended ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-transparent'
-                    }`}
+                    className={`p-3 rounded-card bg-surface shadow-neo-inset space-y-2 border transition-all ${r.isStageRecommended ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-transparent'
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-[11px] font-bold text-primary-dark truncate">{r.title}</span>
@@ -970,6 +961,8 @@ export function ContactProfileDrawer({
   about,
   presence,
   lastSeen,
+  customerHistory,
+  matchedLead,
   onClose,
   onOpenCopilot
 }: {
@@ -978,6 +971,8 @@ export function ContactProfileDrawer({
   about?: string | null;
   presence?: string | null;
   lastSeen?: number | null;
+  customerHistory?: CustomerHistoryProfile | null;
+  matchedLead?: { id: string; data: Lead } | null;
   onClose: () => void;
   onOpenCopilot: () => void;
 }) {
@@ -988,7 +983,7 @@ export function ContactProfileDrawer({
       <div className="px-4 py-3 border-b border-shadow-dark flex items-center justify-between">
         <div className="flex items-center gap-2">
           <User size={15} className="text-primary" />
-          <h3 className="text-xs font-bold text-primary-dark">Contact Info</h3>
+          <h3 className="text-xs font-bold text-primary-dark">Contact Info & History</h3>
         </div>
         <button
           onClick={onClose}
@@ -999,7 +994,7 @@ export function ContactProfileDrawer({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-5 custom-sidebar-scrollbar">
+      <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-sidebar-scrollbar">
         <div className="flex flex-col items-center text-center space-y-2.5 p-4 rounded-card bg-surface shadow-neo-surface">
           <ContactAvatar
             name={thread.name}
@@ -1013,6 +1008,16 @@ export function ContactProfileDrawer({
               <Phone size={11} className="text-primary" />
               {thread.phone ? `+${thread.phone}` : 'WhatsApp Account'}
             </p>
+            {customerHistory && customerHistory.tier !== 'NEW' && (
+              <div className="mt-2 flex justify-center">
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 ${customerHistory.badgeColor.bg} ${customerHistory.badgeColor.text} ${customerHistory.badgeColor.border}`}
+                >
+                  <Award size={12} />
+                  {customerHistory.badgeLabel}
+                </span>
+              </div>
+            )}
             {statusInfo.label && (
               <p className={`text-[11px] mt-1 font-semibold ${statusInfo.isLive ? 'text-primary' : 'text-secondary'}`}>
                 {statusInfo.label}
@@ -1020,6 +1025,59 @@ export function ContactProfileDrawer({
             )}
           </div>
         </div>
+
+        {/* Customer History & Lifetime Value Metrics */}
+        {customerHistory && (
+          <div className="p-4 rounded-card bg-surface shadow-neo-surface space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-secondary flex items-center justify-between">
+              <span>Customer Value & Memory</span>
+              <span className="font-extrabold text-primary">{customerHistory.tier}</span>
+            </span>
+            <div className="grid grid-cols-2 gap-2 pt-1 text-center">
+              <div className="p-2 rounded bg-primary/5 border border-primary/10">
+                <div className="text-[10px] text-secondary font-medium">Lifetime Spend</div>
+                <div className="text-xs font-bold text-primary-dark">
+                  ₹{customerHistory.lifetimeValue.toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-2 rounded bg-primary/5 border border-primary/10">
+                <div className="text-[10px] text-secondary font-medium">Orders Completed</div>
+                <div className="text-xs font-bold text-primary-dark">{customerHistory.orderCount}</div>
+              </div>
+            </div>
+
+            {/* Invoices list preview */}
+            {customerHistory.invoices && customerHistory.invoices.length > 0 && (
+              <div className="pt-2 border-t border-shadow-dark/10 space-y-1.5">
+                <span className="text-[10px] font-bold text-secondary flex items-center gap-1">
+                  <Receipt size={11} className="text-primary" /> Recent Invoices
+                </span>
+                <div className="space-y-1 max-h-24 overflow-y-auto">
+                  {customerHistory.invoices.slice(0, 3).map((inv) => (
+                    <div key={inv.id} className="text-[11px] flex items-center justify-between p-1.5 rounded bg-shadow-dark/5">
+                      <span className="font-medium truncate">{inv.number}</span>
+                      <span className="font-bold text-primary-dark">₹{inv.amount.toLocaleString('en-IN')}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Lead Ownership & Sales Rep */}
+        {matchedLead && (
+          <div className="p-4 rounded-card bg-surface shadow-neo-surface space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-secondary block">CRM Assignment</span>
+            <p className="text-xs font-bold text-primary-dark flex items-center gap-1">
+              <span>👤 Rep:</span>
+              <span className="text-primary">{matchedLead.data.sales_person || 'Unassigned'}</span>
+            </p>
+            <p className="text-[11px] text-secondary">
+              Stage: {STANDARD_CRM_STAGES.find((s) => s.id === matchedLead.data.status)?.label || matchedLead.data.status}
+            </p>
+          </div>
+        )}
 
         <div className="p-4 rounded-card bg-surface shadow-neo-surface space-y-1.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-secondary block">About</span>
@@ -1106,9 +1164,8 @@ export function StatusFeedView({
                 <div
                   key={`${st.sessionId}:${st.id}`}
                   onClick={() => setSelectedStatus(st)}
-                  className={`px-3.5 py-3 cursor-pointer flex items-center gap-3 transition-all ${
-                    isSelected ? 'bg-surface shadow-neo-pressed' : 'hover:bg-shadow-darker/25'
-                  }`}
+                  className={`px-3.5 py-3 cursor-pointer flex items-center gap-3 transition-all ${isSelected ? 'bg-surface shadow-neo-pressed' : 'hover:bg-shadow-darker/25'
+                    }`}
                 >
                   <ContactAvatar
                     name={st.senderName}

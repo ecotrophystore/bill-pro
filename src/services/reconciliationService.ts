@@ -16,9 +16,12 @@ import {
   type ReconciledBill,
   type ReconciliationSettings,
   type MonthlyReconciliationReportData,
+  type GstReconciliationPackage,
   computePaymentStatus,
   evaluateAutomaticMatches,
   renderMonthlyReportEmailHtml,
+  renderGstAdminReviewEmailHtml,
+  renderGstAuditorForwardEmailHtml,
   round2
 } from '../utils/reconciliationEngine';
 
@@ -280,6 +283,8 @@ export async function saveReconciliationSettings(settings: ReconciliationSetting
     doc(db, 'reconciliation_settings', 'default'),
     {
       recipientEmail: settings.recipientEmail.trim(),
+      adminEmail: (settings.adminEmail || '').trim(),
+      auditorEmail: (settings.auditorEmail || '').trim(),
       reportDeliveryDay: Math.min(28, Math.max(1, Number(settings.reportDeliveryDay) || 7)),
       statementReminderDay: Math.min(28, Math.max(1, Number(settings.statementReminderDay) || 5)),
       updatedAt: serverTimestamp(),
@@ -402,6 +407,219 @@ export async function dispatchMonthlyReportEmail(params: {
     return {
       status: 'error',
       message: err.message || 'Could not reach the email dispatch service.',
+    };
+  }
+}
+
+export interface GstReviewDispatchOutcome {
+  status: 'sent' | 'already_sent' | 'no_gst_invoices' | 'missing_admin_email' | 'needs_smtp_config' | 'error';
+  message: string;
+}
+
+/**
+ * Dispatches separated GST invoices to the Admin for review upon statement upload.
+ * Strictly registers status as 'pending_admin_approval' so auditor forwarding is withheld.
+ */
+export async function dispatchGstAdminReviewEmail(params: {
+  pkg: GstReconciliationPackage;
+  adminEmail: string;
+  companyName?: string;
+  reviewUrl?: string;
+  forceManual?: boolean;
+}): Promise<GstReviewDispatchOutcome> {
+  if (!db) return { status: 'error', message: 'Database not initialized' };
+
+  const { pkg, adminEmail, companyName, reviewUrl, forceManual = false } = params;
+  const cleanEmail = (adminEmail || '').trim();
+
+  if (!cleanEmail) {
+    return {
+      status: 'missing_admin_email',
+      message: 'Admin email not configured. Please specify an admin email in Reconciliation Settings.',
+    };
+  }
+
+  const totalGstCount = pkg.salesSummary.count + pkg.purchaseSummary.count;
+  if (totalGstCount === 0) {
+    return {
+      status: 'no_gst_invoices',
+      message: `No GST invoices found for ${pkg.monthLabel} (separated and verified).`,
+    };
+  }
+
+  const reviewDocRef = doc(db, 'gst_reconciliation_reviews', pkg.monthKey);
+  const existingSnap = await getDoc(reviewDocRef);
+  const existingData = existingSnap.exists() ? existingSnap.data() : null;
+
+  // If already approved and forwarded to auditor, avoid duplicate admin review unless forced
+  if (!forceManual && existingData?.status === 'forwarded_to_auditor') {
+    return {
+      status: 'already_sent',
+      message: `GST invoices for ${pkg.monthLabel} have already been approved and forwarded to the auditor.`,
+    };
+  }
+
+  // Update or initialize review record in Firestore
+  await setDoc(
+    reviewDocRef,
+    {
+      monthKey: pkg.monthKey,
+      monthLabel: pkg.monthLabel,
+      year: pkg.year,
+      month: pkg.month,
+      status: existingData?.status === 'forwarded_to_auditor' ? 'forwarded_to_auditor' : 'pending_admin_approval',
+      adminEmail: cleanEmail,
+      salesCount: pkg.salesSummary.count,
+      purchaseCount: pkg.purchaseSummary.count,
+      salesTaxTotal: pkg.salesSummary.taxTotal,
+      purchaseTaxTotal: pkg.purchaseSummary.taxTotal,
+      salesGrandTotal: pkg.salesSummary.grandTotal,
+      purchaseGrandTotal: pkg.purchaseSummary.grandTotal,
+      netGstLiability: pkg.netGstLiability,
+      nonGstSalesCount: pkg.nonGstSalesCount,
+      nonGstPurchaseCount: pkg.nonGstPurchaseCount,
+      updatedAt: serverTimestamp(),
+      ...(existingData ? {} : { createdAt: serverTimestamp() }),
+    },
+    { merge: true }
+  );
+
+  const { subject, html, text } = renderGstAdminReviewEmailHtml(pkg, companyName, reviewUrl);
+
+  try {
+    const res = await fetch(resolveApiUrl('/api/reconciliation/send-gst-admin-review'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to: cleanEmail,
+        subject,
+        html,
+        text,
+        monthKey: pkg.monthKey,
+        salesCount: pkg.salesSummary.count,
+        purchaseCount: pkg.purchaseSummary.count,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (res.ok && data.sent) {
+      await updateDoc(reviewDocRef, {
+        reviewEmailSentAt: serverTimestamp(),
+        reviewEmailMessageId: data.messageId || '',
+        reviewEmailRecipient: cleanEmail,
+      }).catch(() => {});
+
+      return {
+        status: 'sent',
+        message: `GST Invoices (${pkg.salesSummary.count} sales, ${pkg.purchaseSummary.count} purchases) emailed to admin (${cleanEmail}) for review.`,
+      };
+    }
+
+    if (data.needsConfiguration) {
+      return {
+        status: 'needs_smtp_config',
+        message: data.error || 'SMTP credentials not configured on backend server.',
+      };
+    }
+
+    throw new Error(data.error || 'Failed to dispatch email');
+  } catch (err: any) {
+    return {
+      status: 'error',
+      message: err.message || 'Could not send review email to admin.',
+    };
+  }
+}
+
+/**
+ * Called when the Admin approves the separated GST invoices.
+ * Forwards the approved schedule to the auditor and records immutable audit logs.
+ */
+export async function approveAndForwardGstToAuditor(params: {
+  pkg: GstReconciliationPackage;
+  auditorEmail: string;
+  approvedBy: string;
+  notes?: string;
+  companyName?: string;
+}): Promise<{ success: boolean; message: string }> {
+  if (!db) return { success: false, message: 'Database not initialized' };
+
+  const { pkg, auditorEmail, approvedBy, notes, companyName } = params;
+  const cleanEmail = (auditorEmail || '').trim();
+
+  if (!cleanEmail) {
+    return { success: false, message: 'Please provide a valid auditor email address.' };
+  }
+
+  const { subject, html, text } = renderGstAuditorForwardEmailHtml(pkg, companyName, {
+    approvedBy,
+    approvedAt: new Date(),
+    notes,
+  });
+
+  try {
+    const res = await fetch(resolveApiUrl('/api/reconciliation/forward-gst-to-auditor'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to: cleanEmail,
+        subject,
+        html,
+        text,
+        monthKey: pkg.monthKey,
+        approvedBy,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || !data.sent) {
+      if (data.needsConfiguration) {
+        return {
+          success: false,
+          message: data.error || 'SMTP email credentials not configured on server.',
+        };
+      }
+      throw new Error(data.error || 'Auditor forwarding failed');
+    }
+
+    const reviewDocRef = doc(db, 'gst_reconciliation_reviews', pkg.monthKey);
+    await setDoc(
+      reviewDocRef,
+      {
+        monthKey: pkg.monthKey,
+        monthLabel: pkg.monthLabel,
+        status: 'forwarded_to_auditor',
+        approvedBy,
+        approvedAt: serverTimestamp(),
+        forwardedToAuditorAt: serverTimestamp(),
+        auditorEmail: cleanEmail,
+        adminNotes: notes || '',
+        auditorMessageId: data.messageId || '',
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    // Audit Trail (Rule #11 compliant)
+    await addDoc(collection(db, 'audit_logs'), {
+      document_type: 'gst_reconciliation',
+      document_id: pkg.monthKey,
+      action: 'admin_approved_auditor_forwarded',
+      user_id: auth?.currentUser?.uid || 'admin',
+      timestamp: serverTimestamp(),
+      notes: `Admin (${approvedBy}) approved GST invoice package (${pkg.salesSummary.count} sales, ${pkg.purchaseSummary.count} purchases) for ${pkg.monthLabel} and forwarded to auditor ${cleanEmail}`,
+    }).catch(() => {});
+
+    return {
+      success: true,
+      message: `Approved! GST invoice schedule for ${pkg.monthLabel} forwarded to auditor (${cleanEmail}).`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err.message || 'Failed to forward invoices to auditor.',
     };
   }
 }

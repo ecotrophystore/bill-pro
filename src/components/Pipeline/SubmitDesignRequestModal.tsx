@@ -94,6 +94,7 @@ export function SubmitDesignRequestModal({
   const [quantity, setQuantity] = useState(String(lead?.required_quantity || ''));
   const [budget, setBudget] = useState(lead?.budget || (lead?.value ? String(lead.value) : ''));
   const [designDeadline, setDesignDeadline] = useState(lead?.design_deadline || '');
+  const [deadlineError, setDeadlineError] = useState(false);
   const [productionDeadline, setProductionDeadline] = useState(lead?.production_deadline || '');
   const [deliveryDeadline, setDeliveryDeadline] = useState(lead?.delivery_date || '');
   const [eventDate, setEventDate] = useState(lead?.event_date || '');
@@ -175,6 +176,12 @@ export function SubmitDesignRequestModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!db || !lead) return;
+
+    if (!designDeadline || !designDeadline.trim()) {
+      setDeadlineError(true);
+      toast.error('The sales team must enter a design deadline before moving an order to the Design stage.');
+      return;
+    }
 
     setSubmitting(true);
     const toastId = toast.loading('Submitting design request to Design Team...');
@@ -595,15 +602,21 @@ export function SubmitDesignRequestModal({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Design Deadline <span className="text-rose-500">*</span>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                  <span>Design Deadline <span className="text-rose-500">*</span></span>
+                  {deadlineError && <span className="text-[10px] text-rose-500 font-bold">Mandatory</span>}
                 </label>
                 <input
                   type="date"
                   required
                   value={designDeadline}
-                  onChange={(e) => setDesignDeadline(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-shadow-darker/20 bg-surface"
+                  onChange={(e) => {
+                    setDesignDeadline(e.target.value);
+                    if (e.target.value) setDeadlineError(false);
+                  }}
+                  className={`w-full px-2.5 py-1.5 text-xs rounded-lg border bg-surface ${
+                    deadlineError ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-shadow-darker/20'
+                  }`}
                 />
               </div>
 

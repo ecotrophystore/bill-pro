@@ -892,30 +892,43 @@ async function ingestWaMessage(
   }
 
   if (options.runAi && !fromMe && !isSelfChat && !isGroup && contentInfo.text.trim().length > 1 && added) {
-    const recentContext = (messageStore.get(storeKey) || [])
-      .slice(-6)
-      .map((m) => `${m.fromMe ? 'Agent' : 'Customer'}: ${m.text}`)
-      .join('\n');
-
-    analyzeMessageForLead(contentInfo.text, displayPhone, storedName, recentContext).then((insight) => {
-      leadInsights.set(canonicalRemoteJid, insight);
-      const conv = conversationMap.get(storeKey);
-      if (conv) {
-        conv.insight = insight;
-        conversationMap.set(storeKey, conv);
-        scheduleSaveChatHistory();
-      }
-      broadcastSSE('lead_detected', {
-        sessionId,
-        remoteJid: canonicalRemoteJid,
-        phone: displayPhone,
-        name: bestName || storedName,
-        sessionLabel: metadata.label,
-        messageText: contentInfo.text,
-        timestamp: timestampMs,
-        insight
-      });
+    // Check if sender phone belongs to any connected EcoTrophy staff session
+    const senderLast10 = displayPhone.replace(/\D/g, '').slice(-10);
+    const isStaffSessionPhone = senderLast10.length >= 7 && Array.from(sessionRegistry.values()).some((s) => {
+      const sDigits = String(s.phoneNumber || '').replace(/\D/g, '').slice(-10);
+      return sDigits.length >= 7 && sDigits === senderLast10;
     });
+
+    if (!isStaffSessionPhone) {
+      // ONLY include inbound customer messages in context for lead/name extraction
+      const recentContext = (messageStore.get(storeKey) || [])
+        .filter((m) => !m.fromMe && m.text)
+        .slice(-6)
+        .map((m) => `Customer: ${m.text}`)
+        .join('\n');
+
+      analyzeMessageForLead(contentInfo.text, displayPhone, storedName, recentContext).then((insight) => {
+        leadInsights.set(canonicalRemoteJid, insight);
+        const conv = conversationMap.get(storeKey);
+        if (conv) {
+          conv.insight = insight;
+          conversationMap.set(storeKey, conv);
+          scheduleSaveChatHistory();
+        }
+        if (insight.isBusinessLead === true) {
+          broadcastSSE('lead_detected', {
+            sessionId,
+            remoteJid: canonicalRemoteJid,
+            phone: displayPhone,
+            name: bestName || storedName,
+            sessionLabel: metadata.label,
+            messageText: contentInfo.text,
+            timestamp: timestampMs,
+            insight
+          });
+        }
+      });
+    }
   }
 
   return added;
@@ -958,7 +971,7 @@ function inferPipelineStage(text: string, quantity: string, isBusinessLead: bool
   if (/\b(design approved|approve the design|approved|looks good.*proceed|finalize design)\b/i.test(lower)) {
     return 'design_approval';
   }
-  if (/\b(mockup|design|logo|artwork|font|layout|correction)\b/i.test(lower)) {
+  if (/\b(mockup proof|design proof|artwork proof|vector logo|laser design|cdr file)\b/i.test(lower)) {
     return 'design_stage';
   }
   if (
@@ -985,9 +998,11 @@ function heuristicAnalysis(text: string, phone: string, senderName: string, rece
     ) || combined.match(/\b(?:qty|quantity)\s*[:=-]?\s*(\d{1,5})\b/i);
   const quantity = qtyMatch && Number(qtyMatch[1]) > 0 && Number(qtyMatch[1]) < 100000 ? `${qtyMatch[1]} pcs` : '';
 
-  // Extract budget
-  const budgetMatch = combined.match(/(?:rs\.?|inr|₹|budget\s*(?:is|around)?)\s*([\d,]+k?)/i);
-  const budget = budgetMatch ? `₹${budgetMatch[1]}` : '';
+  // Extract budget: require budget keyword or realistic amount (>= ₹100), avoiding small numbers like "rs 10"
+  const budgetMatch =
+    combined.match(/(?:budget\s*(?:around|is|of|approx)?|rate|price|cost)\s*[:=-]?\s*(?:rs\.?|inr|₹)\s*([1-9]\d{1,6}k?)/i) ||
+    combined.match(/(?:rs\.?|inr|₹)\s*([1-9]\d{2,6}k?)/i);
+  const budget = budgetMatch && (budgetMatch[1] || budgetMatch[2]) ? `₹${(budgetMatch[1] || budgetMatch[2])}` : '';
 
   // Extract size & event hints
   const sizeMatch = combined.match(/(\d{1,2}(?:\.\d)?)\s*(?:inch|inches|cm)\b/i);
@@ -1000,28 +1015,43 @@ function heuristicAnalysis(text: string, phone: string, senderName: string, rece
   const isBusinessLead = !isNoise && hasBusinessSignal;
 
   // Extract company or organization name if mentioned
+  const isValidLeadNameCandidate = (val?: string) => {
+    const cleaned = String(val || '').replace(/\s+/g, ' ').trim();
+    if (cleaned.length < 3 || cleaned.length > 60) return false;
+    if (/^\+?[\d\s\-()]{7,}$/.test(cleaned)) return false;
+    if (/\b(ecotrophy|eco\s*trophy|ecobill|ecotrophy\.?\s*we)\b/i.test(cleaned)) return false;
+    if (/\b(looking\s+for|need\s+\d+|want\s+\d+|send\s+(?:me|us|the)|quot(?:e|ation)|troph(?:y|ies)|memento(?:s)?|acrylic|we\s+manufacture|we\s+are|from\s+ecotrophy)\b/i.test(cleaned)) return false;
+    if (/^(from|for|to|at|looking|asking|calling|messaging|we|our|my|the|customer|unknown|whatsapp)\b/i.test(cleaned)) return false;
+    if (cleaned.split(/\s+/).length > 6) return false;
+    return true;
+  };
+
   let identifiedCompany = '';
   const orgMatch =
     combined.match(/\b(?:company|organization|institution|school|college|firm|academy|trust)\s*(?:name)?\s*[:=-]\s*([A-Za-z0-9\s&'\.,\-]{2,50})/i) ||
     combined.match(/\b(?:from|for|at|representing)\s+([A-Z][A-Za-z0-9\s&'\.]+(?:school|college|academy|university|pvt\s+ltd|limited|corp|institute|club|trust|foundation|solutions|technologies|enterprises|group))\b/i);
   if (orgMatch && orgMatch[1]) {
-    identifiedCompany = orgMatch[1].trim().replace(/[,\.;]+$/, '');
+    const candidate = orgMatch[1].trim().replace(/[,\.;]+$/, '');
+    if (isValidLeadNameCandidate(candidate)) {
+      identifiedCompany = candidate;
+    }
   }
 
   // Extract customer personal name from self-introduction
   let identifiedName = '';
   const nameMatch =
-    combined.match(/\b(?:i am|i'm|my name is|this is|myself)\s+([A-Z][a-zA-Z\.]+(?:\s+[A-Z][a-zA-Z\.]+){0,2})\b/i) ||
+    combined.match(/\b(?:[Ii] am|[Ii]'m|[Mm]y name is|[Tt]his is|[Mm]yself)\s+([A-Z][a-zA-Z\.]+(?:\s+[A-Z][a-zA-Z\.]+){0,2})\b/) ||
     combined.match(/\b(?:name|contact person|poc)\s*[:=-]\s*([A-Za-z\s\.]{2,30})/i) ||
     combined.match(/\b(?:regards|thanks & regards|warm regards)\s*,?\s*[\r\n]+\s*([A-Za-z\s\.]{2,30})/i);
   if (nameMatch && nameMatch[1]) {
-    identifiedName = nameMatch[1].trim().replace(/[,\.;]+$/, '');
+    const candidate = nameMatch[1].trim().replace(/[,\.;]+$/, '');
+    if (isValidLeadNameCandidate(candidate)) {
+      identifiedName = candidate;
+    }
   }
 
-  const resolvedLeadName =
-    identifiedName ||
-    (senderName && senderName !== 'Customer' && !senderName.startsWith('+') ? senderName : identifiedCompany) ||
-    (phone ? `+${phone}` : 'WhatsApp Lead');
+  const validSender = isValidLeadNameCandidate(senderName) ? senderName.trim() : '';
+  const resolvedLeadName = identifiedName || validSender || identifiedCompany || '';
 
   // Urgency detection
   let urgency: 'low' | 'medium' | 'high' = 'medium';
@@ -1104,8 +1134,8 @@ STRICT FILTERING & LEAD QUALIFICATION RULES:
    - MUST BE FALSE for personal greetings ("hi", "hello", "call me"), casual talk, family/friend messages, OTPs, bank transaction alerts, or media-only messages without enquiry intent.
    - TRUE ONLY if this is a genuine prospective customer wishing to BUY or enquire about trophies, awards, mementos, medals, plaques, shields, or corporate gifts from EcoTrophy.
 
-2. "leadName": string — Customer person's name or company name if identified in text or senderName. NEVER output a raw phone number.
-3. "company": string — Customer's company, school, college, institution, or organization if mentioned, else empty.
+2. "leadName": string — Customer person's name or company name ONLY if explicitly provided by the customer in their own messages or verified senderName. NEVER extract names from EcoTrophy staff/Agent messages, NEVER output "EcoTrophy" / "EcoTrophy Innovations", NEVER output a raw phone number or chat snippet. Leave empty string "" if unknown.
+3. "company": string — Customer's company, school, college, institution, or organization if mentioned by the customer, else empty string "". NEVER output "EcoTrophy".
 
 4. "pipelineStage": exact CRM stage ID from this list ONLY:
    - "new_enquiry" (initial inquiry with minimal details)
@@ -1166,10 +1196,19 @@ Respond with ONLY raw JSON without markdown code fences in this schema:
       ? parsed.pipelineStage
       : inferPipelineStage(text, parsed.quantity || heuristicFallback.quantity, Boolean(parsed.isBusinessLead));
 
+    // AI may hallucinate isBusinessLead: true for general greetings/queries.
+    // Ensure that true business leads actually have commercial/product keywords or specs.
+    const hasAnyBusinessSignal =
+      heuristicFallback.isBusinessLead ||
+      BUSINESS_KEYWORD_PATTERN.test((text || '').toLowerCase()) ||
+      BUSINESS_KEYWORD_PATTERN.test((recentContext || '').toLowerCase()) ||
+      Boolean(parsed.quantity && /\b\d+\s*(?:pcs|pieces|nos|units|sets|troph|award|medal|memento)/i.test(parsed.quantity)) ||
+      Boolean(parsed.budget && !/^₹?([0-4]?\d)$/.test(parsed.budget));
+
     const finalIsBusinessLead = isVendorSpam
       ? false
       : typeof parsed.isBusinessLead === 'boolean'
-        ? parsed.isBusinessLead
+        ? (parsed.isBusinessLead && hasAnyBusinessSignal)
         : heuristicFallback.isBusinessLead;
 
     const finalLeadName =
@@ -1216,6 +1255,10 @@ function isNonEnquiryNoiseOrCasual(latestText: string, combinedText: string): bo
   if (NOISE_PATTERN.test(trimmed)) return true;
   if (VENDOR_OR_SPAM_PATTERN.test(trimmed) || VENDOR_OR_SPAM_PATTERN.test(combinedText)) return true;
   if (CASUAL_CHAT_ONLY_RE.test(trimmed) && !BUSINESS_KEYWORD_PATTERN.test(combinedText)) return true;
+  // If the conversation has zero commercial or product keywords anywhere, it is a non-enquiry / casual conversation
+  if (!BUSINESS_KEYWORD_PATTERN.test(combinedText) && !BUSINESS_KEYWORD_PATTERN.test(trimmed)) {
+    return true;
+  }
   return false;
 }
 
@@ -1270,9 +1313,9 @@ export async function extractQualifiedLeadsFromHistory(opts: {
       messageText = latestInbound.text;
       effectiveTs = latestInbound.timestamp;
       recentContext = msgs
-        .filter((m) => !hasRange || (m.timestamp >= startMs && m.timestamp <= endMs))
+        .filter((m) => !m.fromMe && m.text && (!hasRange || (m.timestamp >= startMs && m.timestamp <= endMs)))
         .slice(-8)
-        .map((m) => `${m.fromMe ? 'Agent' : 'Customer'}: ${m.text}`)
+        .map((m) => `Customer: ${m.text}`)
         .join('\n');
     } else if (
       msgs.length === 0 &&
@@ -2309,8 +2352,9 @@ app.post('/api/whatsapp/agent/analyze', async (req: Request, res: Response) => {
     const recentContext =
       sessionId && remoteJid
         ? (messageStore.get(`${sessionId}:${remoteJid}`) || [])
+            .filter((m) => !m.fromMe && m.text)
             .slice(-6)
-            .map((m) => `${m.fromMe ? 'Agent' : 'Customer'}: ${m.text}`)
+            .map((m) => `Customer: ${m.text}`)
             .join('\n')
         : '';
     const insight = await analyzeMessageForLead(text, phone || '', senderName || 'Customer', recentContext);

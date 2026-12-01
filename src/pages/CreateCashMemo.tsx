@@ -52,7 +52,7 @@ export default function CreateCashMemo() {
           getDocs(collection(db, 'customers')),
           getDocs(collection(db, 'products'))
         ]);
-        
+
         const loadedCustomers = custSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Customer));
         setCustomers(loadedCustomers);
         const allProducts = prodSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
@@ -107,7 +107,7 @@ export default function CreateCashMemo() {
   }, [location.state, loadingData, customers, products]);
 
   const addItem = () => setItems([...items, { description: '', desc: '', hsn_code: '', quantity: 1, rate: 0, tax_percentage: 0, priceTier: 'retail', unit: 'Pcs' }]);
-  
+
   const removeItem = (index: number) => {
     if (items.length > 1) {
       setItems(items.filter((_, i) => i !== index));
@@ -126,20 +126,20 @@ export default function CreateCashMemo() {
     } else if (customerName && isWalkIn) {
       setWalkInName(customerName);
     }
-    
+
     if (parsedItems && parsedItems.length > 0) {
       const newLines = parsedItems.map(pItem => {
         const matchedProduct = products.find(prod => prod.name.toLowerCase().includes((pItem.description || '').toLowerCase()));
         return {
           description: pItem.description || matchedProduct?.name || '',
           quantity: pItem.quantity || 1,
-          priceTier: (pItem.priceTier as 'retail'|'wholesale') || 'retail',
+          priceTier: (pItem.priceTier as 'retail' | 'wholesale') || 'retail',
           rate: pItem.rate || (pItem.priceTier === 'wholesale' ? matchedProduct?.wholesale_price : matchedProduct?.retail_price) || 0,
           hsn_code: pItem.hsn_code || matchedProduct?.hsn_code || '',
           tax_percentage: 0, // Cash Memo enforces 0
         };
       });
-      
+
       if (items.length === 1 && !items[0].description) {
         setItems(newLines);
       } else {
@@ -179,7 +179,7 @@ export default function CreateCashMemo() {
       customer_id: isWalkIn ? 'walk_in' : (selectedCustomerId || null),
       customer_name: isWalkIn ? (walkInName || 'Walk-in Customer') : (selectedCustomerName || 'Walk-in Customer'),
       walk_in_customer: isWalkIn,
-      items: items.map(it => ({ ...it, tax_percentage: 0 })),
+      items: items.map(it => ({ ...it, quantity: Number(it.quantity) || 1, rate: Number(it.rate) || 0, tax_percentage: 0 })),
       discount_percent: discountPercent,
       advance_amount: advanceAmount,
       advance_payment_method: advancePaymentMethod,
@@ -235,7 +235,7 @@ export default function CreateCashMemo() {
           customer_name: selectedCustomerName,
           custom_date: memoDate,
           created_at: memoDate ? Timestamp.fromDate(new Date(memoDate + 'T12:00:00')) : serverTimestamp(),
-          items: items,
+          items: items.map(it => ({ ...it, quantity: Number(it.quantity) || 1, rate: Number(it.rate) || 0, tax_percentage: 0 })),
           discount_percent: discountPercent,
           advance_amount: advanceAmount,
           advance_payment_method: advancePaymentMethod,
@@ -280,7 +280,7 @@ export default function CreateCashMemo() {
         customer_id: isWalkIn ? 'walk_in' : (selectedCustomerId || null),
         customer_name: isWalkIn ? walkInName : selectedCustomerName,
         walk_in_customer: isWalkIn,
-        items: items.map(it => ({ ...it, tax_percentage: 0 })),
+        items: items.map(it => ({ ...it, quantity: Number(it.quantity) || 1, rate: Number(it.rate) || 0, tax_percentage: 0 })),
         discount_percent: discountPercent,
         charge_amount: chargeAmount,
         advance_amount: advanceAmount,
@@ -311,7 +311,7 @@ export default function CreateCashMemo() {
           customer_id: isWalkIn ? 'walk_in' : (selectedCustomerId || null),
           customer_name: isWalkIn ? walkInName : selectedCustomerName,
           walk_in_customer: isWalkIn,
-          items: items.map(it => ({ ...it, tax_percentage: 0 })),
+          items: items.map(it => ({ ...it, quantity: Number(it.quantity) || 1, rate: Number(it.rate) || 0, tax_percentage: 0 })),
           discount_percent: discountPercent,
           charge_amount: chargeAmount,
           advance_amount: advanceAmount,
@@ -395,25 +395,25 @@ export default function CreateCashMemo() {
         {/* Left Column */}
         <div className="lg:col-span-8 space-y-4">
           <div className="neo-card p-4 sm:p-5">
-            <h3 className="mb-3 flex items-center gap-2 text-base font-bold text-primary-dark"><User size={16}/> Profile Details</h3>
+            <h3 className="mb-3 flex items-center gap-2 text-base font-bold text-primary-dark"><User size={16} /> Profile Details</h3>
             <div className="flex items-center gap-2 mb-3 bg-primary-light/30 p-2 rounded-lg border border-primary/10">
-               <input 
-                 type="checkbox" 
-                 id="walkin" 
-                 className="rounded text-primary focus:ring-primary h-5 w-5 border-shadow-darker/20" 
-                 checked={isWalkIn} 
-                 onChange={e => setIsWalkIn(e.target.checked)} 
-               />
-               <label htmlFor="walkin" className="text-sm font-bold text-primary-dark cursor-pointer">Walk-in Customer</label>
+              <input
+                type="checkbox"
+                id="walkin"
+                className="rounded text-primary focus:ring-primary h-5 w-5 border-shadow-darker/20"
+                checked={isWalkIn}
+                onChange={e => setIsWalkIn(e.target.checked)}
+              />
+              <label htmlFor="walkin" className="text-sm font-bold text-primary-dark cursor-pointer">Walk-in Customer</label>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {isWalkIn ? (
                 <div className="space-y-1">
                   <label className="text-sm font-semibold text-primary-dark px-1">Customer Display Name</label>
-                  <SpeechInput 
-                    type="text" 
-                    className="neo-input w-full" 
+                  <SpeechInput
+                    type="text"
+                    className="neo-input w-full"
                     placeholder="Enter name for memo..."
                     value={walkInName}
                     onChange={e => setWalkInName(e.target.value)}
@@ -440,21 +440,21 @@ export default function CreateCashMemo() {
                   <span>Memo No</span>
                   <span className="text-xs text-primary font-normal">Editable</span>
                 </label>
-                <SpeechInput 
-                  type="text" 
-                  className="neo-input w-full font-mono text-primary-dark font-bold text-sm bg-transparent" 
-                  placeholder="e.g. MEMO/25/26/0001" 
-                  value={documentNumber} 
-                  onChange={(e: any) => setDocumentNumber(e.target.value)} 
+                <SpeechInput
+                  type="text"
+                  className="neo-input w-full font-mono text-primary-dark font-bold text-sm bg-transparent"
+                  placeholder="e.g. MEMO/25/26/0001"
+                  value={documentNumber}
+                  onChange={(e: any) => setDocumentNumber(e.target.value)}
                 />
               </div>
               <div className="space-y-1">
                 <label className="text-sm font-semibold text-primary-dark px-1">Date</label>
-                <input 
-                  type="date" 
-                  className="neo-input w-full" 
-                  value={memoDate} 
-                  onChange={(e) => setMemoDate(e.target.value)} 
+                <input
+                  type="date"
+                  className="neo-input w-full"
+                  value={memoDate}
+                  onChange={(e) => setMemoDate(e.target.value)}
                 />
               </div>
             </div>
@@ -573,11 +573,20 @@ export default function CreateCashMemo() {
                             placeholder="1"
                             min="0"
                             step="any"
-                            value={item.quantity}
+                            value={item.quantity === 0 ? '' : (item.quantity ?? '')}
+                            onFocus={(e) => e.target.select()}
                             onChange={(e) => {
+                              const val = e.target.value;
                               const newItems = [...items];
-                              newItems[index].quantity = parseFloat(e.target.value) || 0;
+                              newItems[index].quantity = val === '' ? ('' as any) : (parseFloat(val) || 0);
                               setItems(newItems);
+                            }}
+                            onBlur={() => {
+                              if (!item.quantity || Number(item.quantity) <= 0) {
+                                const newItems = [...items];
+                                newItems[index].quantity = 1;
+                                setItems(newItems);
+                              }
                             }}
                           />
                         </div>
@@ -602,9 +611,11 @@ export default function CreateCashMemo() {
                             min="0"
                             step="any"
                             value={item.rate || ''}
+                            onFocus={(e) => e.target.select()}
                             onChange={(e) => {
+                              const val = e.target.value;
                               const newItems = [...items];
-                              newItems[index].rate = parseFloat(e.target.value) || 0;
+                              newItems[index].rate = val === '' ? ('' as any) : (parseFloat(val) || 0);
                               setItems(newItems);
                             }}
                           />
@@ -641,7 +652,7 @@ export default function CreateCashMemo() {
 
         <div className="lg:col-span-4 space-y-3 lg:sticky lg:top-4 self-start">
           <div className="neo-card p-4 sm:p-5">
-            <h3 className="mb-3 flex items-center gap-2 text-base font-bold"><Calculator size={16}/> Summary</h3>
+            <h3 className="mb-3 flex items-center gap-2 text-base font-bold"><Calculator size={16} /> Summary</h3>
             <div className="space-y-2 text-xs">
               <div className="flex justify-between text-secondary">
                 <span>Subtotal</span>
@@ -701,12 +712,12 @@ export default function CreateCashMemo() {
                 <span className="text-xl font-extrabold text-primary font-mono">₹ {formatINR(totals.grandTotal)}</span>
               </div>
               <div className="h-px bg-shadow-darker/20 my-4"></div>
-              
+
               <div className="space-y-1 mb-4">
                 <label className="text-xs font-semibold text-secondary px-1">Payment Status</label>
-                <select 
-                  className="neo-input w-full text-xs" 
-                  value={paymentStatus} 
+                <select
+                  className="neo-input w-full text-xs"
+                  value={paymentStatus}
                   onChange={(e) => {
                     const status = e.target.value as 'unpaid' | 'paid';
                     setPaymentStatus(status);
@@ -777,8 +788,8 @@ export default function CreateCashMemo() {
               <ShieldCheck size={18} className="mt-0.5 shrink-0 text-primary" />
               <span>{id ? 'Editing existing document.' : 'Choice 1a enabled. This document will utilize the <strong>MEMO/</strong> sequence.'}</span>
             </div>
-            
-            <button 
+
+            <button
               className="w-full neo-btn-primary flex justify-center items-center gap-2"
               onClick={() => handleGenerateMemo(false)}
               disabled={isSaving}
@@ -787,7 +798,7 @@ export default function CreateCashMemo() {
               {isSaving ? (id ? 'Updating...' : 'Generating...') : (id ? 'Update Cash Memo' : 'Generate Cash Memo')}
             </button>
 
-            <button 
+            <button
               type="button"
               className="w-full neo-btn flex justify-center items-center gap-2 font-semibold text-xs py-2.5 border border-primary/30 text-primary-dark hover:bg-primary/10 transition-colors"
               onClick={() => handleGenerateMemo(true)}

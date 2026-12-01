@@ -1,6 +1,7 @@
 import React from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAi } from '../../contexts/AiContext';
+import { Mic, Sparkles } from 'lucide-react';
 
 export const VoiceAssistantButton: React.FC = () => {
     const { toggleAi, isOpen } = useAi();
@@ -27,15 +28,23 @@ export const VoiceAssistantButton: React.FC = () => {
     if (isDocFormPage) return null;
 
     return (
-        <button
-            onClick={toggleAi}
-            aria-label="Ask Bill Pro AI Assistant"
-            className="fixed bottom-28 md:bottom-6 right-4 md:right-6 px-4 sm:px-5 md:px-6 py-2.5 sm:py-3 neo-btn-primary z-40 flex items-center justify-center space-x-2 shadow-lg transition-transform hover:scale-105 active:scale-95 text-xs sm:text-sm"
-        >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 sm:w-6 sm:h-6">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-            </svg>
-            <span className="font-semibold">Ask Bill Pro</span>
-        </button>
+        <div className="fixed bottom-20 md:bottom-5 right-3 md:right-5 z-40 group flex items-center">
+            {/* Hover Tooltip */}
+            <div className="mr-2 px-2.5 py-1 bg-surface-darker/90 text-surface text-[11px] font-semibold rounded-lg shadow-md pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 whitespace-nowrap hidden sm:block">
+                Ask Bill Pro
+            </div>
+
+            <button
+                onClick={toggleAi}
+                aria-label="Ask Bill Pro AI Assistant"
+                title="Ask Bill Pro AI Assistant"
+                className="w-10 h-10 sm:w-11 sm:h-11 !p-0 !rounded-full neo-btn-primary flex items-center justify-center shadow-lg transition-transform hover:scale-110 active:scale-95 text-surface focus:outline-none"
+            >
+                <div className="relative flex items-center justify-center">
+                    <Mic className="w-4 h-4 sm:w-5 sm:h-5 text-surface" />
+                    <Sparkles className="w-2.5 h-2.5 text-amber-300 absolute -top-1 -right-1.5 animate-pulse" />
+                </div>
+            </button>
+        </div>
     );
 };

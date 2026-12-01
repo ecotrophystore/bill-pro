@@ -134,9 +134,13 @@ export function extractMetaRequirements(text: string): ExtractedRequirement {
   }
 
   // 5. Budget (e.g. "₹500 per trophy", "budget around ₹500", "Rs 300 each")
-  const budgetMatch = raw.match(/(?:budget\s*(?:around|is|of|approx)?|rate|price|cost)?\s*[:=-]?\s*(?:₹|rs\.?|inr)\s*(\d{2,7}(?:\s*(?:per|each|\/|-)?\s*(?:trophy|piece|pc|item))?)/i);
-  if (budgetMatch && budgetMatch[1]) {
-    result.budget = `₹${budgetMatch[1].trim()}`;
+  // Requires explicit budget/price context or a realistic commercial amount (>= ₹100), avoiding small numbers like "Rs 10"
+  const budgetMatch =
+    raw.match(/(?:budget\s*(?:around|is|of|approx)?|rate|price|cost)\s*[:=-]?\s*(?:₹|rs\.?|inr)\s*([1-9][\d,]{1,8}(?:\s*k)?(?:\s*(?:per|each|\/|-)?\s*(?:trophy|piece|pc|item))?)/i) ||
+    raw.match(/(?:₹|rs\.?|inr)\s*([1-9][\d,]{2,8}(?:\s*k)?(?:\s*(?:per|each|\/|-)?\s*(?:trophy|piece|pc|item))?)/i);
+  if (budgetMatch && (budgetMatch[1] || budgetMatch[2])) {
+    const val = (budgetMatch[1] || budgetMatch[2]).trim();
+    result.budget = `₹${val}`;
     points += 15;
   }
 

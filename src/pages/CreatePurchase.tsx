@@ -317,8 +317,16 @@ export default function CreatePurchase() {
 
     try {
       setProcessingStatus('Submitting...');
+      const cleanItems = (formData.items || []).map(item => ({
+        ...item,
+        quantity: Number(item.quantity) || 1,
+        unitPrice: Number(item.unitPrice) || 0,
+        total: (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0)
+      }));
+
       const finalData = {
         ...formData,
+        items: cleanItems,
         id: purchaseId || `PUR-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`,
         userId: user.uid,
         status: 'submitted',
@@ -681,13 +689,38 @@ export default function CreatePurchase() {
                             <SpeechInput type="text" className="w-full bg-transparent border-b border-transparent hover:border-gray-300 focus:border-primary outline-none" value={item.itemName} onChange={e => handleItemChange(idx, 'itemName', e.target.value)} />
                           </td>
                           <td className="py-2 pr-2">
-                            <SpeechInput type="number" className="w-full text-center bg-transparent border-b border-transparent hover:border-gray-300 focus:border-primary outline-none" value={item.quantity} onChange={e => handleItemChange(idx, 'quantity', Number(e.target.value))} />
+                            <SpeechInput 
+                              type="number" 
+                              className="w-full text-center bg-transparent border-b border-transparent hover:border-gray-300 focus:border-primary outline-none" 
+                              value={item.quantity === 0 ? '' : (item.quantity ?? '')} 
+                              onFocus={(e: any) => e.target.select()}
+                              placeholder="1"
+                              onChange={e => {
+                                const val = e.target.value;
+                                handleItemChange(idx, 'quantity', val === '' ? '' : (parseFloat(val) || 0));
+                              }}
+                              onBlur={() => {
+                                if (!item.quantity || Number(item.quantity) <= 0) {
+                                  handleItemChange(idx, 'quantity', 1);
+                                }
+                              }}
+                            />
                           </td>
                           <td className="py-2 pr-2">
-                            <SpeechInput type="number" className="w-full text-right bg-transparent border-b border-transparent hover:border-gray-300 focus:border-primary outline-none" value={item.unitPrice} onChange={e => handleItemChange(idx, 'unitPrice', Number(e.target.value))} />
+                            <SpeechInput 
+                              type="number" 
+                              className="w-full text-right bg-transparent border-b border-transparent hover:border-gray-300 focus:border-primary outline-none" 
+                              value={item.unitPrice || ''} 
+                              onFocus={(e: any) => e.target.select()}
+                              placeholder="0.00"
+                              onChange={e => {
+                                const val = e.target.value;
+                                handleItemChange(idx, 'unitPrice', val === '' ? '' : (parseFloat(val) || 0));
+                              }} 
+                            />
                           </td>
                           <td className="py-2 text-right font-bold">
-                            ₹{(item.quantity * item.unitPrice).toLocaleString()}
+                            ₹{((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)).toLocaleString()}
                           </td>
                           <td className="py-2 text-right">
                             <button onClick={() => removeItem(idx)} className="text-red-400 hover:text-red-600"><Trash2 size={16} /></button>
@@ -720,8 +753,18 @@ export default function CreatePurchase() {
                             <SpeechInput 
                               type="number" 
                               className="w-full bg-transparent border-b border-shadow-darker/20 hover:border-gray-300 focus:border-primary outline-none text-center" 
-                              value={item.quantity} 
-                              onChange={e => handleItemChange(idx, 'quantity', Number(e.target.value))} 
+                              value={item.quantity === 0 ? '' : (item.quantity ?? '')} 
+                              onFocus={(e: any) => e.target.select()}
+                              placeholder="1"
+                              onChange={e => {
+                                const val = e.target.value;
+                                handleItemChange(idx, 'quantity', val === '' ? '' : (parseFloat(val) || 0));
+                              }} 
+                              onBlur={() => {
+                                if (!item.quantity || Number(item.quantity) <= 0) {
+                                  handleItemChange(idx, 'quantity', 1);
+                                }
+                              }}
                             />
                           </div>
                           <div>
@@ -729,13 +772,18 @@ export default function CreatePurchase() {
                             <SpeechInput 
                               type="number" 
                               className="w-full bg-transparent border-b border-shadow-darker/20 hover:border-gray-300 focus:border-primary outline-none text-right" 
-                              value={item.unitPrice} 
-                              onChange={e => handleItemChange(idx, 'unitPrice', Number(e.target.value))} 
+                              value={item.unitPrice || ''} 
+                              onFocus={(e: any) => e.target.select()}
+                              placeholder="0.00"
+                              onChange={e => {
+                                const val = e.target.value;
+                                handleItemChange(idx, 'unitPrice', val === '' ? '' : (parseFloat(val) || 0));
+                              }} 
                             />
                           </div>
                           <div className="text-right">
                             <span className="text-[10px] text-secondary font-bold block mb-1">TOTAL</span>
-                            <div className="font-bold text-primary-dark pt-1">₹{(item.quantity * item.unitPrice).toLocaleString()}</div>
+                            <div className="font-bold text-primary-dark pt-1">₹{((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)).toLocaleString()}</div>
                           </div>
                         </div>
                       </div>

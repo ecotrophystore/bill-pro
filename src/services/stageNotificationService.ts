@@ -200,6 +200,82 @@ export function subscribeAutoSendOnStageMoveChange(callback: (enabled: boolean) 
   return () => window.removeEventListener(AUTO_SEND_STAGE_WA_EVENT, handler);
 }
 
+export function isDesignStage(stageId?: string, pipelineId?: string): boolean {
+  if (!stageId) return false;
+  const s = stageId.toLowerCase();
+  return (
+    s === 'design_stage' ||
+    s === 'requirement_design_finalization' ||
+    s === 'design_approval' ||
+    s === 'concept_creation' ||
+    s.includes('design') ||
+    pipelineId === 'design_pipeline'
+  );
+}
+
+export function isProductionStage(stageId?: string, pipelineId?: string): boolean {
+  if (!stageId) return false;
+  const s = stageId.toLowerCase();
+  return (
+    s === 'production' ||
+    s === 'in_production' ||
+    s === 'material_prep' ||
+    s === 'order_confirmation' ||
+    s.includes('production') ||
+    pipelineId === 'production_pipeline'
+  );
+}
+
+export function stageRequiresDeadline(
+  stage?: PipelineStage | null,
+  lead?: Partial<Lead> | null,
+  pipelineId?: string
+): {
+  requiresDesignDeadline: boolean;
+  requiresProductionDeadline: boolean;
+  isBlocked: boolean;
+  message?: string;
+} {
+  if (!stage) {
+    return { requiresDesignDeadline: false, requiresProductionDeadline: false, isBlocked: false };
+  }
+
+  const stageId = stage.id;
+  const targetIsDesign =
+    isDesignStage(stageId, pipelineId) ||
+    (stage.required_fields || []).includes('design_deadline');
+  const targetIsProduction =
+    isProductionStage(stageId, pipelineId) ||
+    (stage.required_fields || []).includes('production_deadline');
+
+  const hasDesignDeadline = Boolean(lead?.design_deadline && String(lead.design_deadline).trim());
+  const hasProductionDeadline = Boolean(lead?.production_deadline && String(lead.production_deadline).trim());
+
+  if (targetIsDesign && !hasDesignDeadline) {
+    return {
+      requiresDesignDeadline: true,
+      requiresProductionDeadline: false,
+      isBlocked: true,
+      message: 'The sales team must enter a design deadline before moving an order to the Design stage.',
+    };
+  }
+
+  if (targetIsProduction && !hasProductionDeadline) {
+    return {
+      requiresDesignDeadline: false,
+      requiresProductionDeadline: true,
+      isBlocked: true,
+      message: 'The design team must enter a production deadline before moving an order to the Production stage.',
+    };
+  }
+
+  return {
+    requiresDesignDeadline: targetIsDesign,
+    requiresProductionDeadline: targetIsProduction,
+    isBlocked: false,
+  };
+}
+
 export function stageRequiresReason(stage?: PipelineStage | null): boolean {
   if (!stage) return false;
   return (stage.required_fields || []).includes('reason') || stage.id === 'lost_cancelled';
@@ -310,6 +386,8 @@ export async function executeManualStageMove(params: {
   sendMessage: boolean;
   skipDuplicateSend?: boolean;
   customReason?: string;
+  customDesignDeadline?: string;
+  customProductionDeadline?: string;
   userNote?: string;
   currentUserId?: string;
   currentUserName?: string;
@@ -323,6 +401,8 @@ export async function executeManualStageMove(params: {
     sendMessage,
     skipDuplicateSend = false,
     customReason,
+    customDesignDeadline,
+    customProductionDeadline,
     userNote,
     currentUserId = auth?.currentUser?.uid || 'user',
     currentUserName = auth?.currentUser?.displayName || auth?.currentUser?.email || 'CRM User',
@@ -330,6 +410,23 @@ export async function executeManualStageMove(params: {
 
   if (!db) {
     throw new Error('Firestore database is not initialized.');
+  }
+
+  // Enforce mandatory stage deadlines
+  const effectiveDesignDeadline = customDesignDeadline?.trim() || lead.design_deadline?.trim() || '';
+  const effectiveProductionDeadline = customProductionDeadline?.trim() || lead.production_deadline?.trim() || '';
+
+  const targetIsDesign =
+    isDesignStage(toStage.id, pipelineId) || (toStage.required_fields || []).includes('design_deadline');
+  const targetIsProduction =
+    isProductionStage(toStage.id, pipelineId) || (toStage.required_fields || []).includes('production_deadline');
+
+  if (targetIsDesign && !effectiveDesignDeadline) {
+    throw new Error('The sales team must enter a design deadline before moving an order to the Design stage.');
+  }
+
+  if (targetIsProduction && !effectiveProductionDeadline) {
+    throw new Error('The design team must enter a production deadline before moving an order to the Production stage.');
   }
 
   const notificationStatus: StageMoveResult['notificationStatus'] = {};
@@ -640,6 +737,14 @@ export async function executeManualStageMove(params: {
     leadUpdatePayload.reason = customReason;
   }
 
+  if (customDesignDeadline?.trim()) {
+    leadUpdatePayload.design_deadline = customDesignDeadline.trim();
+  }
+
+  if (customProductionDeadline?.trim()) {
+    leadUpdatePayload.production_deadline = customProductionDeadline.trim();
+  }
+
   await updateDoc(doc(db, 'leads', lead.id), leadUpdatePayload);
 
   // 4. Record Activity Entry
@@ -695,6 +800,15 @@ export async function runAutoStageMoveWithToast(params: {
   pipelineName: string;
 }): Promise<StageMoveResult> {
   const { lead, fromStage, toStage, pipelineId, pipelineName } = params;
+
+  // Block automatic move if mandatory deadline is missing
+  const deadlineCheck = stageRequiresDeadline(toStage, lead, pipelineId);
+  if (deadlineCheck.isBlocked) {
+    const errorMsg = deadlineCheck.message || 'Stage transition blocked: missing required deadline.';
+    toast.error(errorMsg, { duration: 5000 });
+    return { success: false, message: errorMsg, error: errorMsg };
+  }
+
   const originNumDisplay = formatWhatsAppNumberDisplay(lead.source_whatsapp_number);
   const loadingToast = toast.loading(
     originNumDisplay

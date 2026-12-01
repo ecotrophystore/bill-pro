@@ -48,6 +48,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, functions, storage } from '../../lib/firebase';
 import { useChatLabels } from '../../hooks/useChatLabels';
 import { ManageLabelsModal } from '../WhatsAppAutomation/ManageLabelsModal';
+import { isDesignStage, isProductionStage } from '../../services/stageNotificationService';
 import { ContextualSalesGuide } from '../CRM/ContextualSalesGuide';
 import { type Lead, STANDARD_CRM_STAGES } from '../../types';
 import {
@@ -388,6 +389,16 @@ export function PipelineQuickChatModal({ lead, onClose }: PipelineQuickChatModal
   // 1. Pipeline Stage Change Directly Beside Chat
   const handleUpdateStage = async (newStageId: string) => {
     if (!db || !currentLead.id || updatingStage) return;
+
+    if (isDesignStage(newStageId) && (!currentLead.design_deadline || !currentLead.design_deadline.trim())) {
+      toast.error('The sales team must enter a design deadline before moving an order to the Design stage.');
+      return;
+    }
+    if (isProductionStage(newStageId) && (!currentLead.production_deadline || !currentLead.production_deadline.trim())) {
+      toast.error('The design team must enter a production deadline before moving an order to the Production stage.');
+      return;
+    }
+
     setUpdatingStage(true);
     try {
       await updateDoc(doc(db, 'leads', currentLead.id), {

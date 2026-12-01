@@ -14,21 +14,30 @@ import {
   X,
   Building2,
   Calendar,
+  CheckCircle,
+  XCircle,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { db } from '../../lib/firebase';
 import { collection, query, orderBy, limit, onSnapshot, updateDoc, doc, writeBatch, getDocs } from 'firebase/firestore';
 import { useAuth } from '../../contexts/AuthContext';
+import { useSettings } from '../../contexts/SettingsContext';
 import { fetchScopedLeads } from '../../utils/leadVisibility';
+import { playTempleBell, playRejectionBeep } from '../../services/alarmSoundService';
 
 export interface AppNotification {
   id: string;
   title: string;
   message: string;
-  type?: 'invoice' | 'lead' | 'system' | 'expense' | 'reconciliation';
+  type?: 'invoice' | 'lead' | 'lead_created' | 'lead_rejected' | 'system' | 'expense' | 'reconciliation';
+  lead_status?: 'created' | 'rejected';
   link?: string;
   is_read: boolean;
   timestamp: any;
+  owner_name?: string;
+  customer_badge?: string;
+  badge_tier?: string;
+  phone?: string;
 }
 
 interface NotificationDrawerProps {
@@ -39,6 +48,7 @@ interface NotificationDrawerProps {
 
 export function NotificationDrawer({ isOpen, onClose, onUnreadCountChange }: NotificationDrawerProps) {
   const { dbUser } = useAuth();
+  const { settings } = useSettings();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -82,6 +92,10 @@ export function NotificationDrawer({ isOpen, onClose, onUnreadCountChange }: Not
               link: data.link || '/dashboard',
               is_read: !!data.is_read,
               timestamp: data.created_at || new Date(),
+              owner_name: data.owner_name,
+              customer_badge: data.customer_badge,
+              badge_tier: data.badge_tier,
+              phone: data.phone,
             };
           });
           setNotifications(items);
@@ -89,19 +103,41 @@ export function NotificationDrawer({ isOpen, onClose, onUnreadCountChange }: Not
           onUnreadCountChange?.(unread);
           setLoading(false);
 
-          // Alert user to new notifications via toast
+          // Alert user to new notifications via toast and audio
           snapshot.docChanges().forEach((change) => {
             if (change.type === 'added') {
               const data = change.doc.data();
               if (!data.is_read) {
                 const now = Date.now();
                 const ts = typeof data.created_at?.toMillis === 'function' ? data.created_at.toMillis() : 0;
-                // Only toast if created in the last 15 seconds (prevents spam on initial load)
+                // Only toast & play sound if created in the last 15 seconds (prevents spam on initial load)
                 if (ts > now - 15000) {
-                  toast.success(`New Activity: ${data.title}`, {
-                    duration: 5000,
-                    icon: '🔔'
-                  });
+                  if (data.type === 'lead_created' || data.lead_status === 'created') {
+                    if (settings.soundOnLeadCreated !== false) {
+                      playTempleBell();
+                    }
+                    if (settings.notifyOnLeadCreated !== false) {
+                      toast.success(`🔔 SQL Lead Created: ${data.title}`, {
+                        duration: 6000,
+                        icon: '🔔'
+                      });
+                    }
+                  } else if (data.type === 'lead_rejected' || data.lead_status === 'rejected') {
+                    if (settings.soundOnLeadRejected !== false) {
+                      playRejectionBeep();
+                    }
+                    if (settings.notifyOnLeadRejected !== false) {
+                      toast.error(`⚠️ ${data.title}: ${data.message}`, {
+                        duration: 5000,
+                        icon: '⚠️'
+                      });
+                    }
+                  } else {
+                    toast.success(`New Activity: ${data.title}`, {
+                      duration: 5000,
+                      icon: '🔔'
+                    });
+                  }
                 }
               }
             }
@@ -231,6 +267,10 @@ export function NotificationDrawer({ isOpen, onClose, onUnreadCountChange }: Not
 
   const getIcon = (type?: string) => {
     switch (type) {
+      case 'lead_created':
+        return <CheckCircle size={16} className="text-emerald-600" />;
+      case 'lead_rejected':
+        return <XCircle size={16} className="text-rose-600" />;
       case 'invoice':
         return <Receipt size={16} className="text-emerald-600" />;
       case 'lead':
@@ -323,6 +363,26 @@ export function NotificationDrawer({ isOpen, onClose, onUnreadCountChange }: Not
                     <span className="w-2 h-2 rounded-full bg-primary shrink-0"></span>
                   )}
                 </div>
+                {(notif.customer_badge || notif.owner_name) && (
+                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                    {notif.customer_badge && (
+                      <span className={clsx(
+                        "text-[9px] font-bold px-1.5 py-0.2 rounded border inline-flex items-center gap-1",
+                        notif.badge_tier === 'VIP' ? "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300" :
+                        notif.badge_tier === 'REPEAT' ? "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300" :
+                        notif.badge_tier === 'WARM' ? "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300" :
+                        "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300"
+                      )}>
+                        {notif.badge_tier === 'VIP' ? '⭐' : notif.badge_tier === 'REPEAT' ? '🔁' : '💬'} {notif.customer_badge}
+                      </span>
+                    )}
+                    {notif.owner_name && (
+                      <span className="text-[10px] text-secondary font-medium">
+                        👤 For: {notif.owner_name}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <p className="text-xs text-secondary mt-0.5 line-clamp-2 leading-relaxed">
                   {notif.message}
                 </p>

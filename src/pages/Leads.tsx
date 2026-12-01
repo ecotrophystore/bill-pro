@@ -17,6 +17,7 @@ import {
   UserCheck,
   Sparkles,
   Loader2,
+  Pencil,
 } from 'lucide-react';
 import { db } from '../lib/firebase';
 import type { Lead, Pipeline, PipelineStage, User } from '../types';
@@ -35,6 +36,9 @@ import {
   getStageMoveMode,
   runAutoStageMoveWithToast,
   stageRequiresReason,
+  stageRequiresDeadline,
+  isDesignStage,
+  isProductionStage,
   subscribeStageMoveModeChange,
   type StageMovePromptMode,
 } from '../services/stageNotificationService';
@@ -43,6 +47,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { getLeadOwnerId, isAdminUser, subscribeScopedLeads } from '../utils/leadVisibility';
 import { fetchTeamUsersForAssignment, reassignLeadOwner } from '../services/leadAssignmentService';
 import { LeadAssignmentModal } from '../components/CRM/LeadAssignmentManager';
+import { detectSuspiciousLead, type SuspiciousLeadFlag } from '../utils/whatsappEnquiryQualifier';
+import { extractLast10Digits, isOnlyPhoneNumber } from '../utils/whatsappNumberUtils';
+import { EditLeadContactModal } from '../components/CRM/EditLeadContactModal';
 import toast from 'react-hot-toast';
 
 function formatDate(value: any) {
@@ -71,6 +78,7 @@ export default function Leads() {
   const { dbUser } = useAuth();
   const isAdmin = isAdminUser(dbUser);
   const userRole = normalizeRole(dbUser?.role);
+  const canEditLead = hasPermission('edit_lead') || isAdmin;
   const canMoveStage = hasPermission('move_stage') || hasPermission('edit_lead') || isAdmin;
 
   const visiblePipelines = useMemo(() => {
@@ -111,6 +119,35 @@ export default function Leads() {
 
   const [stageMoveMode, setStageMoveModeState] = useState<StageMovePromptMode>(() => getStageMoveMode());
   const [isBulkMovingStage, setIsBulkMovingStage] = useState(false);
+  const [showFlaggedOnly, setShowFlaggedOnly] = useState(false);
+  const [editingContactLead, setEditingContactLead] = useState<Lead | null>(null);
+  const [showUnsavedOnly, setShowUnsavedOnly] = useState(false);
+
+  const unsavedContactsCount = useMemo(() => {
+    return leads.filter((l) => isOnlyPhoneNumber(l.name, l.phone)).length;
+  }, [leads]);
+
+  const knownStaffPhones = useMemo(() => {
+    const phones = new Set<string>();
+    teamUsers.forEach((u: any) => {
+      [u.phone, u.whatsapp_number, u.mobile].forEach((p) => {
+        const d10 = extractLast10Digits(String(p || ''));
+        if (d10.length >= 7) phones.add(d10);
+      });
+    });
+    return phones;
+  }, [teamUsers]);
+
+  const suspiciousLeadMap = useMemo(() => {
+    const map = new Map<string, SuspiciousLeadFlag>();
+    leads.forEach((l) => {
+      const flag = detectSuspiciousLead(l, knownStaffPhones);
+      if (flag.isSuspicious) {
+        map.set(l.id, flag);
+      }
+    });
+    return map;
+  }, [leads, knownStaffPhones]);
 
   useEffect(() => {
     return subscribeStageMoveModeChange((mode) => {
@@ -151,6 +188,21 @@ export default function Leads() {
       id: targetStageId,
       label: targetStageId.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
     };
+
+    // Block stage change if mandatory deadline is missing
+    const deadlineCheck = stageRequiresDeadline(toStage, lead, pipeline.id);
+    if (deadlineCheck.isBlocked) {
+      toast.error(deadlineCheck.message || 'Required deadline is missing.');
+      setConfirmModalState({
+        isOpen: true,
+        lead,
+        fromStage,
+        toStage,
+        pipelineId: pipeline.id,
+        pipelineName: pipeline.name,
+      });
+      return;
+    }
 
     let effectiveMode = toStage.move_prompt_mode || stageMoveMode;
     if (!toStage.move_prompt_mode && stageMoveMode === 'ask') {
@@ -503,9 +555,19 @@ export default function Leads() {
       // Platform filter
       const matchesPlatform = platform === 'all' || lead.platform === platform;
 
+      // Filter for unsaved contacts (phone numbers only)
+      if (showUnsavedOnly && !isOnlyPhoneNumber(lead.name, lead.phone)) {
+        return false;
+      }
+
+      // Manual review filter for suspicious / internal leads
+      if (showFlaggedOnly && !suspiciousLeadMap.has(lead.id)) {
+        return false;
+      }
+
       return matchesText && matchesStatus && matchesPlatform;
     });
-  }, [leads, search, status, platform, selectedPipelineId, assigneeFilter, dbUser, teamUsers]);
+  }, [leads, search, status, platform, selectedPipelineId, assigneeFilter, dbUser, teamUsers, showFlaggedOnly, suspiciousLeadMap, showUnsavedOnly]);
 
   // Overall KPIs
   const kpis = useMemo(() => {
@@ -660,6 +722,29 @@ export default function Leads() {
         })}
       </div>
 
+      {/* Manual Review Banner for Flagged Suspicious / Internal Leads */}
+      {suspiciousLeadMap.size > 0 && (
+        <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+          <div className="flex items-start sm:items-center gap-2">
+            <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              <strong>{suspiciousLeadMap.size}</strong> existing lead record(s) flagged for manual review (suspicious name, chat snippet, phone-only name, or likely internal EcoTrophy contact). Chat history remains intact.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowFlaggedOnly((prev) => !prev)}
+            className={`px-3 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap transition-colors border ${
+              showFlaggedOnly
+                ? 'bg-amber-600 text-white border-amber-700'
+                : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
+            }`}
+          >
+            {showFlaggedOnly ? 'Show All Leads' : `Review Flagged (${suspiciousLeadMap.size})`}
+          </button>
+        </div>
+      )}
+
       {/* KPI Summary Ribbon */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs w-full">
         <div className="p-3 rounded-2xl bg-transparent border border-shadow-darker/10 shadow-xs">
@@ -684,17 +769,35 @@ export default function Leads() {
       <div className="neo-card space-y-4">
         {/* Filters */}
         <div className="flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
-          <div className="flex items-center gap-2 neo-input flex-1 min-w-0">
-            <Search size={18} className="text-secondary shrink-0" />
-            <input
-              className="bg-transparent border-none outline-none w-full text-sm min-w-0"
-              placeholder="Search leads..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search && (
-              <button onClick={() => setSearch('')} className="text-secondary hover:text-primary-dark shrink-0 p-1">
-                <X size={16} />
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <div className="flex items-center gap-2 neo-input flex-1 min-w-0">
+              <Search size={18} className="text-secondary shrink-0" />
+              <input
+                className="bg-transparent border-none outline-none w-full text-sm min-w-0"
+                placeholder="Search leads..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button onClick={() => setSearch('')} className="text-secondary hover:text-primary-dark shrink-0 p-1">
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+
+            {unsavedContactsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowUnsavedOnly((prev) => !prev)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 border cursor-pointer ${
+                  showUnsavedOnly
+                    ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                    : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100 hover:border-amber-400'
+                }`}
+                title="Filter leads that only display a phone number instead of a contact name"
+              >
+                <UserPlus size={14} className={showUnsavedOnly ? 'text-white' : 'text-amber-700'} />
+                <span>{showUnsavedOnly ? 'All Leads' : `Unsaved (${unsavedContactsCount})`}</span>
               </button>
             )}
           </div>
@@ -814,8 +917,31 @@ export default function Leads() {
                               to={`/leads/${lead.id}`}
                               className="font-bold text-primary-dark hover:text-primary transition-colors text-sm"
                             >
-                              {lead.name}
+                              {lead.name || lead.phone || 'Unnamed Lead'}
                             </Link>
+
+                            {canEditLead && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingContactLead(lead)}
+                                className="p-1 text-secondary/60 hover:text-primary hover:bg-primary/10 rounded transition-colors"
+                                title="Edit lead name / save contact"
+                              >
+                                <Pencil size={11} />
+                              </button>
+                            )}
+
+                            {isOnlyPhoneNumber(lead.name, lead.phone) && canEditLead && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingContactLead(lead)}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition-colors shadow-2xs"
+                                title="This lead only shows a phone number. Click to save contact name."
+                              >
+                                <UserPlus size={10} className="text-amber-700" />
+                                <span>Save Contact</span>
+                              </button>
+                            )}
 
                             {lead.is_repeat_customer || lead.customer_lifecycle === 'repeat_customer' ? (
                               <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-purple-100 text-purple-800 border border-purple-200">
@@ -835,6 +961,16 @@ export default function Leads() {
                           {lead.company && (
                             <div className="text-[11px] text-secondary flex items-center gap-1">
                               <Building size={11} /> {lead.company}
+                            </div>
+                          )}
+
+                          {suspiciousLeadMap.get(lead.id) && (
+                            <div
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100/90 text-amber-900 border border-amber-300 text-[10px] font-bold mt-0.5"
+                              title={suspiciousLeadMap.get(lead.id)?.reason}
+                            >
+                              <AlertTriangle size={10} className="text-amber-700 shrink-0" />
+                              <span>Needs Review: {suspiciousLeadMap.get(lead.id)?.reason}</span>
                             </div>
                           )}
                         </div>
@@ -1008,6 +1144,17 @@ export default function Leads() {
                             360° <ArrowRight size={13} />
                           </Link>
 
+                          {canEditLead && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingContactLead(lead)}
+                              className="p-1 text-secondary hover:text-primary hover:bg-primary/10 rounded transition-colors"
+                              title="Edit Lead Name / Save Contact"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          )}
+
                           {hasPermission('edit_lead') && (
                             <button
                               onClick={() => setDeleteConfirmId(lead.id)}
@@ -1061,8 +1208,29 @@ export default function Leads() {
                         <div className="flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                           <Link to={`/leads/${lead.id}`} className="font-bold text-primary-dark hover:text-primary transition-colors text-lg leading-tight">
-                            {lead.name}
+                            {lead.name || lead.phone || 'Unnamed Lead'}
                           </Link>
+                          {canEditLead && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingContactLead(lead)}
+                              className="p-1 text-secondary/60 hover:text-primary rounded transition-colors"
+                              title="Edit Lead Name / Save Contact"
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          )}
+                          {isOnlyPhoneNumber(lead.name, lead.phone) && canEditLead && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingContactLead(lead)}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300"
+                              title="This lead only shows a phone number. Click to save contact name."
+                            >
+                              <UserPlus size={10} className="text-amber-700" />
+                              <span>Save Contact</span>
+                            </button>
+                          )}
                           {lead.is_repeat_customer || lead.customer_lifecycle === 'repeat_customer' ? (
                             <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-purple-100 text-purple-800 border border-purple-200">Repeat</span>
                           ) : lead.customer_lifecycle === 'existing_customer' ? (
@@ -1161,6 +1329,17 @@ export default function Leads() {
                       >
                         360° Profile <ArrowRight size={16} />
                       </Link>
+                      {canEditLead && (
+                        <button 
+                          type="button"
+                          onClick={() => setEditingContactLead(lead)} 
+                          className="neo-btn flex justify-center items-center gap-1.5 p-2.5 text-primary-dark hover:text-primary transition-colors text-xs font-bold"
+                          title="Edit Lead Name / Save Contact"
+                        >
+                          <Pencil size={15} />
+                          <span>Edit Name</span>
+                        </button>
+                      )}
                       {hasPermission('edit_lead') && (
                         <button 
                           onClick={() => setDeleteConfirmId(lead.id)} 
@@ -1268,6 +1447,22 @@ export default function Leads() {
         }
         onSuccess={(res) => {
           toast.success(res.message);
+        }}
+      />
+
+      {/* Edit Lead Name & Save Contact Modal */}
+      <EditLeadContactModal
+        isOpen={Boolean(editingContactLead)}
+        lead={editingContactLead}
+        onClose={() => setEditingContactLead(null)}
+        onSuccess={(updated) => {
+          setLeads((prev) =>
+            prev.map((l) =>
+              l.id === updated.id
+                ? { ...l, name: updated.name, company: updated.company ?? l.company }
+                : l
+            )
+          );
         }}
       />
     </div>

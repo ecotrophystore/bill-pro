@@ -102,6 +102,7 @@ export function ProductionSpecsModal({
   );
   const [prototypeNotes, setPrototypeNotes] = useState(lead?.prototype_notes || '');
   const [productionDeadline, setProductionDeadline] = useState(lead?.production_deadline || '');
+  const [deadlineError, setDeadlineError] = useState(false);
 
   // Prototype photo file upload
   const [prototypeFile, setPrototypeFile] = useState<File | null>(null);
@@ -130,6 +131,12 @@ export function ProductionSpecsModal({
   const handleSave = async (e: React.FormEvent, pushToProduction: boolean = false) => {
     e.preventDefault();
     if (!db || !lead) return;
+
+    if (pushToProduction && (!productionDeadline || !productionDeadline.trim())) {
+      setDeadlineError(true);
+      toast.error('The design team must enter a production deadline before moving an order to the Production stage.');
+      return;
+    }
 
     setSaving(true);
     const toastId = toast.loading(
@@ -520,15 +527,21 @@ export function ProductionSpecsModal({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-primary-dark mb-1">
-                  2. Production Deadline <span className="text-tertiary">*</span>
+                <label className="block text-xs font-bold text-primary-dark mb-1 flex items-center justify-between">
+                  <span>2. Production Deadline <span className="text-tertiary">*</span></span>
+                  {deadlineError && <span className="text-[10px] text-rose-500 font-bold">Mandatory</span>}
                 </label>
                 <input
                   type="date"
                   required
                   value={productionDeadline}
-                  onChange={(e) => setProductionDeadline(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-shadow-darker/25 bg-surface text-primary-dark"
+                  onChange={(e) => {
+                    setProductionDeadline(e.target.value);
+                    if (e.target.value) setDeadlineError(false);
+                  }}
+                  className={`w-full px-2.5 py-1.5 text-xs rounded-lg border bg-surface text-primary-dark ${
+                    deadlineError ? 'border-rose-500 ring-2 ring-rose-500/20' : 'border-shadow-darker/25'
+                  }`}
                 />
               </div>
             </div>

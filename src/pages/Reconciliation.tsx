@@ -21,7 +21,10 @@ import {
   X,
   Trash2,
   RefreshCw,
-  ShoppingCart
+  ShoppingCart,
+  ShieldCheck,
+  Clock,
+  FileCheck2
 } from 'lucide-react';
 import {
   collection,
@@ -34,13 +37,15 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { toast } from 'react-hot-toast';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 import { useSettings } from '../contexts/SettingsContext';
 import StatementUploadModal, { type StatementUploadResult } from '../components/Reconciliation/StatementUploadModal';
+import { GstAdminReviewModal } from '../components/Reconciliation/GstAdminReviewModal';
 import {
   type NormalizedTransaction,
   type ReconciledBill,
   type ReconciliationSettings,
+  type GstReconciliationPackage,
   DEFAULT_RECONCILIATION_SETTINGS,
   normalizeTransaction,
   buildReconciledBills,
@@ -48,7 +53,8 @@ import {
   checkMonthlyStatementCoverage,
   makeMonthKey,
   formatMonthLabel,
-  renderMonthlyReportEmailHtml
+  renderMonthlyReportEmailHtml,
+  extractGstReconciliationPackage
 } from '../utils/reconciliationEngine';
 import {
   applyBillMatch,
@@ -56,7 +62,8 @@ import {
   runAutoReconciliationPass,
   syncMissingStatementReminder,
   saveReconciliationSettings,
-  dispatchMonthlyReportEmail
+  dispatchMonthlyReportEmail,
+  dispatchGstAdminReviewEmail
 } from '../services/reconciliationService';
 
 const MONTHS = [
@@ -93,6 +100,7 @@ export default function Reconciliation() {
   const [statementLogs, setStatementLogs] = useState<any[]>([]);
   const [reconSettings, setReconSettings] = useState<ReconciliationSettings>(DEFAULT_RECONCILIATION_SETTINGS);
   const [reportLogs, setReportLogs] = useState<Record<string, any>>({});
+  const [gstReviews, setGstReviews] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
 
   // UI filters & modals
@@ -102,6 +110,7 @@ export default function Reconciliation() {
   const [selectedTxIds, setSelectedTxIds] = useState<string[]>([]);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [gstReviewModalOpen, setGstReviewModalOpen] = useState(false);
   const [linkingTx, setLinkingTx] = useState<NormalizedTransaction | null>(null);
   const [linkSearch, setLinkSearch] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -111,6 +120,8 @@ export default function Reconciliation() {
 
   // Settings form state
   const [formEmail, setFormEmail] = useState('');
+  const [formAdminEmail, setFormAdminEmail] = useState('');
+  const [formAuditorEmail, setFormAuditorEmail] = useState('');
   const [formDeliveryDay, setFormDeliveryDay] = useState(7);
   const [formReminderDay, setFormReminderDay] = useState(5);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -172,6 +183,8 @@ export default function Reconciliation() {
         const data = snap.data() as ReconciliationSettings;
         setReconSettings({
           recipientEmail: data.recipientEmail || '',
+          adminEmail: data.adminEmail || '',
+          auditorEmail: data.auditorEmail || '',
           reportDeliveryDay: data.reportDeliveryDay || 7,
           statementReminderDay: data.statementReminderDay || 5,
         });
@@ -186,6 +199,14 @@ export default function Reconciliation() {
       setReportLogs(map);
     });
 
+    const unsubGstReviews = onSnapshot(collection(db, 'gst_reconciliation_reviews'), (snap) => {
+      const map: Record<string, any> = {};
+      snap.docs.forEach((d) => {
+        map[d.id] = d.data();
+      });
+      setGstReviews(map);
+    });
+
     return () => {
       unsubTx();
       unsubPur();
@@ -194,6 +215,7 @@ export default function Reconciliation() {
       unsubLogs();
       unsubSettings();
       unsubReportLogs();
+      unsubGstReviews();
     };
   }, []);
 
@@ -380,6 +402,18 @@ export default function Reconciliation() {
   const visibleExpenses = useMemo(() => filterBills(monthlyReport.expenseBills), [monthlyReport.expenseBills, searchQuery]);
   const visibleInvoices = useMemo(() => filterBills(monthlyReport.salesInvoices), [monthlyReport.salesInvoices, searchQuery]);
 
+  const currentMonthGstPackage = useMemo(() => {
+    return extractGstReconciliationPackage(
+      rawInvoices,
+      rawPurchases,
+      selectedYear,
+      selectedMonth,
+      transactions
+    );
+  }, [rawInvoices, rawPurchases, selectedYear, selectedMonth, transactions]);
+
+  const currentGstReview = gstReviews[selectedMonthKey];
+
   // Automatically execute step 1..5 sequence upon statement upload
   const handleStatementUploaded = async (result: StatementUploadResult) => {
     toast.success(`Imported ${result.rowCount} bank transactions.`);
@@ -460,6 +494,48 @@ export default function Reconciliation() {
             toast.success(emailRes.message);
           }
         }
+
+        // =====================================================================
+        // GST Invoices Separation & Admin Review Email Flow
+        // Separates sales invoices from purchase invoices and isolates ONLY GST invoices.
+        // Emails admin for review; withholds forwarding to auditor until approved.
+        // =====================================================================
+        const gstPkg = extractGstReconciliationPackage(
+          freshInv,
+          freshPur,
+          yr,
+          mo,
+          postTxns
+        );
+
+        const targetAdminEmail =
+          (reconSettings.adminEmail || '').trim() ||
+          (reconSettings.recipientEmail || '').trim() ||
+          auth?.currentUser?.email ||
+          companySettings?.companyEmail ||
+          '';
+
+        if (targetAdminEmail && (gstPkg.salesSummary.count > 0 || gstPkg.purchaseSummary.count > 0)) {
+          const gstReviewRes = await dispatchGstAdminReviewEmail({
+            pkg: gstPkg,
+            adminEmail: targetAdminEmail,
+            companyName: companySettings?.companyName,
+            reviewUrl: typeof window !== 'undefined' ? `${window.location.origin}/reconciliation` : '',
+            forceManual: false,
+          });
+
+          if (gstReviewRes.status === 'sent') {
+            toast.success(
+              `Separated GST invoices (${gstPkg.salesSummary.count} sales, ${gstPkg.purchaseSummary.count} purchases) for ${mLabel} and emailed to admin for review. (Auditor forward pending approval)`,
+              { duration: 6000 }
+            );
+          } else if (gstReviewRes.status === 'needs_smtp_config') {
+            toast(
+              `GST invoices separated for ${mLabel}. Configure SMTP in .env to email admin for review.`,
+              { icon: '⚠️' }
+            );
+          }
+        }
       }
     } catch (err) {
       console.error('Auto reconciliation error:', err);
@@ -527,6 +603,8 @@ export default function Reconciliation() {
 
   const openSettings = () => {
     setFormEmail(reconSettings.recipientEmail);
+    setFormAdminEmail(reconSettings.adminEmail || '');
+    setFormAuditorEmail(reconSettings.auditorEmail || '');
     setFormDeliveryDay(reconSettings.reportDeliveryDay);
     setFormReminderDay(reconSettings.statementReminderDay);
     setIsSettingsModalOpen(true);
@@ -538,10 +616,12 @@ export default function Reconciliation() {
     try {
       await saveReconciliationSettings({
         recipientEmail: formEmail,
+        adminEmail: formAdminEmail,
+        auditorEmail: formAuditorEmail,
         reportDeliveryDay: formDeliveryDay,
         statementReminderDay: formReminderDay,
       });
-      toast.success('Reconciliation settings saved.');
+      toast.success('Reconciliation and email settings saved.');
       setIsSettingsModalOpen(false);
     } catch (err: any) {
       toast.error(err.message || 'Could not save settings');
@@ -962,6 +1042,59 @@ export default function Reconciliation() {
         </div>
       )}
 
+      {/* Separated GST Invoices Review & Auditor Approval Banner */}
+      {currentMonthGstPackage && (currentMonthGstPackage.salesSummary.count > 0 || currentMonthGstPackage.purchaseSummary.count > 0) && (
+        <div className={`neo-card !p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-l-4 ${currentGstReview?.status === 'forwarded_to_auditor' ? 'border-success bg-success/5' : 'border-primary bg-primary/5'
+          }`}>
+          <div className="flex items-start gap-3">
+            <div className={`p-2.5 rounded-xl shrink-0 ${currentGstReview?.status === 'forwarded_to_auditor' ? 'bg-success/15 text-success' : 'bg-primary/15 text-primary'
+              }`}>
+              <ShieldCheck size={22} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black uppercase tracking-wider text-primary-dark">
+                  GST Invoices Reconciliation • {selectedMonthLabel}
+                </span>
+                {currentGstReview?.status === 'forwarded_to_auditor' ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success/20 text-success flex items-center gap-1">
+                    <CheckCircle2 size={11} /> Forwarded to Auditor
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-warning/20 text-warning flex items-center gap-1">
+                    <Clock size={11} /> Admin Review Required (Auditor Held)
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-secondary mt-1">
+                Separated <strong>{currentMonthGstPackage.salesSummary.count} GST Sales Invoices</strong> (Output GST: ₹{formatINR(currentMonthGstPackage.salesSummary.taxTotal)}) and{' '}
+                <strong>{currentMonthGstPackage.purchaseSummary.count} GST Purchase Bills</strong> (ITC: ₹{formatINR(currentMonthGstPackage.purchaseSummary.taxTotal)}).
+                {currentMonthGstPackage.nonGstSalesCount > 0 && ` (${currentMonthGstPackage.nonGstSalesCount} cash memos excluded)`}
+              </p>
+              {currentGstReview?.status === 'forwarded_to_auditor' ? (
+                <p className="text-[11px] text-success font-medium mt-0.5">
+                  Approved by {currentGstReview.approvedBy} and forwarded to auditor ({currentGstReview.auditorEmail}).
+                </p>
+              ) : (
+                <p className="text-[11px] text-primary font-medium mt-0.5">
+                  Notice: Invoices will be forwarded to the auditor only after admin approves them.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 w-full md:w-auto justify-end">
+            <button
+              onClick={() => setGstReviewModalOpen(true)}
+              className="neo-btn-primary !py-2 !px-4 text-xs font-bold flex items-center gap-1.5 shadow-neo-raised"
+            >
+              <FileCheck2 size={14} />
+              {currentGstReview?.status === 'forwarded_to_auditor' ? 'View GST Schedule' : 'Review & Approve for Auditor'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Summary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="neo-card !p-5 space-y-2">
@@ -1323,7 +1456,7 @@ export default function Reconciliation() {
 
             <form onSubmit={handleSaveSettings} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-primary-dark block mb-1">Recipient Email Address</label>
+                <label className="text-xs font-bold text-primary-dark block mb-1">General Recipient Email Address</label>
                 <input
                   type="email"
                   required
@@ -1332,6 +1465,34 @@ export default function Reconciliation() {
                   placeholder="accounts@ecotrophy.in"
                   className="neo-input w-full text-xs"
                 />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-primary-dark block mb-1">Admin Email (for GST Invoices Review)</label>
+                <input
+                  type="email"
+                  value={formAdminEmail}
+                  onChange={(e) => setFormAdminEmail(e.target.value)}
+                  placeholder="admin@ecotrophy.in"
+                  className="neo-input w-full text-xs"
+                />
+                <span className="text-[10px] text-secondary mt-0.5 block">
+                  Separated GST sales and purchase invoices will be emailed here upon statement upload.
+                </span>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-primary-dark block mb-1">Auditor / CA Email (Dispatched after Approval)</label>
+                <input
+                  type="email"
+                  value={formAuditorEmail}
+                  onChange={(e) => setFormAuditorEmail(e.target.value)}
+                  placeholder="auditor@taxfirm.in"
+                  className="neo-input w-full text-xs"
+                />
+                <span className="text-[10px] text-secondary mt-0.5 block">
+                  Invoices are forwarded here ONLY after the admin reviews and approves them.
+                </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1397,6 +1558,17 @@ export default function Reconciliation() {
           </div>
         </div>
       )}
+
+      {/* GST Invoices Admin Review & Approval Modal */}
+      <GstAdminReviewModal
+        isOpen={gstReviewModalOpen}
+        onClose={() => setGstReviewModalOpen(false)}
+        pkg={currentMonthGstPackage}
+        reviewRecord={currentGstReview}
+        defaultAdminEmail={reconSettings.adminEmail || reconSettings.recipientEmail || auth?.currentUser?.email || ''}
+        defaultAuditorEmail={reconSettings.auditorEmail || reconSettings.recipientEmail || ''}
+        companyName={companySettings?.companyName}
+      />
     </div>
   );
 

@@ -20,7 +20,7 @@ export const WHATSAPP_VENDOR_OR_INDIAMART_RE =
   /\b(indiamart|india\s*mart|tradeindia|trade\s*india|justdial|just\s*dial|exportersindia|exporters\s*india|udaan|sulekha|b2b\s*portal|buy\s*lead(?:s)?|view\s*enquir(?:y|ies)\s*on\s*indiamart|seller\s*on\s*indiamart|indiamart\.com|tradeindia\.com|justdial\.com|we\s*(?:are|r)\s*(?:a\s*)?(?:leading\s*)?(?:manufacturer|manufacturers|mfrs?|supplier|suppliers|dealer|dealers|wholesaler|wholesalers|distributor|distributors|stockist|stockists|importer|importers|trader|traders)\b|we\s*(?:deal|deals|specialize|supply|provide|offer|manufacture|fabricate)\s*(?:in|all\s*kinds\s*of|raw\s*materials?|laser|acrylic|sheets?|machines?|trophies|mementos)\b|raw\s*material(?:s)?\s*(?:supplier|available|price|for\s*sale)|acrylic\s*(?:sheet|sheets|offcut|board|scrap|raw\s*material)|mdf\s*(?:sheet|sheets|board|boards|cutouts?)|laser\s*(?:cutting|engraving|marking)?\s*machine(?:s)?|uv\s*(?:printer|flatbed|ink)|fiber\s*laser|co2\s*laser|cnc\s*router|sublimation\s*(?:machine|heat\s*press|paper|ink)|medal\s*ribbon\s*manufacturer|lanyard\s*manufacturer|digital\s*marketing|seo\s*services?|website\s*design|web\s*development|google\s*ads\s*service|bulk\s*sms|whatsapp\s*marketing\s*service|business\s*loan|msme\s*loan|unsecured\s*loan|packaging\s*box\s*manufacturer|corrugated\s*box(?:es)?\s*manufacturer|courier\s*(?:service|partner)|transport\s*(?:service|logistics)\s*(?:provider|pan\s*india)|catalogue\s*attached\s*for\s*your\s*reference.*dealership|dealer\s*price\s*list|wholesale\s*rate\s*for\s*dealers)\b/i;
 
 export const WHATSAPP_CASUAL_CHAT_RE =
-  /^(hi+|hlo|hello+|hey+|hai|vanakkam|namaste|good\s*(?:morning|afternoon|evening|night)|gm|gn|happy\s+[\w\s]+|ok+|okay+|kk|k|done|sure|yes|no|nope|yeah|yup|thanks?|thank\s*you|tq|ty|noted|welcome|fine|super|nice|cool|great|call\s*me(?:\s*back)?|call\s*later|busy|in\s*(?:a\s*)?meeting|where\s*(?:are|r)\s*you|how\s*(?:are|r)\s*you|what(?:'s|s)?\s*up|coming|reached|left|on\s*the\s*way|check\s*(?:this|it)|see\s*(?:this|you)|👍+|🙏+|👌+|❤️+)[.!?\s]*$/i;
+  /^(hi+|hlo|hello+|hey+|hai|vanakkam|namaste|good\s*(?:morning|afternoon|evening|night)|gm|gn|happy\s+[\w\s]+|ok+|okay+|kk|k|done|sure|yes|no|nope|yeah|yup|thanks?|thank\s*you(?:\s*so\s*much)?|tq|ty|noted|welcome|fine|super|nice|cool|great|call\s*me(?:\s*back)?|call\s*later|busy|in\s*(?:a\s*)?meeting|where\s*(?:are|r)\s*you|how\s*(?:are|r)\s*you|what(?:'s|s)?\s*up|coming|reached|left|on\s*the\s*way|check\s*(?:this|it)|see\s*(?:this|you)|(?:ok|yes|no|thanks?|thank\s*you|noted|sure)\s+(?:sir|madam|mam|bro|anna|ji)|👍+|🙏+|👌+|❤️+)[.!?\s]*$/i;
 
 export const WHATSAPP_PRODUCT_NOUN_RE =
   /\b(troph(?:y|ies)|award(?:s)?|medal(?:s)?|memento(?:s)?|momento(?:s|es)?|shield(?:s)?|plaque(?:s)?|crystal|acrylic|wooden|corporate\s*gift(?:s)?|souvenir(?:s)?|crest(?:s)?|badge(?:s)?|ecotrophy)\b/i;
@@ -47,6 +47,25 @@ export function isMediaOrSystemNoise(text: string): boolean {
   return false;
 }
 
+export const MINIMUM_ORDER_VALUE = 10000;
+
+export const WHATSAPP_ARTWORK_OR_LOGO_RE =
+  /\b(logo|artwork|cdr|corel\s*draw|vector|ai\s*file|illustrator|eps|svg|high\s*res\s*pdf|png\s*file|design\s*file|attached\s*(?:our\s*)?logo|sending\s*(?:the\s*)?logo|sharing\s*(?:our\s*)?logo|logo\s*attached)\b/i;
+
+export function hasArtworkOrLogoSignal(text?: string): boolean {
+  if (!text) return false;
+  return WHATSAPP_ARTWORK_OR_LOGO_RE.test(text);
+}
+
+function parseRealisticBudget(rawBudget?: string): number {
+  if (!rawBudget) return 0;
+  const match = String(rawBudget).replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(k)?/i);
+  if (!match) return 0;
+  const num = parseFloat(match[1]);
+  if (isNaN(num)) return 0;
+  return match[2] ? Math.round(num * 1000) : Math.round(num);
+}
+
 export function hasCommercialEnquirySignal(
   text: string,
   extra?: { quantity?: string; budget?: string }
@@ -60,8 +79,14 @@ export function hasCommercialEnquirySignal(
     return false;
   }
 
-  if (extra?.quantity && /\d/.test(extra.quantity)) return true;
-  if (extra?.budget && /\d/.test(extra.budget)) return true;
+  // Realistic quantity with units or significant number (>= 2)
+  if (extra?.quantity && (/\b\d+\s*(?:pcs|pieces|nos|units|sets|troph|award|medal|memento)/i.test(extra.quantity) || parseInt(extra.quantity, 10) >= 2)) {
+    return true;
+  }
+  // Realistic commercial budget (>= ₹50)
+  if (extra?.budget && parseRealisticBudget(extra.budget) >= 50) {
+    return true;
+  }
 
   if (
     WHATSAPP_PRODUCT_NOUN_RE.test(lower) ||
@@ -92,6 +117,33 @@ export function hasCommercialEnquirySignal(
   return false;
 }
 
+export function hasRequiredLeadFields(params: {
+  text?: string;
+  eventName?: string;
+  quantity?: string | number;
+  budget?: string | number;
+}): boolean {
+  const text = String(params.text || '').trim();
+  const lower = text.toLowerCase();
+
+  const hasEvent =
+    Boolean(String(params.eventName || '').trim()) ||
+    WHATSAPP_EVENT_AWARD_RE.test(lower);
+
+  const qtyStr = String(params.quantity || '').trim();
+  const hasPieces =
+    Boolean(qtyStr && /\d+/.test(qtyStr)) ||
+    WHATSAPP_NUMBERED_QTY_RE.test(lower) ||
+    /\b\d+\s*(?:pcs|pieces|nos|units|sets|troph(?:y|ies)|awards?|medals?|mementos?)\b/i.test(lower);
+
+  const budgetStr = String(params.budget || '').trim();
+  const hasPrice =
+    (Boolean(budgetStr) && parseRealisticBudget(budgetStr) >= 50) ||
+    /(?:rs\.?|inr|₹|\b\d+\s*k\b|\bprice\b|\brate\b|\bcost\b|\bbudget\b)/i.test(lower);
+
+  return hasEvent || hasPieces || hasPrice;
+}
+
 export function isCasualConversationOnly(text: string): boolean {
   const trimmed = String(text || '').trim();
   if (!trimmed) return true;
@@ -113,6 +165,8 @@ export function isCustomerEnquiryLead(params: {
   aiClassification?: string;
   aiQualificationStatus?: string;
   aiRecommendedStage?: string;
+  isRepeatCustomer?: boolean;
+  hasArtworkOrLogo?: boolean;
 }): boolean {
   const latest = String(params.latestText || '').trim();
   const contextText = String(params.combinedText || latest).trim();
@@ -122,6 +176,36 @@ export function isCustomerEnquiryLead(params: {
   if (params.aiClassification === 'spam' || params.aiClassification === 'other') return false;
   if (params.aiQualificationStatus === 'Not Qualified') return false;
   if (params.aiRecommendedStage === 'lost') return false;
+
+  // Rule 3: Repeat Customer Auto-Qualify
+  // Repeat clients communicating a new inquiry automatically qualify as SQL
+  if (params.isRepeatCustomer) {
+    if (!isCasualConversationOnly(latest) || !isCasualConversationOnly(contextText)) {
+      return true;
+    }
+  }
+
+  // Rule 4: Ready Logo / Artwork File
+  // Inquiries with ready design/vector/logo files possess immediate commercial intent
+  const hasArtwork =
+    Boolean(params.hasArtworkOrLogo) ||
+    hasArtworkOrLogoSignal(latest) ||
+    hasArtworkOrLogoSignal(contextText);
+
+  if (hasArtwork && (hasCommercialEnquirySignal(latest) || hasCommercialEnquirySignal(contextText))) {
+    return true;
+  }
+
+  // Rule 1: Minimum Order Value (MOV >= ₹10,000)
+  // For new customer inquiries, if an explicit total order budget is provided,
+  // it must meet the ₹10,000 minimum threshold. (Unit rates like "Rs 300 per trophy" are exempt).
+  const rawBudget = params.budget || '';
+  const parsedBudget = parseRealisticBudget(rawBudget);
+  const isUnitRate = /(?:per|each|\/|-)\s*(?:trophy|piece|pc|item)/i.test(rawBudget);
+  if (parsedBudget > 0 && !isUnitRate && parsedBudget < MINIMUM_ORDER_VALUE && !params.isRepeatCustomer) {
+    return false;
+  }
+
   if (isCasualConversationOnly(latest) && !hasCommercialEnquirySignal(contextText, params)) return false;
 
   const hasKeywordSignal =
@@ -129,8 +213,9 @@ export function isCustomerEnquiryLead(params: {
     hasCommercialEnquirySignal(contextText, { quantity: params.quantity, budget: params.budget });
 
   // Strict requirement gate: A lead must have a genuine commercial requirement signal
-  // (products, quantity, pricing, catalog, budget, or event award specifications).
-  // If the contact is only chatting without sending any requirement, they must NOT be automatically added as a lead.
+  // (products, pricing, catalog, budget, or event award specifications).
+  // Option B: If quantity is not yet specified, but commercial intent is present,
+  // it qualifies for CRM entry into the "Requirement Pending" pipeline stage.
   return Boolean(hasKeywordSignal);
 }
 
@@ -148,10 +233,14 @@ export interface ExtractedContactIdentity {
 const GENERIC_CONTACT_TERMS = new Set([
   'unknown',
   'customer',
+  'new customer',
   'contact',
   'lead',
   'inquiry',
+  'enquiry',
   'whatsapp lead',
+  'whatsapp user',
+  'whatsapp contact',
   'prospective lead',
   'prospective client',
   'valued customer',
@@ -162,18 +251,106 @@ const GENERIC_CONTACT_TERMS = new Set([
   'client',
   'sir',
   'madam',
-  'admin'
+  'admin',
+  'you',
+  'agent',
+  'staff'
 ]);
+
+const INTERNAL_BRAND_RE = /\b(ecotrophy|eco\s*trophy|ecobill|eco\s*bill|ecotrophy\.?\s*we)\b/i;
+
+const CHAT_SNIPPET_OR_PHRASE_RE =
+  /\b(looking\s+for|need\s+\d+|want\s+\d+|send\s+(?:me|us|the)|share\s+(?:me|us|the)|how\s+much|price\s+of|rate\s+of|quot(?:e|ation)|troph(?:y|ies)|memento(?:s)?|momento(?:s)?|acrylic\s+(?:trophy|sheet|award)|we\s+manufacture|we\s+are|from\s+ecotrophy|regards|thank\s*you|good\s*(?:morning|afternoon|evening))\b/i;
+
+const INVALID_PERSON_PREFIX_RE =
+  /^(from|for|to|at|in|on|with|looking|asking|calling|messaging|sending|interested|checking|need|want|requiring|we|our|my|the|a|an)\b/i;
 
 export function isRealContactName(raw?: string | null): boolean {
   if (!raw) return false;
   const cleaned = raw.replace(/\s+/g, ' ').trim();
-  if (cleaned.length < 3) return false;
-  // If it's a phone number (e.g. +91 98765 43210 or digits only) -> NOT a name
+  if (cleaned.length < 3 || cleaned.length > 60) return false;
+  // Reject phone numbers (e.g. +91 98765 43210 or digits only)
   if (/^\+?[\d\s\-()]{7,}$/.test(cleaned)) return false;
   if (/^(lead\s*\+?[\d\s]+)$/i.test(cleaned)) return false;
   if (GENERIC_CONTACT_TERMS.has(cleaned.toLowerCase())) return false;
+  // Reject internal EcoTrophy / staff strings
+  if (INTERNAL_BRAND_RE.test(cleaned)) return false;
+  // Reject chat snippets / requirement phrases / sentences
+  if (CHAT_SNIPPET_OR_PHRASE_RE.test(cleaned)) return false;
+  if (INVALID_PERSON_PREFIX_RE.test(cleaned)) return false;
+  // Reject multi-sentence fragments or too many words (names/companies rarely exceed 6 words)
+  if (cleaned.split(/\s+/).length > 6) return false;
+  if (/[?!]/.test(cleaned)) return false;
   return true;
+}
+
+export interface SuspiciousLeadFlag {
+  isSuspicious: boolean;
+  category: 'internal_staff' | 'phone_as_name' | 'chat_snippet' | 'invalid_name' | null;
+  reason: string;
+}
+
+/**
+ * Evaluates an existing lead record to flag suspicious names, chat snippets,
+ * phone-only names, or likely internal EcoTrophy staff contacts for manual review.
+ */
+export function detectSuspiciousLead(
+  lead: { name?: string; company?: string; phone?: string; normalized_phone?: string; whatsapp_number?: string },
+  knownStaffPhones?: Set<string>
+): SuspiciousLeadFlag {
+  const name = String(lead.name || '').replace(/\s+/g, ' ').trim();
+  const company = String(lead.company || '').replace(/\s+/g, ' ').trim();
+
+  // 1. Check if phone matches a known EcoTrophy staff / internal number
+  if (knownStaffPhones && knownStaffPhones.size > 0) {
+    const candidates = [lead.phone, lead.normalized_phone, lead.whatsapp_number]
+      .map((p) => String(p || '').replace(/\D/g, '').slice(-10))
+      .filter((d) => d.length >= 7);
+    if (candidates.some((d) => knownStaffPhones.has(d))) {
+      return {
+        isSuspicious: true,
+        category: 'internal_staff',
+        reason: 'Phone matches known EcoTrophy staff / internal WhatsApp number'
+      };
+    }
+  }
+
+  // 2. Check for EcoTrophy / internal text in name or company
+  if (INTERNAL_BRAND_RE.test(name) || INTERNAL_BRAND_RE.test(company)) {
+    return {
+      isSuspicious: true,
+      category: 'internal_staff',
+      reason: 'Contains internal EcoTrophy staff/brand text'
+    };
+  }
+
+  // 3. Phone number used as lead name
+  if (!name || /^\+?[\d\s\-()]{7,}$/.test(name) || /^(lead\s*\+?[\d\s]+)$/i.test(name)) {
+    return {
+      isSuspicious: true,
+      category: 'phone_as_name',
+      reason: 'Phone number saved instead of customer name'
+    };
+  }
+
+  // 4. Chat snippet / requirement phrase saved as lead name
+  if (CHAT_SNIPPET_OR_PHRASE_RE.test(name) || INVALID_PERSON_PREFIX_RE.test(name) || name.split(/\s+/).length > 6) {
+    return {
+      isSuspicious: true,
+      category: 'chat_snippet',
+      reason: 'Message snippet saved as customer name'
+    };
+  }
+
+  if (!isRealContactName(name)) {
+    return {
+      isSuspicious: true,
+      category: 'invalid_name',
+      reason: 'Generic or unverified lead name'
+    };
+  }
+
+  return { isSuspicious: false, category: null, reason: '' };
 }
 
 export function extractCustomerAndCompanyInfo(params: {
@@ -207,9 +384,9 @@ export function extractCustomerAndCompanyInfo(params: {
   // 2. Company / Institution name patterns in message text
   if (!identifiedCompany && text) {
     const orgPatterns = [
-      /\b(?:company|organization|institution|school|college|firm|academy|trust|foundation)\s*(?:name)?\s*[:=-]\s*([A-Za-z0-9\s&'\.,\-]{2,50})/i,
+      /\b(?:company|organization|institution|school|college|firm|academy|trust|foundation)\s*(?:name)?\s*[:=-]\s*([A-Za-z0-9\s&'\-]{2,50})/i,
       /\b(?:from|for|at|representing|on behalf of)\s+([A-Z][A-Za-z0-9\s&'\.]+(?:school|college|academy|university|pvt\s+ltd|limited|corp|institute|club|trust|foundation|solutions|technologies|enterprises|associates|group|industries|sports\s+club|society|association|hospital))\b/i,
-      /\b(?:calling from|we are from|contacting from|messaging from)\s+([A-Za-z0-9\s&'\.,\-]{3,40})/i
+      /\b(?:calling from|we are from|contacting from|messaging from)\s+([A-Za-z0-9\s&'\-]{3,40})/i
     ];
     for (const pat of orgPatterns) {
       const match = text.match(pat);
@@ -239,16 +416,16 @@ export function extractCustomerAndCompanyInfo(params: {
   // 4. Person's name self-introduction patterns in message text
   if (!identifiedName && text) {
     const personPatterns = [
-      /\b(?:i am|i'm|my name is|this is|myself|speaking is)\s+([A-Z][a-zA-Z\.]+(?:\s+[A-Z][a-zA-Z\.]+){0,2})\b/i,
+      /\b(?:[Ii] am|[Ii]'m|[Mm]y name is|[Tt]his is|[Mm]yself|[Ss]peaking is)\s+([A-Z][a-zA-Z\.]+(?:\s+[A-Z][a-zA-Z\.]+){0,2})\b/,
       /\b(?:name|contact person|poc|enquirer|caller)\s*[:=-]\s*([A-Za-z\s\.]{2,30})/i,
       /\b(?:regards|thanks & regards|warm regards|with regards|cheers|sincerely)\s*,?\s*[\r\n]+\s*([A-Za-z\s\.]{2,30})/i,
       /\b(?:en peyar|naan)\s+([A-Z][a-z]+)\b/i
     ];
     for (const pat of personPatterns) {
       const match = text.match(pat);
-      if (match && match[1] && isRealContactName(match[1])) {
+      if (match && match[1]) {
         const candidate = match[1].trim().replace(/[,\.;]+$/, '');
-        if (!GENERIC_CONTACT_TERMS.has(candidate.toLowerCase())) {
+        if (isRealContactName(candidate)) {
           identifiedName = candidate;
           break;
         }
@@ -265,28 +442,18 @@ export function extractCustomerAndCompanyInfo(params: {
   const hasSpecificCompany = isRealContactName(identifiedCompany);
 
   // Determine final lead display name:
-  // If we have a personal name, use it.
-  // If we have ONLY a company name (e.g. "St. Joseph's Higher Secondary School"), use the company name as lead name!
-  // Only if NEITHER is found, fall back to phone number format.
+  // ONLY use a confirmed customer name or company name.
+  // NEVER fall back to a phone number or generic placeholder.
   let finalName = '';
   if (hasSpecificName) {
     finalName = identifiedName;
   } else if (hasSpecificCompany) {
     finalName = identifiedCompany;
-  } else if (params.phone) {
-    const rawDigits = params.phone.replace(/\D/g, '');
-    finalName = rawDigits.length === 10
-      ? `+91 ${rawDigits.slice(0, 5)} ${rawDigits.slice(5)}`
-      : rawDigits.length === 12 && rawDigits.startsWith('91')
-        ? `+91 ${rawDigits.slice(2, 7)} ${rawDigits.slice(7)}`
-        : `+${rawDigits || params.phone}`;
-  } else {
-    finalName = 'New Customer';
   }
 
   return {
     name: finalName,
-    company: identifiedCompany,
+    company: hasSpecificCompany ? identifiedCompany : '',
     hasSpecificName: hasSpecificName || hasSpecificCompany,
     hasSpecificCompany,
   };

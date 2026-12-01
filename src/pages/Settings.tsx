@@ -25,8 +25,11 @@ import {
   ShieldAlert,
   Users,
   MessageSquare,
-  GitBranch
+  GitBranch,
+  Bell,
+  Volume2
 } from 'lucide-react';
+import { playTempleBell, playRejectionBeep } from '../services/alarmSoundService';
 import { useNavigate, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import { useSettings } from '../contexts/SettingsContext';
@@ -331,6 +334,10 @@ export default function Settings() {
           <button onClick={() => setActiveTab('security')} className={clsx("w-full text-left p-4 neo-card flex items-center gap-3 transition-all", activeTab === 'security' ? "bg-primary/5 border-l-4 border-primary shadow-neo-pressed" : "hover:bg-shadow-darker/5")}>
              <ShieldIcon size={18} className={activeTab === 'security' ? "text-primary" : "text-secondary"} />
              <span className={clsx("font-bold", activeTab === 'security' ? "text-primary-dark" : "text-secondary")}>Security, Roles & Audits</span>
+          </button>
+          <button onClick={() => setActiveTab('notifications')} className={clsx("w-full text-left p-4 neo-card flex items-center gap-3 transition-all", activeTab === 'notifications' ? "bg-primary/5 border-l-4 border-primary shadow-neo-pressed" : "hover:bg-shadow-darker/5")}>
+             <Bell size={18} className={activeTab === 'notifications' ? "text-primary" : "text-secondary"} />
+             <span className={clsx("font-bold", activeTab === 'notifications' ? "text-primary-dark" : "text-secondary")}>Notifications &amp; Sound Alerts</span>
           </button>
           {isAdminUser && (
             <>
@@ -1254,6 +1261,143 @@ export default function Settings() {
             }>
               <MetaIntegrationPanel />
             </Suspense>
+          )}
+
+          {activeTab === 'notifications' && (
+            <section className="neo-card space-y-6">
+              <div className="flex items-center justify-between pb-4 border-b border-shadow-darker/10">
+                <div>
+                  <h3 className="flex items-center gap-2 text-primary-dark font-bold text-lg">
+                    <Bell size={20} className="text-primary" />
+                    Lead Notifications &amp; Sound Alerts
+                  </h3>
+                  <p className="text-xs text-secondary mt-1">
+                    Configure real-time audio and in-app alerts whenever WhatsApp leads are qualified or rejected.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="neo-button-primary px-4 py-2 text-xs flex items-center gap-2"
+                >
+                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  Save Notification Settings
+                </button>
+              </div>
+
+              {/* Lead Created Card */}
+              <div className="p-4 rounded-xl border border-emerald-500/20 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="p-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
+                        <Bell size={18} />
+                      </span>
+                      <h4 className="font-bold text-sm text-emerald-900 dark:text-emerald-300">
+                        Lead Created (SQL Qualified)
+                      </h4>
+                    </div>
+                    <p className="text-xs text-secondary mt-1 leading-relaxed">
+                      Fires when an inbound customer meets SQL criteria (MOV &ge; ₹10,000, repeat client, artwork attached, or Option B Requirement Pending).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => playTempleBell()}
+                    className="neo-button px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100/60 shrink-0 flex items-center gap-1.5"
+                    title="Click to preview the Temple Bell sound"
+                  >
+                    <Volume2 size={14} />
+                    Test Temple Bell
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-emerald-500/10">
+                  <label className="flex items-center gap-3 p-3 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-emerald-200/50 cursor-pointer hover:bg-white transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={localSettings.notifyOnLeadCreated !== false}
+                      onChange={(e) => setLocalSettings(prev => ({ ...prev, notifyOnLeadCreated: e.target.checked }))}
+                      className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-primary-dark block">Show In-App Notification</span>
+                      <span className="text-[11px] text-secondary">Display popup banner &amp; add to Notification Drawer</span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-center gap-3 p-3 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-emerald-200/50 cursor-pointer hover:bg-white transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={localSettings.soundOnLeadCreated !== false}
+                      onChange={(e) => setLocalSettings(prev => ({ ...prev, soundOnLeadCreated: e.target.checked }))}
+                      className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-primary-dark block">Play Temple Bell Sound (Ghanti)</span>
+                      <span className="text-[11px] text-secondary">Rich acoustic brass bell chime on every created lead</span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {/* Lead Rejected Card */}
+              <div className="p-4 rounded-xl border border-rose-500/20 bg-rose-50/50 dark:bg-rose-950/20 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="p-1.5 rounded-lg bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                        <ShieldAlert size={18} />
+                      </span>
+                      <h4 className="font-bold text-sm text-rose-900 dark:text-rose-300">
+                        Inquiry Rejected (Below MOV / Non-SQL)
+                      </h4>
+                    </div>
+                    <p className="text-xs text-secondary mt-1 leading-relaxed">
+                      Fires when an inquiry is disqualified (e.g. total budget strictly below ₹10,000 MOV, vendor pitch, or non-commercial chatter).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => playRejectionBeep()}
+                    className="neo-button px-3 py-1.5 text-xs text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700 hover:bg-rose-100/60 shrink-0 flex items-center gap-1.5"
+                    title="Click to preview the Warning Beep sound"
+                  >
+                    <Volume2 size={14} />
+                    Test Warning Beep
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-rose-500/10">
+                  <label className="flex items-center gap-3 p-3 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-rose-200/50 cursor-pointer hover:bg-white transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={localSettings.notifyOnLeadRejected !== false}
+                      onChange={(e) => setLocalSettings(prev => ({ ...prev, notifyOnLeadRejected: e.target.checked }))}
+                      className="w-4 h-4 text-rose-600 rounded focus:ring-rose-500"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-primary-dark block">Show Rejection Notification</span>
+                      <span className="text-[11px] text-secondary">Alert reps when inquiries are disqualified</span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-center gap-3 p-3 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-rose-200/50 cursor-pointer hover:bg-white transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={localSettings.soundOnLeadRejected !== false}
+                      onChange={(e) => setLocalSettings(prev => ({ ...prev, soundOnLeadRejected: e.target.checked }))}
+                      className="w-4 h-4 text-rose-600 rounded focus:ring-rose-500"
+                    />
+                    <div>
+                      <span className="text-xs font-bold text-primary-dark block">Play Warning Beep Sound</span>
+                      <span className="text-[11px] text-secondary">Clear double-beep alert for disqualified inquiries</span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </section>
           )}
 
         </div>

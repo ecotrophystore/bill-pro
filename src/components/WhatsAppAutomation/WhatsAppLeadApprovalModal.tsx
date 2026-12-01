@@ -85,10 +85,18 @@ export function WhatsAppLeadApprovalModal() {
   };
 
   const handleConfirmAddLead = async () => {
+    const candidateName = enteredName.trim() || (current.name && isRealContactName(current.name) ? current.name.trim() : '');
+    const candidateCompany = enteredCompany.trim() || (current.insight?.company && isRealContactName(current.insight.company) ? current.insight.company.trim() : '');
+    const finalName = candidateName || candidateCompany;
+
+    if (!isRealContactName(finalName)) {
+      toast.error('Please enter a valid customer name or company name before saving this lead.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const finalName = enteredName.trim() || current.name || formattedPhone || 'New Customer';
-      const finalCompany = enteredCompany.trim() || current.insight?.company || '';
+      const finalCompany = candidateCompany;
 
       const fallbackInsight: AiLeadInsight = {
         leadName: finalName,
