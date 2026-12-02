@@ -231,7 +231,7 @@ export function SubmitDesignRequestModal({
         design_person: assignedDesigner.trim() || lead.design_person || undefined,
         artwork_url: finalLogoUrl || undefined,
         reference_designs: allRefUrls,
-        pipeline_id: 'design_pipeline',
+        // Keep the lead's sales pipeline_id so Sales can still track it; Design Pipeline picks it up via design_stage_id & status
         design_status: 'pending_brief',
         design_stage_id: 'concept_creation',
         status: targetStageId || lead.status || 'requirement_design_finalization',
