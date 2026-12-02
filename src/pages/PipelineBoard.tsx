@@ -734,9 +734,14 @@ export default function PipelineBoard() {
       } else {
         // Standard sales pipeline matching
         const leadPipeId = lead.pipeline_id || 'regular_order';
+        const isLiveDesignProject =
+          leadPipeId === 'design_pipeline' &&
+          lead.status !== 'completed' &&
+          lead.status !== 'lost_cancelled';
         const matchesPipeline =
           leadPipeId === activePipeline.id ||
-          (activePipeline.id === 'regular_order' && (leadPipeId === 'default' || !leadPipeId));
+          (activePipeline.id === 'regular_order' &&
+            (leadPipeId === 'default' || !leadPipeId || isLiveDesignProject));
 
         if (!matchesPipeline) return;
       }
