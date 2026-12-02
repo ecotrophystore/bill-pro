@@ -603,9 +603,9 @@ export default function PipelineBoard() {
       return;
     }
 
-    // Sales and non-admin roles cannot view design or production pipelines
+    // Sales and non-admin roles cannot view production pipeline (Sales can view design_pipeline to track submitted designs)
     if (userRole === 'sales' || !isAdmin) {
-      if (urlPipeline === 'design_pipeline' || urlPipeline === 'production_pipeline') {
+      if (urlPipeline === 'production_pipeline') {
         setSelectedPipelineId('default_pipeline');
         return;
       }
@@ -638,14 +638,16 @@ export default function PipelineBoard() {
       return prodPipes.length > 0 ? prodPipes : [DEFAULT_PRODUCTION_PIPELINE];
     }
 
-    // Sales & other non-admin roles: exclude design & production pipelines
-    return pipelines.filter(
+    // Sales & other non-admin roles: include design_pipeline for tracking submitted designs, exclude production_pipeline
+    const filtered = pipelines.filter(
       (p) =>
-        p.id !== 'design_pipeline' &&
         p.id !== 'production_pipeline' &&
-        p.pipeline_type !== 'design' &&
         p.pipeline_type !== 'production'
     );
+    if (!filtered.some((p) => p.id === 'design_pipeline' || p.pipeline_type === 'design')) {
+      filtered.push(DEFAULT_DESIGN_PIPELINE);
+    }
+    return filtered;
   }, [pipelines, userRole, isAdmin]);
 
   const activePipeline = useMemo(() => {
@@ -1000,6 +1002,10 @@ export default function PipelineBoard() {
 
   const initiateStageMove = async (lead: Lead, targetStageId: string) => {
     if (isDesignPipeline) {
+      if (!isAdmin && userRole !== 'design') {
+        toast.error('Only the Design team or Admins can move Design Pipeline stages.');
+        return;
+      }
       const currentStageId = (lead as any).design_stage_id || activeStages[0]?.id || 'concept_creation';
       if (currentStageId === targetStageId) return;
 
