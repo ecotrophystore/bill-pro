@@ -738,10 +738,14 @@ export default function PipelineBoard() {
           leadPipeId === 'design_pipeline' &&
           lead.status !== 'completed' &&
           lead.status !== 'lost_cancelled';
+        const isLiveProductionProject =
+          leadPipeId === 'production_pipeline' &&
+          lead.status !== 'completed' &&
+          lead.status !== 'lost_cancelled';
         const matchesPipeline =
           leadPipeId === activePipeline.id ||
           (activePipeline.id === 'regular_order' &&
-            (leadPipeId === 'default' || !leadPipeId || isLiveDesignProject));
+            (leadPipeId === 'default' || !leadPipeId || isLiveDesignProject || isLiveProductionProject));
 
         if (!matchesPipeline) return;
       }
