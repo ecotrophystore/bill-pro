@@ -534,9 +534,9 @@ export default function CreateQuotation() {
         const updatePayload: any = {
           version: activeVerNum,
           versions: updatedVersions,
-          number: documentNumber || undefined,
-          lead_id: leadId || undefined,
-          customer_phone: customerPhone || undefined,
+          number: documentNumber || null,
+          lead_id: leadId || null,
+          customer_phone: customerPhone || null,
           customer_id: selectedCustomerId || `new_${Date.now()}`,
           customer_name: selectedCustomerName,
           customer_address: customerAddress,
