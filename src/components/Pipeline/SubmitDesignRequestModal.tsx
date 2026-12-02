@@ -250,6 +250,20 @@ export function SubmitDesignRequestModal({
         created_at: serverTimestamp(),
       });
 
+      // Notify Design Team in real time
+      await addDoc(collection(db, 'notifications'), {
+        type: 'design_handoff',
+        target_role: 'design',
+        target_user: assignedDesigner.trim() || '',
+        lead_id: lead.id,
+        lead_name: lead.name || 'Customer',
+        title: `🎨 New Design Request: ${lead.name || 'Customer'}`,
+        message: `${dbUser?.name || currentUser?.displayName || 'Sales'} submitted a design brief (${trophySize || 'Standard'}, ${quantity || lead.required_quantity || '?'} pcs).`,
+        pipeline_id: 'design_pipeline',
+        read: false,
+        created_at: serverTimestamp(),
+      }).catch(() => {});
+
       toast.success('Design Request submitted to Design Team successfully!', { id: toastId });
       onClose();
       if (onSuccess) onSuccess();
