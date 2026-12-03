@@ -84,8 +84,10 @@ export function filterLeadsForUser<T extends Partial<Lead> | Record<string, any>
   user: Pick<User, 'id' | 'name' | 'email' | 'role'> | null | undefined
 ): T[] {
   if (!user) return [];
-  if (canViewAllLeads(user)) return leads;
-  return leads.filter((lead) => isLeadAssignedToUser(lead, user));
+  // Leads parked in the "Maybe a lead?" review tray stay out of pipelines, lists and dashboards until decided
+  const visible = leads.filter((lead) => (lead as any)?.review_status !== 'pending');
+  if (canViewAllLeads(user)) return visible;
+  return visible.filter((lead) => isLeadAssignedToUser(lead, user));
 }
 
 /**

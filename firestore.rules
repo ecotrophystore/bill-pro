@@ -251,6 +251,13 @@ service cloud.firestore {
       );
     }
 
+    // "Maybe a lead?" review tray — WhatsApp chats waiting for a Lead / Not a lead decision
+    match /lead_review_queue/{entryId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() || isAccounts() || isSales();
+      allow delete: if isAdmin();
+    }
+
     match /lead_assignment/{docId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();

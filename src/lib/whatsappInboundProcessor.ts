@@ -1,3 +1,5 @@
+import { evaluateLeadGate } from '../utils/leadSignalGate';
+import { getLeadReviewKey, getReviewChatHistory, markReviewConverted, recordChatForReview } from '../services/leadReviewQueueService';
 import { collection, query, where, getDocs, addDoc, doc, setDoc, updateDoc, serverTimestamp, getDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { analyzeIncomingWhatsAppMessage, type WhatsAppAiAnalysisResult } from './whatsappAiAnalyzer';
@@ -91,15 +93,45 @@ export async function processInboundWhatsAppMessage(
   const leadName = aiAnalysis.extracted_details.name || senderName || existingLeadData?.name || `Lead +${formattedPhone}`;
   const initialStage = 'new_enquiry';
 
-  if (!leadId && aiAnalysis.is_business_lead !== true) {
-    return {
-      leadId: '',
-      isNewLead: false,
-      leadName,
-      pipelineStage: 'skipped',
-      qualificationStatus: aiAnalysis.qualification_status,
-      aiAnalysis,
-    };
+  // Lead signal gate (docs/crm-redesign-spec.md §1): a new contact becomes a lead only when the
+  // whole chat has event / trophy need / pricing / location details — the AI's yes/no alone is not enough.
+  const reviewKey = getLeadReviewKey(formattedPhone || senderPhone);
+  if (!leadId) {
+    const previousChat = await getReviewChatHistory(reviewKey);
+    const inboundHistory = history.filter((h) => h.direction === 'inbound').map((h) => h.content);
+    const ex: any = aiAnalysis.extracted_details || {};
+    const gate = evaluateLeadGate({
+      latestText: messageText,
+      chatText: [previousChat.text, ...inboundHistory, messageText].filter(Boolean).join('\n'),
+      extracted: {
+        quantity: ex.quantity,
+        budget: ex.budget,
+        eventName: ex.event_name,
+        eventDate: ex.event_date,
+        location: ex.location,
+        trophyType: ex.trophy_type
+      }
+    });
+    if (gate.verdict !== 'lead') {
+      if (gate.verdict === 'review') {
+        await recordChatForReview({
+          key: reviewKey,
+          gate,
+          phone: formattedPhone,
+          name: leadName,
+          pushname: senderName,
+          messageText
+        });
+      }
+      return {
+        leadId: '',
+        isNewLead: false,
+        leadName,
+        pipelineStage: 'skipped',
+        qualificationStatus: aiAnalysis.qualification_status,
+        aiAnalysis,
+      };
+    }
   }
 
   if (!leadId) {
@@ -194,6 +226,7 @@ export async function processInboundWhatsAppMessage(
       };
 
       await setDoc(leadDocRef, newLeadData, { merge: true });
+      await markReviewConverted(reviewKey, leadDocRef.id);
       leadId = deterministicLeadId;
     }
 

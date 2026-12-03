@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
+import LeadReviewTrayLink from '../components/CRM/LeadReviewTrayLink';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   addDoc,
@@ -1156,6 +1157,7 @@ export default function PipelineBoard() {
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
+          <LeadReviewTrayLink />
           {/* View Mode Switcher (Kanban vs Table) */}
           <div className="flex items-center p-1 bg-surface rounded-xl border border-shadow-darker/20 shadow-neo-surface">
             <button

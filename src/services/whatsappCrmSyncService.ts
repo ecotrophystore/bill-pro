@@ -39,6 +39,13 @@ import {
 import type { AiLeadInsight } from './whatsappMultiSessionService';
 import { resolveLeadAssignment } from './leadAssignmentService';
 import {
+  getLeadReviewKey,
+  getReviewChatHistory,
+  markReviewConverted,
+  recordChatForReview
+} from './leadReviewQueueService';
+import { evaluateLeadGate } from '../utils/leadSignalGate';
+import {
   classifyLeadIntent,
   evaluateFitsQualification,
   evaluateProsperSkills,
@@ -61,6 +68,9 @@ export interface CrmSyncOutcome {
   assignedToName?: string;
   reason?: string;
 }
+
+/** Prefix on `CrmSyncOutcome.reason` when a chat was put in the "Maybe a lead?" tray */
+export const REVIEW_TRAY_REASON_PREFIX = 'Review tray: ';
 
 const inFlightSyncs = new Map<string, Promise<CrmSyncOutcome>>();
 let cachedConfig: { pipelines: Pipeline[]; rules: PipelineRule[]; loadedAt: number } | null = null;
@@ -1121,35 +1131,47 @@ export async function syncWhatsAppLeadToCrm(params: {
       }) ||
       Boolean(resolved.requiredQuantity && resolved.requiredQuantity > 0);
 
-    // 3. Filter out vendor pitches, IndiaMART broadcasts, spam, or media noise
-    const isSpamOrNoise =
-      WHATSAPP_VENDOR_OR_INDIAMART_RE.test(candidateIncomingText) ||
-      WHATSAPP_SPAM_OR_ALERT_RE.test(candidateIncomingText) ||
-      isMediaOrSystemNoise(candidateIncomingText);
+    // 3. LEAD SIGNAL GATE (docs/crm-redesign-spec.md §1)
+    // Same rules for everyone — saved contacts are NOT exempt (friends' "hi" used to slip through here).
+    // The whole chat is judged: earlier messages kept in the review tray + server chat context + this message.
+    // Only event / trophy need / pricing / location details make a lead; everything else goes to the review tray.
+    const reviewKey = getLeadReviewKey(canonical || params.phone, params.remoteJid);
+    if (!params.forceCreate && !repeatOrderSourceLead) {
+      const previousChat = await getReviewChatHistory(reviewKey);
+      const chatText = [previousChat.text, params.insight.customerContext, candidateIncomingText]
+        .filter((t) => typeof t === 'string' && t.trim())
+        .join('\n');
+      const gate = evaluateLeadGate({
+        latestText: candidateIncomingText,
+        chatText,
+        isForwarded: params.insight.isForwarded,
+        extracted: {
+          quantity: params.insight.quantity || resolved.extracted.required_quantity,
+          budget: params.insight.budget || resolved.extracted.budget,
+          eventName: params.insight.eventName || resolved.extracted.event_name,
+          eventDate: params.insight.eventDate || resolved.extracted.event_date,
+          location: params.insight.location || resolved.extracted.location,
+          trophyType: params.insight.trophyType || resolved.extracted.trophy_type
+        }
+      });
 
-    if (!params.forceCreate && isSpamOrNoise) {
-      return {
-        action: 'skipped',
-        leadName: leadDisplayName,
-        pipelineId: resolved.pipelineId,
-        pipelineName: resolved.pipelineName,
-        stageId: resolved.stageId,
-        stageLabel: resolved.stageLabel,
-        reason: 'Filtered out vendor pitch / IndiaMART broadcast / promotional message / noise'
-      };
-    }
-
-    // 4. TROPHY ENQUIRY & AI QUALIFICATION GATE FOR NEW LEADS:
-    // Only add a new contact to the CRM as a lead when they enquire about a trophy/awards.
-    // - If AI is unsure (flag_for_review or confidence < 0.70) -> prompt rep: "Is this a lead?"
-    // - If non-trophy message from a new contact -> skip cleanly (no CRM lead entry)
-    const isTrophyEnquiry =
-      hasExplicitRequirement ||
-      params.insight.isBusinessLead === true ||
-      Boolean(params.insight.trophyType || resolved.extracted.trophy_type);
-
-    if (!params.forceCreate && !isContactSaved && !repeatOrderSourceLead) {
-      if (params.insight.flagForReview || (params.insight.confidenceScore && params.insight.confidenceScore < 0.7)) {
+      if (gate.verdict !== 'lead') {
+        if (gate.verdict === 'review') {
+          await recordChatForReview({
+            key: reviewKey,
+            gate,
+            phone: canonical || params.phone || '',
+            name: extractedContact.name || leadDisplayName,
+            pushname: params.pushname,
+            remoteJid: params.remoteJid,
+            sessionId: params.sessionId,
+            sessionLabel: effectiveSessionLabel,
+            sourceWhatsappNumber: sourceWhatsappDigits,
+            messageText: candidateIncomingText,
+            messageTimestamp: params.messageTimestamp,
+            insight: params.insight
+          });
+        }
         return {
           action: 'skipped',
           leadName: leadDisplayName,
@@ -1157,36 +1179,9 @@ export async function syncWhatsAppLeadToCrm(params: {
           pipelineName: resolved.pipelineName,
           stageId: resolved.stageId,
           stageLabel: resolved.stageLabel,
-          reason: 'Waiting for user confirmation - Is this a lead?'
+          reason: gate.verdict === 'review' ? `${REVIEW_TRAY_REASON_PREFIX}${gate.reason}` : gate.reason
         };
       }
-
-      if (!isTrophyEnquiry) {
-        return {
-          action: 'skipped',
-          leadName: leadDisplayName,
-          pipelineId: resolved.pipelineId,
-          pipelineName: resolved.pipelineName,
-          stageId: resolved.stageId,
-          stageLabel: resolved.stageLabel,
-          reason: 'Non-trophy enquiry from new contact. CRM lead creation skipped.'
-        };
-      }
-    }
-
-    // 5. USER CONTACT SAVING RULE:
-    // If the contact is not saved and neither name, company, nor order specs are present:
-    // prompt user confirmation rather than creating an empty anonymous lead
-    if (!params.forceCreate && !isContactSaved && !hasIntroducedNameOrCompany && !hasExplicitRequirement) {
-      return {
-        action: 'skipped',
-        leadName: leadDisplayName,
-        pipelineId: resolved.pipelineId,
-        pipelineName: resolved.pipelineName,
-        stageId: resolved.stageId,
-        stageLabel: resolved.stageLabel,
-        reason: 'Waiting for user confirmation - Is this a lead?'
-      };
     }
 
     // Strict De-duplication: Double check that lead does not already exist before creating a new card
@@ -1485,6 +1480,10 @@ export async function syncWhatsAppLeadToCrm(params: {
       created_at: historicalDate || serverTimestamp(),
       date: (historicalDate || now).toISOString()
     }).catch(() => { });
+
+    if (finalAction === 'created') {
+      await markReviewConverted(reviewKey, leadRefId);
+    }
 
     return {
       action: finalAction,
