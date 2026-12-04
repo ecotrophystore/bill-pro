@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import LeadReviewTrayLink from '../components/CRM/LeadReviewTrayLink';
+import { DealCard } from '../components/Pipeline/DealCard';
+import { DealSidePanel } from '../components/Pipeline/DealSidePanel';
+import {
+  QUICK_FILTERS,
+  compareByNextAction,
+  formatRupees,
+  getNextAction,
+  matchesQuickFilter,
+  type QuickFilterKey,
+} from '../utils/dealSignals';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   addDoc,
@@ -361,6 +371,24 @@ export default function PipelineBoard() {
   const [qualificationFilter, setQualificationFilter] = useState('all');
   const [salesPersonFilter, setSalesPersonFilter] = useState('all');
   const [phaseFilter, setPhaseFilter] = useState('all');
+  const [quickFilters, setQuickFilters] = useState<QuickFilterKey[]>([]);
+  const [selectedDealId, setSelectedDealId] = useState<string | null>(null);
+  const [showOverview, setShowOverview] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('billpro.pipelineOverview') === 'open';
+    } catch {
+      return false;
+    }
+  });
+  const toggleOverview = () =>
+    setShowOverview((open) => {
+      try {
+        localStorage.setItem('billpro.pipelineOverview', open ? 'closed' : 'open');
+      } catch {
+        /* storage unavailable */
+      }
+      return !open;
+    });
   const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
   const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>({});
 
@@ -720,6 +748,11 @@ export default function PipelineBoard() {
         }
       }
 
+      // Quick filter chips (all selected chips must match)
+      if (quickFilters.length && !quickFilters.every((k) => matchesQuickFilter(lead, k))) {
+        return;
+      }
+
       // Filter by Stage Phase (only if NOT design or production pipeline, because sub-workflows have their own stages)
       if (!isDesignPipeline && !isProductionPipeline && phaseFilter !== 'all') {
         const selectedPhase = STAGE_PHASES.find((p) => p.id === phaseFilter);
@@ -743,6 +776,9 @@ export default function PipelineBoard() {
       }
     });
 
+    // Default order inside every column: overdue → due today → later → no next step
+    Object.values(map).forEach((arr) => arr.sort(compareByNextAction));
+
     return { filteredLeadsList: list, groupedLeads: map };
   }, [
     leads,
@@ -755,6 +791,7 @@ export default function PipelineBoard() {
     qualificationFilter,
     salesPersonFilter,
     phaseFilter,
+    quickFilters,
   ]);
 
   // Displayed stages based on phase filter
@@ -1142,18 +1179,29 @@ export default function PipelineBoard() {
     return val;
   }, [groupedLeads]);
 
+  const isSalesBoard = !isDesignPipeline && !isProductionPipeline;
+  const isSalesBoardView = isSalesBoard;
+  const selectedDeal = isSalesBoard && selectedDealId ? leads.find((l) => l.id === selectedDealId) || null : null;
+  const openDeal = (lead: Lead) => setSelectedDealId((cur) => (cur === lead.id ? null : lead.id));
+  const startDealDrag = (lead: Lead, e: React.DragEvent<HTMLDivElement>) => {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', lead.id);
+    setDragId(lead.id);
+  };
+  const endDealDrag = () => setDragId('');
+
   return (
     <div className="space-y-5 animate-fade-in max-w-full">
       {/* Top Header & Global Actions */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-2">
-        <div className="flex-1 min-w-0">
+      <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4 mb-2">
+        <div className="shrink-0 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-primary">CRM Workspace</span>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary-dark font-bold border border-primary/20 flex items-center gap-1 shrink-0">
               <CheckCircle2 size={11} className="text-primary" /> Active Pipeline
             </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-primary-dark mt-1">Pipeline Board</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-primary-dark mt-1 whitespace-nowrap">Pipeline Board</h1>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
@@ -1319,7 +1367,8 @@ export default function PipelineBoard() {
         </div>
       </div>
 
-      {/* Bulk vs Regular Orders Stage Distribution Summary */}
+      {/* Bulk vs Regular Orders Stage Distribution Summary (folded by default so the board is above the fold) */}
+      {(showOverview || !isSalesBoardView) && (
       <OrderTypeStageSummary
         leads={leads}
         stages={activeStages}
@@ -1332,6 +1381,7 @@ export default function PipelineBoard() {
         salesPersonFilter={salesPersonFilter}
         dbUser={dbUser}
       />
+      )}
 
       {/* Stage Jump Navigator Ribbon (or Design/Production Sub-Workflow Banner) */}
       {isDesignPipeline ? (
@@ -1410,7 +1460,7 @@ export default function PipelineBoard() {
             )}
           </div>
         </div>
-      ) : (
+      ) : !showOverview ? null : (
         <div className="p-3 bg-surface rounded-2xl border border-shadow-darker/20 shadow-neo-surface space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-1.5 text-xs font-black text-primary-dark">
@@ -1561,6 +1611,7 @@ export default function PipelineBoard() {
           urgencyFilter !== 'all' ||
           qualificationFilter !== 'all' ||
           salesPersonFilter !== 'all' ||
+          quickFilters.length > 0 ||
           phaseFilter !== 'all') && (
             <button
               type="button"
@@ -1570,12 +1621,55 @@ export default function PipelineBoard() {
                 setQualificationFilter('all');
                 setSalesPersonFilter('all');
                 setPhaseFilter('all');
+                setQuickFilters([]);
               }}
               className="text-xs text-tertiary hover:text-primary-dark font-extrabold px-2 py-1 underline shrink-0"
             >
               Reset Filters
             </button>
           )}
+      </div>
+
+      {/* Quick filter chips */}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick filters">
+        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-secondary/80 mr-1">Show only</span>
+        {QUICK_FILTERS.map((f) => {
+          const active = quickFilters.includes(f.key);
+          return (
+            <button
+              key={f.key}
+              type="button"
+              aria-pressed={active}
+              title={f.hint}
+              onClick={() =>
+                setQuickFilters((prev) => (prev.includes(f.key) ? prev.filter((k) => k !== f.key) : [...prev, f.key]))
+              }
+              className={`h-8 rounded-full px-3.5 text-[12px] font-bold transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.97] ${
+                active
+                  ? f.key === 'overdue'
+                    ? 'bg-error text-white shadow-card'
+                    : f.key === 'event_14d'
+                      ? 'bg-tertiary text-white shadow-card'
+                      : 'bg-primary text-white shadow-card'
+                  : 'bg-paper text-ink/75 shadow-card hover:text-ink'
+              }`}
+            >
+              {f.label}
+            </button>
+          );
+        })}
+        <span className="ml-auto text-[11px] font-semibold text-secondary">Sorted by next step due</span>
+        {isSalesBoardView && (
+          <button
+            type="button"
+            onClick={toggleOverview}
+            aria-expanded={showOverview}
+            className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-[12px] font-bold text-primary-dark transition-colors hover:bg-primary/10"
+          >
+            <Layers size={13} />
+            {showOverview ? 'Hide stage overview' : 'Stage overview'}
+          </button>
+        )}
       </div>
 
       {message && (
@@ -2045,6 +2139,9 @@ export default function PipelineBoard() {
               const stageVal = stageLeads.reduce((s, l) => s + (Number(l.value) || 0), 0);
               const phase = getStagePhase(stage.id);
               const isCollapsed = Boolean(collapsedStages[stage.id]);
+              const stageOverdue = isSalesBoard
+                ? stageLeads.filter((l) => getNextAction(l).state === 'overdue').length
+                : 0;
 
               if (isCollapsed) {
                 // COLLAPSED COMPACT COLUMN
@@ -2096,9 +2193,11 @@ export default function PipelineBoard() {
                 <div
                   key={stage.id}
                   id={`stage-col-${stage.id}`}
-                  className={`flex-shrink-0 flex-grow-0 w-80 neo-card space-y-3 border ${stageTone(
-                    index
-                  )} bg-surface rounded-2xl transition-all shadow-neo-surface`}
+                  className={
+                    isSalesBoard
+                      ? `flex-shrink-0 flex-grow-0 w-[288px] rounded-2xl p-2.5 space-y-2.5 transition-colors duration-150 ${dragId ? 'bg-well ring-1 ring-primary/15' : 'bg-well/70'}`
+                      : `flex-shrink-0 flex-grow-0 w-80 neo-card space-y-3 border ${stageTone(index)} bg-surface rounded-2xl transition-all shadow-neo-surface`
+                  }
                   onDragOver={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -2106,6 +2205,33 @@ export default function PipelineBoard() {
                   onDrop={() => handleCardDrop(stage.id)}
                 >
                   {/* Column Header */}
+                  {isSalesBoard ? (
+                    <div className="flex items-start justify-between gap-2 px-1.5 pt-1">
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-2">
+                          <h3 className="truncate text-[13px] font-extrabold tracking-tight text-ink" title={stage.label}>
+                            {stage.label}
+                          </h3>
+                          <span className="text-[12px] font-bold tabular-nums text-secondary">{stageLeads.length}</span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-2 text-[11px] font-semibold tabular-nums">
+                          <span className={stageVal > 0 ? 'text-primary-dark' : 'text-secondary/60'}>
+                            {stageVal > 0 ? formatRupees(stageVal) : '₹0'}
+                          </span>
+                          {stageOverdue > 0 && <span className="text-error">· {stageOverdue} overdue</span>}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleStageCollapse(stage.id)}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-secondary/60 transition-colors hover:bg-ink/5 hover:text-ink"
+                        title="Collapse this column"
+                        aria-label={`Collapse ${stage.label}`}
+                      >
+                        <Minimize2 size={12} />
+                      </button>
+                    </div>
+                  ) : (
                   <div className="border-b border-shadow-darker/15 pb-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -2169,15 +2295,36 @@ export default function PipelineBoard() {
                       </button>
                     )}
                   </div>
+                  )}
 
                   {/* Customer Cards List */}
-                  <div className="space-y-2.5 min-h-[160px]">
+                  <div className={isSalesBoard ? 'space-y-2 min-h-[120px]' : 'space-y-2.5 min-h-[160px]'}>
                     {stageLeads.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-shadow-darker/20 p-5 text-xs text-secondary text-center">
-                        Drop card here
+                      <div
+                        className={
+                          isSalesBoard
+                            ? 'rounded-xl border border-dashed border-ink/10 px-4 py-6 text-center text-[11px] font-semibold text-secondary/70'
+                            : 'rounded-xl border border-dashed border-shadow-darker/20 p-5 text-xs text-secondary text-center'
+                        }
+                      >
+                        {isSalesBoard ? 'No deals here' : 'Drop card here'}
                       </div>
                     ) : (
                       stageLeads.map((lead) => {
+                        if (isSalesBoard) {
+                          return (
+                            <DealCard
+                              key={lead.id}
+                              lead={lead}
+                              isSelected={selectedDealId === lead.id}
+                              isDragging={dragId === lead.id}
+                              onOpen={openDeal}
+                              onChat={setQuickChatLead}
+                              onDragStart={startDealDrag}
+                              onDragEnd={endDealDrag}
+                            />
+                          );
+                        }
                         const isHigh = lead.intent_tier === 'HIGH';
                         const isMed = lead.intent_tier === 'MEDIUM';
                         const isRepeat = lead.is_repeat_customer || lead.customer_lifecycle === 'repeat_customer';
@@ -2728,6 +2875,28 @@ export default function PipelineBoard() {
           setMessage(res.message);
         }}
       />
+
+      {/* Deal side panel (sales boards) */}
+      {selectedDeal && (
+        <DealSidePanel
+          key={selectedDeal.id}
+          lead={selectedDeal}
+          stages={activeStages}
+          currentStageId={selectedDeal.status || activeStages[0]?.id || 'new_enquiry'}
+          onClose={() => setSelectedDealId(null)}
+          onMoveStage={handleQuickMove}
+          onChat={setQuickChatLead}
+          onNotes={(lead) =>
+            setNotesDrawerState({
+              isOpen: true,
+              lead,
+              stageName: activeStages.find((st) => st.id === lead.status)?.label || lead.status || '',
+            })
+          }
+          onPrintJobCard={setSelectedJobCardLead}
+          onDelete={setDeleteConfirmLead}
+        />
+      )}
 
       {/* Pipeline Stage Notes, Multi-Member Mentions & Reminder Drawer */}
       <LeadNotesDrawer
