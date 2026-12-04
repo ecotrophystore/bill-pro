@@ -1124,6 +1124,7 @@ export function WhatsAppWebBrowserView({
       suggestedReply: aiRes.suggested_reply || '',
       flagForReview: Boolean(aiRes.flag_for_review || (aiRes.confidence_score && aiRes.confidence_score < 0.7)),
       confidenceScore: aiRes.confidence_score,
+      customerContext: inboundHistoryText,
       analyzedAt: Date.now()
     };
 

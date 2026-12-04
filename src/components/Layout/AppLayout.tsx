@@ -87,6 +87,7 @@ const navCategories: NavCategory[] = [
       { path: '/pipeline', label: 'Pipeline Board', icon: Columns3 },
       { path: '/pipeline?pipeline=design_pipeline', label: 'Design Pipeline', icon: Palette },
       { path: '/pipeline?pipeline=production_pipeline', label: 'Production Pipeline', icon: Factory },
+      { path: '/lead-review', label: 'Maybe a Lead?', icon: Inbox },
       { path: '/leads', label: 'Leads Directory', icon: Users },
       { path: '/company-intelligence', label: 'Company Intelligence', icon: Building2 },
       { path: '/crm-dashboard', label: 'CRM Analytics', icon: BarChart3 },
