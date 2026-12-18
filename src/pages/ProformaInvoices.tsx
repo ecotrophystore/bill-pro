@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Plus, Search, FileText, Download, Filter, Loader2, Trash2, Edit, ChevronDown, Sparkles, Share2 } from 'lucide-react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, FileText, Download, Loader2, Trash2, Edit, Sparkles, Share2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { db, functions } from '../lib/firebase';
 import { httpsCallable } from 'firebase/functions';
 import { collection, query, orderBy, onSnapshot, doc, getDoc, deleteDoc, updateDoc } from 'firebase/firestore';
@@ -14,17 +14,33 @@ import { useSettings } from '../contexts/SettingsContext';
 import autoTable from 'jspdf-autotable';
 import ExportReportModal from '../components/Shared/ExportReportModal';
 import ConvertDocumentModal, { type ConvertSourceDoc } from '../components/Billing/ConvertDocumentModal';
+import FilterBar from '../components/Shared/filters/FilterBar';
+import { BILL_SORT_OPTIONS, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
+import { PAYMENT_FIELD, applyBillFilters, balanceOf, createdAtOf, formatINR, matchesPayment, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
+
+const CONVERSION_FIELD: FilterField = {
+  type: 'select',
+  key: 'conv',
+  label: 'Invoice',
+  allLabel: 'Converted or not',
+  inline: true,
+  options: [
+    { value: 'open', label: 'Not converted yet' },
+    { value: 'converted', label: 'Converted to invoice' },
+  ],
+};
+const AMOUNT_FIELD: FilterField = { type: 'amount', key: 'amount', label: 'Amount' };
+const PROFORMA_QUICK_VIEWS: QuickView[] = [
+  { id: 'month', label: 'This month', params: { date: 'month' } },
+  { id: 'open', label: 'Not converted yet', params: { conv: 'open' } },
+  { id: 'collect', label: 'Money to collect', params: { pay: 'due' } },
+];
+const isConverted = (p: ProformaInvoice) => p.status === 'converted' || (p as any).conversion_status === 'converted';
 
 export default function ProformaInvoices() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const queryParams = new URLSearchParams(location.search);
-  const initialSearch = queryParams.get('customer') || '';
-  
   const [proformaInvoices, setProformaInvoices] = useState<ProformaInvoice[]>([]);
   const [customers, setCustomers] = useState<Record<string, Customer>>({});
-  const [searchTerm, setSearchTerm] = useState(initialSearch);
-  const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [selectedInvoice, setSelectedInvoice] = useState<ProformaInvoice | null>(null);
   const [shareInvoice, setShareInvoice] = useState<ProformaInvoice | null>(null);
@@ -34,6 +50,32 @@ export default function ProformaInvoices() {
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [convertModalDoc, setConvertModalDoc] = useState<ConvertSourceDoc | null>(null);
   const { settings } = useSettings();
+
+  const userNames = useUserNames();
+  const createdByField = useCreatedByField(proformaInvoices, userNames);
+  const filterFields: FilterField[] = useMemo(() => [PAYMENT_FIELD, CONVERSION_FIELD, AMOUNT_FIELD, createdByField], [createdByField]);
+  const filters = useListFilters({ fields: filterFields, defaultSort: 'date_desc', legacySearchKeys: ['customer'] });
+  const { values: filterValues, dateRange } = filters;
+
+  // Newest first by default (the list shows the created date, so that is what we sort and filter on).
+  const displayInvoices = useMemo(
+    () =>
+      applyBillFilters(proformaInvoices, filterValues, dateRange, {
+        date: createdAtOf,
+        created: createdAtOf,
+        number: (inv) => inv.number || '',
+        amount: (inv) => Number(inv.grand_total) || 0,
+        searchText: (inv) => [customers[inv.customer_id]?.name, customers[inv.customer_id]?.phone, (inv as any).customer_name],
+        match: (inv, v) => {
+          if (!matchesPayment(inv.payment_status, v.pay)) return false;
+          if (v.conv === 'open' && isConverted(inv)) return false;
+          if (v.conv === 'converted' && !isConverted(inv)) return false;
+          if (v.by && inv.created_by !== v.by) return false;
+          return true;
+        },
+      }),
+    [proformaInvoices, customers, filterValues, dateRange],
+  );
 
   useEffect(() => {
     if (!db) return;
@@ -169,9 +211,8 @@ export default function ProformaInvoices() {
   };
 
   const handleDownloadReport = (options: { type: 'month' | 'fy' | 'custom', format: 'excel' | 'pdf' | 'bulk_pdf', startDate?: Date, endDate?: Date }) => {
-    let filteredInvoices = proformaInvoices
-      .filter(inv => inv.number.toLowerCase().includes(searchTerm.toLowerCase()) || (customers[inv.customer_id]?.name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-      .filter(inv => statusFilter === 'all' || (inv.payment_status || 'unpaid') === statusFilter);
+    // Export starts from what the filter bar is showing, then applies the export period.
+    let filteredInvoices = displayInvoices;
 
     const now = new Date();
     filteredInvoices = filteredInvoices.filter(inv => {
@@ -267,9 +308,10 @@ export default function ProformaInvoices() {
     }
   };
 
-  const displayInvoices = proformaInvoices
-    .filter(inv => (inv.number || '').toLowerCase().includes(searchTerm.toLowerCase()) || (customers[inv.customer_id]?.name || (inv as any).customer_name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-    .filter(inv => statusFilter === 'all' || (inv.payment_status || 'unpaid') === statusFilter);
+  const displayTotals = useMemo(
+    () => displayInvoices.reduce((acc, inv) => ({ total: acc.total + (Number(inv.grand_total) || 0), due: acc.due + balanceOf(inv) }), { total: 0, due: 0 }),
+    [displayInvoices],
+  );
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -296,31 +338,23 @@ export default function ProformaInvoices() {
         </div>
       </div>
 
-      <div className="neo-card p-4 flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" size={18} />
-          <input 
-            type="text" 
-            placeholder="Search by proforma number or customer..." 
-            className="neo-input w-full pl-10"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-        <div className="relative">
-          <select 
-            className="neo-btn w-full sm:w-auto !px-4 !pl-10 flex items-center gap-2 text-secondary appearance-none cursor-pointer bg-transparent"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="all">All Statuses</option>
-            <option value="paid">Paid</option>
-            <option value="partial">Partial</option>
-            <option value="unpaid">Unpaid</option>
-          </select>
-          <Filter size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none" />
-        </div>
-      </div>
+      <FilterBar
+        pageKey="proforma-invoices"
+        filters={filters}
+        fields={filterFields}
+        sortOptions={BILL_SORT_OPTIONS}
+        defaultSort="date_desc"
+        searchPlaceholder="Search proforma no., customer or phone…"
+        quickViews={PROFORMA_QUICK_VIEWS}
+        summary={
+          loading ? null : (
+            <>
+              Showing {displayInvoices.length} of {proformaInvoices.length} · {formatINR(displayTotals.total)}
+              {displayTotals.due > 0 && <span className="text-orange-600"> · To collect {formatINR(displayTotals.due)}</span>}
+            </>
+          )
+        }
+      />
 
       <div className="neo-card overflow-hidden !p-0">
         <div className="overflow-x-auto">

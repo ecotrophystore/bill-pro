@@ -148,6 +148,13 @@ export default function Login() {
       toast.success('Signed in with Google successfully!');
       navigate('/');
     } catch (err: any) {
+      if (err.code === 'auth/operation-not-allowed') {
+        // Google provider is switched off in Firebase Console → Authentication → Sign-in method.
+        // Not a code bug, so don't log it as an error; tell the user what to do instead.
+        console.warn('Google sign-in is disabled for this Firebase project.');
+        setError('Google sign-in is turned off for this workspace. Use email/password or Phone OTP, or ask the admin to enable Google in Firebase Authentication.');
+        return;
+      }
       console.error('Google Sign-in error:', err);
       if (err.code === 'auth/popup-closed-by-user') {
         // User closed the popup, do nothing

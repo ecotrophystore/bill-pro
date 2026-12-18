@@ -1,99 +1,206 @@
-export interface SpeechVolumeCallbackPayload {
-  isSpeaking: boolean;
-  audioVolume: number;
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { app } from '../lib/firebase';
+
+/**
+ * Text-to-speech for Bill Pro AI replies.
+ *
+ * Replies are spoken with Gemini's natural voice (the `speakText` Cloud Function), which reads
+ * Tamil, English and Tanglish clearly; the browser's built-in Tamil voices sound slurred. The first
+ * sentence is requested on its own so speech starts quickly, and the rest are fetched while it
+ * plays. If the server voice fails, the browser's own voice (speechSynthesis) takes over.
+ *
+ * - Reads the reply as plain speech: markdown, tables and emoji are dropped, ₹ amounts read naturally.
+ * - Speaks sentence by sentence (Chrome cuts long utterances off after ~15s otherwise).
+ * - Picks a Tamil voice for Tamil text and an Indian-English voice otherwise.
+ * - Stopping or replacing speech never fires the old reply's "done" callback, so the mic
+ *   doesn't switch back on while the next reply is still being read.
+ */
+
+export interface SpeakCallbacks {
+    onStart?: () => void;
+    onDone?: () => void;
 }
 
-export type SpeechVolumeCallback = (payload: SpeechVolumeCallbackPayload) => void;
+const TAMIL = /[஀-௿]/;
+/** Longest wait for the first sentence of server speech before the browser voice takes over. */
+const FIRST_AUDIO_TIMEOUT_MS = 3500;
+
+/** Turns a chat reply into something pleasant to listen to. */
+export function toSpokenText(text: string): string {
+    return text
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/(?:^[ \t]*\|.*\|[ \t]*(?:\n|$))+/gm, 'The details are in the chat.\n') // tables
+        .replace(/^\s*[-*•]\s+/gm, '')                // bullets
+        .replace(/^\s*#+\s*/gm, '')                   // headings
+        .replace(/\*\*|__|\*|`|~~/g, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')      // links → text
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+        .replace(/\u{FE0F}/gu, '')
+        .replace(/₹\s?([\d,]+(?:\.\d+)?)/g, '$1 rupees')
+        .replace(/\s+→\s+/g, ' to ')
+        .replace(/\n{2,}/g, '. ')
+        .replace(/\n/g, ', ')
+        .replace(/:\s*[,.]\s*/g, ': ')
+        .replace(/(?:\s*,\s*){2,}/g, ', ')
+        .replace(/\s*,\s*\./g, '.')
+        .replace(/\.\s*,\s*/g, '. ')
+        .replace(/\.(?:\s*\.)+/g, '.')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+}
+
+function splitSentences(text: string): string[] {
+    const parts = text.match(/[^.!?।]+[.!?।]*\s*/g) || [text];
+    const chunks: string[] = [];
+    let current = '';
+    for (const part of parts) {
+        if ((current + part).length > 220 && current) {
+            chunks.push(current.trim());
+            current = part;
+        } else {
+            current += part;
+        }
+    }
+    if (current.trim()) chunks.push(current.trim());
+    // Speak the very first sentence on its own so the voice starts as soon as possible.
+    if (chunks.length && parts.length > 1 && chunks[0].length > (parts[0] || '').trim().length + 5) {
+        const first = (parts[0] || '').trim();
+        chunks[0] = chunks[0].slice(chunks[0].indexOf(first) + first.length).trim();
+        chunks.unshift(first);
+    }
+    return chunks.filter(Boolean);
+}
+
+/** Fetches one sentence of speech from the server as a playable URL. */
+async function fetchSpeech(text: string): Promise<string> {
+    const call = httpsCallable<{ text: string }, { audio: string; mimeType: string }>(
+        getFunctions(app, 'asia-south1'),
+        'speakText',
+        { timeout: 30_000 }
+    );
+    const res = await call({ text });
+    const bytes = Uint8Array.from(atob(res.data.audio), c => c.charCodeAt(0));
+    return URL.createObjectURL(new Blob([bytes], { type: res.data.mimeType || 'audio/wav' }));
+}
 
 export class BillProSpeechEngine {
-  private synth: SpeechSynthesis;
-  private currentUtterance: SpeechSynthesisUtterance | null = null;
-  private oscillationIntervalId: number | null = null;
-  private currentWordLength: number = 0;
-  private isProcessingSpeech: boolean = false;
+    private synth: SpeechSynthesis | null = null;
+    private generation = 0;
+    private audio: HTMLAudioElement | null = null;
+    private urls: string[] = [];
+    /** Set after the server voice fails, so later replies go straight to the browser voice. */
+    private serverVoiceDown = false;
 
-  constructor() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      this.synth = window.speechSynthesis;
-    } else {
-      throw new Error("Web Speech API structural endpoints are missing in this browser environment.");
+    constructor() {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            this.synth = window.speechSynthesis;
+            this.synth.getVoices(); // Chrome loads voices asynchronously; this starts it early.
+        }
     }
-  }
 
-  public speak(text: string, onVolumeChange: SpeechVolumeCallback): void {
-    this.stop(); 
-
-    this.currentUtterance = new SpeechSynthesisUtterance(text);
-    this.isProcessingSpeech = true;
-
-    const voices = this.synth.getVoices();
-    const optimalVoice = voices.find(v => v.lang.startsWith('ta-IN') || v.lang.startsWith('en-IN') || v.lang.startsWith('en-US'));
-    if (optimalVoice) this.currentUtterance.voice = optimalVoice;
-
-    this.currentUtterance.rate = 1.0; 
-    this.currentUtterance.pitch = 1.0; 
-
-    this.currentUtterance.onboundary = (event) => {
-      if (event.name === 'word') {
-        const remainingText = text.slice(event.charIndex);
-        const nextWord = remainingText.split(/\s+/)[0] || "";
-        this.currentWordLength = nextWord.length;
-      }
-    };
-
-    this.currentUtterance.onstart = () => {
-      this.startVolumeOscillator(onVolumeChange);
-    };
-
-    this.currentUtterance.onend = () => {
-      this.cleanup(onVolumeChange);
-    };
-
-    this.currentUtterance.onerror = () => {
-      this.cleanup(onVolumeChange);
-    };
-
-    this.synth.speak(this.currentUtterance);
-  }
-
-  private startVolumeOscillator(callback: SpeechVolumeCallback): void {
-    let tickCounter = 0;
-
-    this.oscillationIntervalId = window.setInterval(() => {
-      if (!this.isProcessingSpeech) return;
-
-      tickCounter += 0.25;
-
-      const baseWave = Math.sin(tickCounter);
-      const lengthModifier = Math.min(this.currentWordLength * 8, 45); 
-      const naturalJitter = Math.cos(tickCounter * 2.5) * 10;
-
-      let calculatedVolume = Math.floor((baseWave * 30) + 40 + lengthModifier + naturalJitter);
-      
-      if (this.currentWordLength === 0) {
-        calculatedVolume = 0;
-      }
-
-      callback({
-        isSpeaking: true,
-        audioVolume: Math.min(Math.max(calculatedVolume, 0), 100)
-      });
-    }, 30); 
-  }
-
-  public stop(): void {
-    if (this.oscillationIntervalId) {
-      clearInterval(this.oscillationIntervalId);
-      this.oscillationIntervalId = null;
+    get supported(): boolean {
+        return true;
     }
-    if (this.synth) {
-      this.synth.cancel();
-    }
-    this.isProcessingSpeech = false;
-  }
 
-  private cleanup(callback: SpeechVolumeCallback): void {
-    this.stop();
-    callback({ isSpeaking: false, audioVolume: 0 });
-  }
+    speak(text: string, callbacks: SpeakCallbacks = {}): void {
+        this.stop();
+        const spoken = toSpokenText(text);
+        if (!spoken) {
+            callbacks.onDone?.();
+            return;
+        }
+        const gen = ++this.generation;
+        const chunks = splitSentences(spoken);
+        callbacks.onStart?.();
+        if (this.serverVoiceDown) {
+            this.speakWithBrowser(chunks, 0, gen, callbacks);
+            return;
+        }
+
+        // Start fetching every sentence now (first one first); play them in order as they arrive.
+        const pending = chunks.map(chunk => fetchSpeech(chunk));
+        pending.forEach(p => p.then(url => { if (gen === this.generation) this.urls.push(url); else URL.revokeObjectURL(url); }).catch(() => undefined));
+
+        const playFrom = async (index: number) => {
+            if (gen !== this.generation) return;
+            if (index >= chunks.length) {
+                callbacks.onDone?.();
+                return;
+            }
+            let url: string;
+            try {
+                // Don't leave the user in silence: if the first sentence is slow, use the browser voice.
+                url = index === 0
+                    ? await Promise.race([
+                        pending[0],
+                        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('slow')), FIRST_AUDIO_TIMEOUT_MS)),
+                    ])
+                    : await pending[index];
+            } catch {
+                if (gen !== this.generation) return;
+                console.warn('Server voice failed; using the browser voice.');
+                this.speakWithBrowser(chunks, index, gen, callbacks);
+                return;
+            }
+            if (gen !== this.generation) return;
+            const audio = new Audio(url);
+            this.audio = audio;
+            audio.onended = () => void playFrom(index + 1);
+            audio.onerror = () => void playFrom(index + 1);
+            audio.play().catch(() => {
+                // Playback blocked (no user gesture yet): read it with the browser voice instead.
+                if (gen === this.generation) this.speakWithBrowser(chunks, index, gen, callbacks);
+            });
+        };
+        void playFrom(0);
+    }
+
+    stop(): void {
+        this.generation += 1;
+        if (this.audio) {
+            this.audio.onended = null;
+            this.audio.onerror = null;
+            this.audio.pause();
+            this.audio = null;
+        }
+        this.urls.forEach(u => URL.revokeObjectURL(u));
+        this.urls = [];
+        this.synth?.cancel();
+    }
+
+    private pickVoice(tamil: boolean): SpeechSynthesisVoice | undefined {
+        const voices = this.synth?.getVoices() || [];
+        const prefs = tamil ? ['ta-IN', 'ta'] : ['en-IN', 'en-GB', 'en-US', 'en'];
+        for (const pref of prefs) {
+            const v = voices.find(voice => voice.lang.replace('_', '-').startsWith(pref));
+            if (v) return v;
+        }
+        return undefined;
+    }
+
+    /** Fallback: the browser's own voice, sentence by sentence. */
+    private speakWithBrowser(chunks: string[], start: number, gen: number, callbacks: SpeakCallbacks): void {
+        if (!this.synth) {
+            callbacks.onDone?.();
+            return;
+        }
+        let index = start;
+        const next = () => {
+            if (gen !== this.generation) return;
+            if (index >= chunks.length) {
+                callbacks.onDone?.();
+                return;
+            }
+            const chunk = chunks[index++];
+            const tamil = TAMIL.test(chunk);
+            const voice = this.pickVoice(tamil);
+            const utterance = new SpeechSynthesisUtterance(chunk);
+            if (voice) utterance.voice = voice;
+            utterance.lang = voice?.lang || (tamil ? 'ta-IN' : 'en-IN');
+            utterance.onend = next;
+            utterance.onerror = next;
+            this.synth!.speak(utterance);
+        };
+        next();
+    }
 }

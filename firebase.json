@@ -27,5 +27,13 @@
         "destination": "/index.html"
       }
     ]
+  },
+  "emulators": {
+    "functions": {
+      "port": 5005
+    },
+    "ui": {
+      "enabled": false
+    }
   }
 }

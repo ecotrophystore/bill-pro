@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Plus, Search, Filter, Loader2, Sparkles, FileText, Download, Trash2, Edit, ChevronDown, Share2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Loader2, Sparkles, FileText, Download, Trash2, Edit, Share2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db, functions } from '../lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
@@ -13,13 +13,41 @@ import { useSettings } from '../contexts/SettingsContext';
 import autoTable from 'jspdf-autotable';
 import ExportReportModal from '../components/Shared/ExportReportModal';
 import ConvertDocumentModal, { type ConvertSourceDoc } from '../components/Billing/ConvertDocumentModal';
+import FilterBar from '../components/Shared/filters/FilterBar';
+import { BILL_SORT_OPTIONS, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
+import { applyBillFilters, createdAtOf, formatINR, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
+
+const QUOTE_STATUS_FIELD: FilterField = {
+  type: 'select',
+  key: 'status',
+  label: 'Status',
+  allLabel: 'All statuses',
+  inline: true,
+  options: [
+    { value: 'open', label: 'Open (draft, sent, accepted)' },
+    { value: 'draft', label: 'Draft' },
+    { value: 'sent', label: 'Sent' },
+    { value: 'accepted', label: 'Accepted' },
+    { value: 'rejected', label: 'Rejected' },
+    { value: 'expired', label: 'Expired' },
+    { value: 'convert_requested', label: 'Convert requested' },
+    { value: 'converted', label: 'Converted' },
+  ],
+};
+const AMOUNT_FIELD: FilterField = { type: 'amount', key: 'amount', label: 'Amount' };
+const QUOTE_QUICK_VIEWS: QuickView[] = [
+  { id: 'month', label: 'This month', params: { date: 'month' } },
+  { id: 'sent', label: 'Sent, waiting for reply', params: { status: 'sent' } },
+  { id: 'accepted', label: 'Accepted, not converted', params: { status: 'accepted' } },
+  { id: 'open', label: 'All open', params: { status: 'open' } },
+];
+const isQuoteConverted = (q: Quotation) => q.status === 'converted' || (q as any).conversion_status === 'converted';
+const quoteStatusOf = (q: Quotation) => (isQuoteConverted(q) ? 'converted' : q.status || 'draft');
 
 export default function Quotations() {
   const navigate = useNavigate();
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [customers, setCustomers] = useState<Record<string, Customer>>({});
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [shareQuotation, setShareQuotation] = useState<Quotation | null>(null);
@@ -27,6 +55,32 @@ export default function Quotations() {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [convertModalDoc, setConvertModalDoc] = useState<ConvertSourceDoc | null>(null);
   const { settings } = useSettings();
+
+  const userNames = useUserNames();
+  const createdByField = useCreatedByField(quotations, userNames);
+  const filterFields: FilterField[] = useMemo(() => [QUOTE_STATUS_FIELD, AMOUNT_FIELD, createdByField], [createdByField]);
+  const filters = useListFilters({ fields: filterFields, defaultSort: 'date_desc', legacySearchKeys: ['customer'] });
+  const { values: filterValues, dateRange } = filters;
+
+  // Newest first by default (the list shows the created date, so that is what we sort and filter on).
+  const displayQuotations = useMemo(
+    () =>
+      applyBillFilters(quotations, filterValues, dateRange, {
+        date: createdAtOf,
+        created: createdAtOf,
+        number: (q) => q.number || '',
+        amount: (q) => Number(q.grand_total) || 0,
+        searchText: (q) => [customers[q.customer_id]?.name, customers[q.customer_id]?.phone, (q as any).customer_name],
+        match: (q, v) => {
+          const st = quoteStatusOf(q);
+          if (v.status === 'open' && !['draft', 'sent', 'accepted'].includes(st)) return false;
+          if (v.status && v.status !== 'open' && st !== v.status) return false;
+          if (v.by && q.created_by !== v.by) return false;
+          return true;
+        },
+      }),
+    [quotations, customers, filterValues, dateRange],
+  );
  
   useEffect(() => {
     if (!db) return;
@@ -239,9 +293,8 @@ export default function Quotations() {
   };
 
   const handleDownloadReport = (options: { type: 'month' | 'fy' | 'custom', format: 'excel' | 'pdf' | 'bulk_pdf', startDate?: Date, endDate?: Date }) => {
-    let filteredQuotations = quotations
-      .filter(q => q.number.toLowerCase().includes(searchTerm.toLowerCase()) || (customers[q.customer_id]?.name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-      .filter(q => statusFilter === 'all' || q.status === statusFilter);
+    // Export starts from what the filter bar is showing, then applies the export period.
+    let filteredQuotations = displayQuotations;
 
     const now = new Date();
     filteredQuotations = filteredQuotations.filter(q => {
@@ -337,9 +390,7 @@ export default function Quotations() {
     }
   };
 
-  const displayQuotations = quotations
-    .filter(q => q.number.toLowerCase().includes(searchTerm.toLowerCase()) || (customers[q.customer_id]?.name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-    .filter(q => statusFilter === 'all' || q.status === statusFilter);
+  const displayTotal = useMemo(() => displayQuotations.reduce((sum, q) => sum + (Number(q.grand_total) || 0), 0), [displayQuotations]);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -370,39 +421,18 @@ export default function Quotations() {
         </div>
       </div>
 
-      <div className="neo-card">
-        <div className="flex flex-col md:flex-row justify-between gap-4 mb-6">
-          <div className="flex-1 flex gap-4">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" size={18} />
-              <input 
-                type="text" 
-                placeholder="Search by ID or Customer..." 
-                className="neo-input w-full pl-10"
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-              />
-            </div>
-            <div className="relative">
-              <select 
-                className="neo-btn !px-4 !pl-10 flex items-center gap-2 text-secondary appearance-none cursor-pointer bg-transparent"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
-                <option value="all">All Statuses</option>
-                <option value="draft">Draft</option>
-                <option value="sent">Sent</option>
-                <option value="accepted">Accepted</option>
-                <option value="rejected">Rejected</option>
-                <option value="expired">Expired</option>
-                <option value="convert_requested">Convert Requested</option>
-                <option value="converted">Converted</option>
-              </select>
-              <Filter size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none" />
-            </div>
-          </div>
-        </div>
+      <FilterBar
+        pageKey="quotations"
+        filters={filters}
+        fields={filterFields}
+        sortOptions={BILL_SORT_OPTIONS}
+        defaultSort="date_desc"
+        searchPlaceholder="Search quotation no., customer or phone…"
+        quickViews={QUOTE_QUICK_VIEWS}
+        summary={loading ? null : <>Showing {displayQuotations.length} of {quotations.length} · {formatINR(displayTotal)}</>}
+      />
 
+      <div className="neo-card">
         <div className="overflow-x-auto">
           {/* Desktop Table View */}
           <table className="w-full text-left border-collapse hidden md:table">

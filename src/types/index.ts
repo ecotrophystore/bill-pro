@@ -828,6 +828,8 @@ export interface Pipeline {
   scenario?: string;
   is_default?: boolean;
   pipeline_type?: 'sales' | 'design' | 'production';
+  /** Tab position on the pipeline board (lower = further left). Set by dragging tabs. */
+  sort_order?: number;
   stages: PipelineStage[];
   created_at: Timestamp;
   updated_at?: Timestamp;

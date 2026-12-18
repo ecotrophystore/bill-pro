@@ -78,6 +78,10 @@ export interface AiLeadInsight {
   intentTier?: 'HIGH' | 'MEDIUM' | 'LOW';
   fitsSummary?: string;
   prosperCoachingTip?: string;
+  /** Latest message was forwarded on WhatsApp */
+  isForwarded?: boolean;
+  /** Recent customer-only messages in this chat (newest last), for whole-chat lead judging */
+  customerContext?: string;
   analyzedAt: number;
 }
 

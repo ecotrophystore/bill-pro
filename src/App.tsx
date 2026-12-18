@@ -17,6 +17,7 @@ const Leads = lazy(() => import('./pages/Leads'));
 const LeadDetail = lazy(() => import('./pages/LeadDetail'));
 const PipelineBoard = lazy(() => import('./pages/PipelineBoard'));
 const LeadIntake = lazy(() => import('./pages/LeadIntake'));
+const LeadReview = lazy(() => import('./pages/LeadReview'));
 const Quotations = lazy(() => import('./pages/Quotations'));
 const CreateQuotation = lazy(() => import('./pages/CreateQuotation'));
 const Invoices = lazy(() => import('./pages/Invoices'));
@@ -111,6 +112,7 @@ export default function App() {
                 <Route path="leads/:id" element={<LeadDetail />} />
                 <Route path="pipeline" element={<PipelineBoard />} />
                 <Route path="lead-intake" element={<LeadIntake />} />
+                <Route path="lead-review" element={<LeadReview />} />
                 <Route path="whatsapp-automation" element={<WhatsAppAutomation />} />
                 <Route path="crm-dashboard" element={<CRMDashboard />} />
                 <Route path="company-intelligence" element={<CompanyIntelligence />} />

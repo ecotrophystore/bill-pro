@@ -8,6 +8,10 @@ export default {
     extend: {
       colors: {
         surface: '#F3E9DD',
+        // Pipeline board: cards sit on "paper", columns are a slightly deeper "well" of the sand surface
+        paper: '#FBF7F1',
+        well: '#EDE3D6',
+        ink: '#1F2E2D',
         primary: {
           DEFAULT: '#006766',
           dark: '#004D40',
@@ -37,6 +41,10 @@ export default {
         'neo-pressed': 'inset 4px 4px 8px #D1C4B2, inset -4px -4px 8px #FFFFFF',
         'neo-inset': 'inset 4px 4px 8px #d1c4b2, inset -4px -4px 8px #ffffff',
         'neo-surface': '2px 2px 5px #D1C4B2, -2px -2px 5px #FFFFFF',
+        // Flat card lift: hairline ring + two soft depths (warm-tinted)
+        card: '0 0 0 1px rgba(96,72,48,0.08), 0 1px 2px -1px rgba(96,72,48,0.08), 0 2px 4px rgba(96,72,48,0.04)',
+        'card-hover': '0 0 0 1px rgba(0,103,102,0.25), 0 2px 4px -1px rgba(96,72,48,0.10), 0 6px 12px rgba(96,72,48,0.06)',
+        panel: '-12px 0 32px rgba(60,44,28,0.12), 0 0 0 1px rgba(96,72,48,0.08)',
       }
     },
   },

@@ -115,6 +115,10 @@ export interface AiLeadInsight {
   prosperCoachingTip?: string;
   suggestedAction: string;
   suggestedReply: string;
+  /** Latest message was forwarded on WhatsApp */
+  isForwarded?: boolean;
+  /** Recent customer-only messages in this chat (newest last), for whole-chat lead judging */
+  customerContext?: string;
   analyzedAt: number;
 }
 
@@ -458,6 +462,7 @@ function extractMessageContentInfo(rawMessage: any): {
   mediaType?: string;
   fileName?: string;
   mimeType?: string;
+  isForwarded?: boolean;
 } | null {
   const m = unwrapBaileysMessage(rawMessage);
   if (!m || typeof m !== 'object') return null;
@@ -503,7 +508,16 @@ function extractMessageContentInfo(rawMessage: any): {
 
   const fileName = m.documentMessage?.fileName || undefined;
 
-  return { text: String(text), hasMedia, mediaType, fileName, mimeType };
+  const contextInfo =
+    m.extendedTextMessage?.contextInfo ||
+    m.imageMessage?.contextInfo ||
+    m.videoMessage?.contextInfo ||
+    m.documentMessage?.contextInfo ||
+    m.audioMessage?.contextInfo ||
+    undefined;
+  const isForwarded = Boolean(contextInfo?.isForwarded || (contextInfo?.forwardingScore || 0) > 0);
+
+  return { text: String(text), hasMedia, mediaType, fileName, mimeType, isForwarded };
 }
 
 function getExtFromMime(mimeType?: string, fileName?: string): string {
@@ -897,7 +911,18 @@ async function ingestWaMessage(
       .map((m) => `${m.fromMe ? 'Agent' : 'Customer'}: ${m.text}`)
       .join('\n');
 
-    analyzeMessageForLead(contentInfo.text, displayPhone, storedName, recentContext).then((insight) => {
+    const customerContext = (messageStore.get(storeKey) || [])
+      .filter((m) => !m.fromMe && m.text)
+      .slice(-8)
+      .map((m) => m.text)
+      .join('\n');
+
+    analyzeMessageForLead(contentInfo.text, displayPhone, storedName, recentContext).then((analyzed) => {
+      const insight: AiLeadInsight = {
+        ...analyzed,
+        isForwarded: Boolean(contentInfo.isForwarded),
+        customerContext
+      };
       leadInsights.set(canonicalRemoteJid, insight);
       const conv = conversationMap.get(storeKey);
       if (conv) {
@@ -1245,6 +1270,7 @@ export async function extractQualifiedLeadsFromHistory(opts: {
   const candidates: Array<{
     conv: ConversationSummary;
     messageText: string;
+    customerContext: string;
     recentContext: string;
     timestamp: number;
   }> = [];
@@ -1295,6 +1321,7 @@ export async function extractQualifiedLeadsFromHistory(opts: {
     candidates.push({
       conv,
       messageText,
+      customerContext: combinedInbound,
       recentContext,
       timestamp: effectiveTs || conv.timestamp || Date.now()
     });
@@ -1317,7 +1344,7 @@ export async function extractQualifiedLeadsFromHistory(opts: {
     const slice = candidates.slice(i, i + concurrency);
     const analyzed = await Promise.all(
       slice.map(async (item) => {
-        const { conv, messageText, recentContext, timestamp } = item;
+        const { conv, messageText, customerContext, recentContext, timestamp } = item;
         const sessionMeta = sessionRegistry.get(conv.sessionId);
 
         let insight: AiLeadInsight | undefined = !hasRange ? (conv.insight || leadInsights.get(conv.remoteJid)) : undefined;
@@ -1341,7 +1368,7 @@ export async function extractQualifiedLeadsFromHistory(opts: {
           name: conv.name || insight.leadName || 'WhatsApp Lead',
           messageText,
           timestamp,
-          insight
+          insight: { ...insight, customerContext }
         };
       })
     );

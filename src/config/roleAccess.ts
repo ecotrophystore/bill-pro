@@ -77,6 +77,7 @@ export const ROUTE_ACCESS_RULES: RouteRule[] = [
   { prefix: '/whatsapp-automation', roles: ['admin', 'sales'] },
   { prefix: '/stage-automation', roles: ['admin', 'sales', 'design', 'production'] },
   { prefix: '/lead-intake', roles: ['admin', 'sales'] },
+  { prefix: '/lead-review', roles: ['admin', 'sales'] },
   { prefix: '/company-intelligence', roles: ['admin', 'hr', 'sales'] },
 
   // Sales & Billing

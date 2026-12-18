@@ -77,6 +77,9 @@ export default function CreateQuotation() {
     setMakeActiveOnSave(verNum === docVersion);
   };
 
+  // A new pre-fill (e.g. from Bill Pro AI) while this form is already open must re-apply live, without a refresh.
+  const prefillKey = location.state?.prefillData ? location.key : '';
+
   useEffect(() => {
     async function fetchData() {
       if (!db) return;
@@ -179,6 +182,9 @@ export default function CreateQuotation() {
                 setCustomerAddress(matched.billing_address || '');
                 setCustomerState((matched as any).state || '');
                 setCustomerGstin(matched.gst_number || '');
+              } else {
+                setSelectedCustomerId('');
+                setSelectedCustomerName(prefillData.customerName || prefillData.customerSearch);
               }
             }
             if (prefillData.items && prefillData.items.length > 0) {
@@ -190,14 +196,14 @@ export default function CreateQuotation() {
                     desc: matchedItem.name,
                     hsn_code: matchedItem.hsn_code || '',
                     quantity: pi.quantity || 1,
-                    rate: matchedItem.retail_price || 0,
+                    rate: Number(pi.rate) || matchedItem.retail_price || 0,
                     discount: 0,
                     tax_percentage: matchedItem.tax_percentage || 18,
                     priceTier: 'retail',
                     unit: matchedItem.unit || 'Pcs'
                   };
                 }
-                return { description: pi.productSearch, desc: pi.productSearch, hsn_code: '', quantity: pi.quantity || 1, rate: 0, discount: 0, tax_percentage: 18, priceTier: 'retail', unit: 'Pcs' };
+                return { description: pi.productSearch, desc: pi.productSearch, hsn_code: '', quantity: pi.quantity || 1, rate: Number(pi.rate) || 0, discount: 0, tax_percentage: 18, priceTier: 'retail', unit: 'Pcs' };
               });
               setItems(newItems);
             }
@@ -239,7 +245,7 @@ export default function CreateQuotation() {
       }
     }
     fetchData();
-  }, [id, location.search, companySettings?.quotation_prefix, companySettings?.quotation_format, companySettings?.quotation_year, companySettings?.quotation_next_number]);
+  }, [id, prefillKey, location.search, companySettings?.quotation_prefix, companySettings?.quotation_format, companySettings?.quotation_year, companySettings?.quotation_next_number]);
 
   const autoSaveDraft = async (customerName: string | null, voiceItems: any[], voiceCustomerType?: 'gst' | 'non_gst') => {
     if (!auth?.currentUser || !functions || !db) {

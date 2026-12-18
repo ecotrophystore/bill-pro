@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Plus, Search, FileText, Download, Filter, Loader2, User, Trash2, Edit, ChevronDown, Share2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, FileText, Download, Loader2, User, Trash2, Edit, Share2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, getDoc, deleteDoc, updateDoc } from 'firebase/firestore';
@@ -12,13 +12,33 @@ import jsPDF from 'jspdf';
 import { useSettings } from '../contexts/SettingsContext';
 import autoTable from 'jspdf-autotable';
 import ExportReportModal from '../components/Shared/ExportReportModal';
+import FilterBar from '../components/Shared/filters/FilterBar';
+import { BILL_SORT_OPTIONS, getBillDate, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
+import { PAYMENT_FIELD, applyBillFilters, balanceOf, createdAtOf, formatINR, matchesPayment, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
+
+const CUSTOMER_KIND_FIELD: FilterField = {
+  type: 'select',
+  key: 'kind',
+  label: 'Customer',
+  allLabel: 'All customers',
+  options: [
+    { value: 'walk_in', label: 'Walk-in' },
+    { value: 'named', label: 'Saved customer' },
+  ],
+};
+const AMOUNT_FIELD: FilterField = { type: 'amount', key: 'amount', label: 'Amount' };
+const MEMO_QUICK_VIEWS: QuickView[] = [
+  { id: 'today', label: 'Today', params: { date: 'today' } },
+  { id: 'month', label: 'This month', params: { date: 'month' } },
+  { id: 'collect', label: 'Money to collect', params: { pay: 'due' } },
+  { id: 'walk_in', label: 'Walk-in', params: { kind: 'walk_in' } },
+];
+const isWalkIn = (m: CashMemo) => m.customer_id === 'walk_in' || !!(m as any).walk_in_customer;
 
 export default function CashMemos() {
   const navigate = useNavigate();
   const [memos, setMemos] = useState<CashMemo[]>([]);
   const [customers, setCustomers] = useState<Record<string, Customer>>({});
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [selectedMemo, setSelectedMemo] = useState<CashMemo | null>(null);
   const [shareMemo, setShareMemo] = useState<CashMemo | null>(null);
@@ -26,6 +46,32 @@ export default function CashMemos() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const { settings } = useSettings();
+
+  const userNames = useUserNames();
+  const createdByField = useCreatedByField(memos, userNames);
+  const filterFields: FilterField[] = useMemo(() => [PAYMENT_FIELD, CUSTOMER_KIND_FIELD, AMOUNT_FIELD, createdByField], [createdByField]);
+  const filters = useListFilters({ fields: filterFields, defaultSort: 'date_desc', legacySearchKeys: ['customer'] });
+  const { values: filterValues, dateRange } = filters;
+
+  // Newest memo first by default: today's memos on top, yesterday's below.
+  const displayMemos = useMemo(
+    () =>
+      applyBillFilters(memos, filterValues, dateRange, {
+        date: (m) => getBillDate(m),
+        created: createdAtOf,
+        number: (m) => m.number || '',
+        amount: (m) => Number(m.grand_total) || 0,
+        searchText: (m) => [customers[m.customer_id]?.name, customers[m.customer_id]?.phone, m.customer_name, (m as any).customer_phone],
+        match: (m, v) => {
+          if (!matchesPayment(m.payment_status, v.pay)) return false;
+          if (v.kind === 'walk_in' && !isWalkIn(m)) return false;
+          if (v.kind === 'named' && isWalkIn(m)) return false;
+          if (v.by && m.created_by !== v.by) return false;
+          return true;
+        },
+      }),
+    [memos, customers, filterValues, dateRange],
+  );
 
   const getMemoDate = (memo: CashMemo): Date => {
     const custom = (memo as any).custom_date || (memo as any).date;
@@ -143,9 +189,8 @@ export default function CashMemos() {
   };
 
   const handleDownloadReport = (options: { type: 'month' | 'fy' | 'custom', format: 'excel' | 'pdf' | 'bulk_pdf', startDate?: Date, endDate?: Date }) => {
-    let filteredMemos = memos
-      .filter(memo => memo.number.toLowerCase().includes(searchTerm.toLowerCase()) || (customers[memo.customer_id]?.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || (memo.customer_name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-      .filter(memo => statusFilter === 'all' || (memo.payment_status || 'unpaid') === statusFilter);
+    // Export starts from what the filter bar is showing, then applies the export period.
+    let filteredMemos = displayMemos;
 
     const now = new Date();
     filteredMemos = filteredMemos.filter(memo => {
@@ -240,9 +285,10 @@ export default function CashMemos() {
     }
   };
 
-  const displayMemos = memos
-    .filter(m => m.number.toLowerCase().includes(searchTerm.toLowerCase()) || (customers[m.customer_id]?.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || (m.customer_name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-    .filter(m => statusFilter === 'all' || (m.payment_status || 'unpaid') === statusFilter);
+  const displayTotals = useMemo(
+    () => displayMemos.reduce((acc, m) => ({ total: acc.total + (Number(m.grand_total) || 0), due: acc.due + balanceOf(m) }), { total: 0, due: 0 }),
+    [displayMemos],
+  );
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -269,31 +315,23 @@ export default function CashMemos() {
         </div>
       </div>
 
-      <div className="neo-card p-4 flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" size={18} />
-          <input 
-            type="text" 
-            placeholder="Search by memo number or walk-in customer..." 
-            className="neo-input w-full pl-10"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-        <div className="relative">
-          <select 
-            className="neo-btn w-full sm:w-auto !px-4 !pl-10 flex items-center gap-2 text-secondary appearance-none cursor-pointer bg-transparent"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="all">All Statuses</option>
-            <option value="paid">Paid</option>
-            <option value="partial">Partial</option>
-            <option value="unpaid">Unpaid</option>
-          </select>
-          <Filter size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none" />
-        </div>
-      </div>
+      <FilterBar
+        pageKey="cash-memos"
+        filters={filters}
+        fields={filterFields}
+        sortOptions={BILL_SORT_OPTIONS}
+        defaultSort="date_desc"
+        searchPlaceholder="Search memo no., customer or phone…"
+        quickViews={MEMO_QUICK_VIEWS}
+        summary={
+          loading ? null : (
+            <>
+              Showing {displayMemos.length} of {memos.length} · {formatINR(displayTotals.total)}
+              {displayTotals.due > 0 && <span className="text-orange-600"> · To collect {formatINR(displayTotals.due)}</span>}
+            </>
+          )
+        }
+      />
 
       <div className="neo-card overflow-hidden !p-0">
         <div className="overflow-x-auto">

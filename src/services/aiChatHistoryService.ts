@@ -1,3 +1,4 @@
+import type { AgentStepView } from './billProAgentClient';
 import { collection, doc, setDoc, getDocs, deleteDoc, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
@@ -6,6 +7,12 @@ export interface AiChatMessage {
     type: 'user' | 'ai';
     text: string;
     timestamp: number; // Unix epoch ms
+    /** Bill Pro agent: the steps it took for this reply (lookups, changes, with undo ids). */
+    steps?: AgentStepView[];
+    /** Bill Pro agent: an action waiting for the user's Approve / Cancel. */
+    approval?: { summary: string; state: 'pending' | 'approved' | 'denied' };
+    /** Bill Pro agent: still working on this reply. */
+    working?: boolean;
 }
 
 export interface AiChatSession {
@@ -145,10 +152,8 @@ export async function syncSessionToFirestore(session: AiChatSession, userId?: st
     if (!userId || !db) return;
     try {
         const sessionRef = doc(db, 'users', userId, 'ai_conversations', session.id);
-        await setDoc(sessionRef, {
-            ...session,
-            userId
-        }, { merge: true });
+        // JSON round-trip drops undefined fields (Firestore rejects them), e.g. optional agent step data.
+        await setDoc(sessionRef, JSON.parse(JSON.stringify({ ...session, userId })), { merge: true });
     } catch (e) {
         console.warn('Failed to sync session to Firestore:', e);
     }
