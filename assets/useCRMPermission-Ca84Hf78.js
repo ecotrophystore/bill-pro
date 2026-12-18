@@ -1,0 +1,1 @@
+import{n as e}from"./AuthContext-D53JhrPA.js";import{t}from"./types-D-5ptjJD.js";function n(){let{dbUser:n}=e();return{hasPermission:e=>n?(t[n.role]||[]).includes(e):!1,role:n?.role||null}}export{n as t};

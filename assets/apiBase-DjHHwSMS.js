@@ -1,0 +1,1 @@
+var e=`http://127.0.0.1:45921`,t=`http://127.0.0.1:5001`;function n(n){if(!n.startsWith(`/api/`))return n;let r=(void 0)?.trim().replace(/\/+$/,``);return r?`${r}${n}`:typeof window<`u`&&window.electronAPI?.isElectron&&!(window.location.hostname===`localhost`||window.location.hostname===`127.0.0.1`)?n.startsWith(`/api/desktop/`)?`${e}${n.slice(12)}`:`${t}${n}`:n}export{n as t};
