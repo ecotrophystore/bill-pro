@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useRef } from 'react';
 import LeadReviewTrayLink from '../components/CRM/LeadReviewTrayLink';
 import { DealCard } from '../components/Pipeline/DealCard';
 import { DealSidePanel } from '../components/Pipeline/DealSidePanel';
+import { LeadSourceTag } from '../components/Pipeline/LeadSourceTag';
 import {
   QUICK_FILTERS,
   compareByNextAction,
@@ -231,6 +232,32 @@ function getStagePhase(stageId: string): StagePhase | null {
 
 const STORAGE_KEY = 'billpro.activePipelineId';
 
+/** Design & Production are team boards with their own sidebar entries, not sales pipelines. */
+function getBoardKind(p?: Pick<Pipeline, 'id' | 'pipeline_type'> | null): 'sales' | 'design' | 'production' {
+  if (!p) return 'sales';
+  if (p.id === 'design_pipeline' || p.pipeline_type === 'design') return 'design';
+  if (p.id === 'production_pipeline' || p.pipeline_type === 'production') return 'production';
+  return 'sales';
+}
+
+function isTeamBoardId(id?: string | null): boolean {
+  return id === 'design_pipeline' || id === 'production_pipeline';
+}
+
+const UNCLASSIFIED_PIPELINE = DEFAULT_QUANTITY_PIPELINES.find((p) => p.id === 'unclassified')!;
+
+/** Saved tab order first; pipelines without one keep their original relative order. */
+function sortPipelines(list: Pipeline[]): Pipeline[] {
+  return list
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => {
+      const ao = a.p.sort_order ?? Number.MAX_SAFE_INTEGER;
+      const bo = b.p.sort_order ?? Number.MAX_SAFE_INTEGER;
+      return ao !== bo ? ao - bo : a.i - b.i;
+    })
+    .map(({ p }) => p);
+}
+
 const TONES = [
   'border-primary/20 hover:border-primary/40',
   'border-primary-dark/20 hover:border-primary-dark/40',
@@ -331,6 +358,7 @@ function normalizePipeline(pipeline: any): Pipeline {
     stages,
     is_default: Boolean(pipeline?.is_default),
     pipeline_type: pipeline?.pipeline_type || (isDesign ? 'design' : isProduction ? 'production' : undefined),
+    sort_order: typeof pipeline?.sort_order === 'number' ? pipeline.sort_order : undefined,
     created_at: pipeline?.created_at || new Date(),
     updated_at: pipeline?.updated_at,
   };
@@ -342,10 +370,14 @@ export default function PipelineBoard() {
   const urlPipeline = searchParams.get('pipeline');
 
   const [pipelines, setPipelines] = useState<Pipeline[]>(DEFAULT_QUANTITY_PIPELINES);
+  // Ids of pipelines that really exist in Firestore (code defaults that are only shown in the UI are not here)
+  const [savedPipelineIds, setSavedPipelineIds] = useState<Set<string>>(new Set());
+  const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
+  const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
   const [selectedPipelineId, setSelectedPipelineId] = useState<string>(() => {
     if (urlPipeline) return urlPipeline;
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return stored;
+    if (stored && !isTeamBoardId(stored)) return stored;
     return 'regular_order';
   });
 
@@ -503,13 +535,17 @@ export default function PipelineBoard() {
     const unsubPipelines = onSnapshot(
       collection(db, 'pipelines'),
       (snap) => {
+        setSavedPipelineIds(new Set(snap.docs.map((d) => d.id)));
         if (snap.empty) {
           setPipelines(DEFAULT_QUANTITY_PIPELINES);
         } else {
           const list = snap.docs.map((d) => normalizePipeline({ id: d.id, ...d.data() }));
-          // Ensure default pipelines exist if not present
+          // Only the Design & Production team boards are guaranteed by code. Sales pipelines come
+          // from Firestore alone, so code-only tabs (e.g. an empty "Bulk Order Pipeline") no longer
+          // appear next to the ones the team created. "Unclassified" is added back further down,
+          // only when some lead actually needs it.
           const merged = [...list];
-          DEFAULT_QUANTITY_PIPELINES.forEach((def) => {
+          [DEFAULT_DESIGN_PIPELINE, DEFAULT_PRODUCTION_PIPELINE].forEach((def) => {
             if (!merged.some((p) => p.id === def.id)) {
               merged.push(def);
             }
@@ -573,6 +609,13 @@ export default function PipelineBoard() {
 
     if (urlPipeline && urlPipeline !== selectedPipelineId) {
       setSelectedPipelineId(urlPipeline);
+      return;
+    }
+
+    // "Pipeline Board" in the sidebar has no ?pipeline= — leave the team board and go back to sales
+    if (!urlPipeline && isTeamBoardId(selectedPipelineId)) {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      setSelectedPipelineId(stored && !isTeamBoardId(stored) ? stored : 'regular_order');
     }
   }, [urlPipeline, userRole, selectedPipelineId, isAdmin]);
 
@@ -581,37 +624,50 @@ export default function PipelineBoard() {
   // - Design: ONLY design_pipeline
   // - Production: ONLY production_pipeline
   // - Sales & others: ONLY sales pipelines (never design or production)
+  // Sales pipelines that exist, plus "Unclassified" only when a lead needs it: leads with no
+  // quantity yet, or leads pointing at a pipeline that was deleted. Without this those leads
+  // would be invisible on every tab.
+  const pipelinesWithUnclassified = useMemo(() => {
+    const salesIds = new Set(pipelines.filter((p) => getBoardKind(p) === 'sales').map((p) => p.id));
+    if (salesIds.has('unclassified')) return pipelines;
+    const needsUnclassified = leads.some((lead) => {
+      const pid = lead.pipeline_id;
+      if (!pid) return false;
+      if (isTeamBoardId(pid)) return false;
+      return !salesIds.has(pid);
+    });
+    return needsUnclassified ? [...pipelines, UNCLASSIFIED_PIPELINE] : pipelines;
+  }, [pipelines, leads]);
+
   const visiblePipelines = useMemo(() => {
-    if (isAdmin) return pipelines;
+    const all = sortPipelines(pipelinesWithUnclassified);
+    if (isAdmin) return all;
 
     if (userRole === 'design') {
-      const designPipes = pipelines.filter(
-        (p) => p.id === 'design_pipeline' || p.pipeline_type === 'design'
-      );
+      const designPipes = all.filter((p) => getBoardKind(p) === 'design');
       return designPipes.length > 0 ? designPipes : [DEFAULT_DESIGN_PIPELINE];
     }
 
     if (userRole === 'production') {
-      const prodPipes = pipelines.filter(
-        (p) => p.id === 'production_pipeline' || p.pipeline_type === 'production'
-      );
+      const prodPipes = all.filter((p) => getBoardKind(p) === 'production');
       return prodPipes.length > 0 ? prodPipes : [DEFAULT_PRODUCTION_PIPELINE];
     }
 
     // Sales & other non-admin roles: exclude design & production pipelines
-    return pipelines.filter(
-      (p) =>
-        p.id !== 'design_pipeline' &&
-        p.id !== 'production_pipeline' &&
-        p.pipeline_type !== 'design' &&
-        p.pipeline_type !== 'production'
-    );
-  }, [pipelines, userRole, isAdmin]);
+    return all.filter((p) => getBoardKind(p) === 'sales');
+  }, [pipelinesWithUnclassified, userRole, isAdmin]);
+
+  const salesPipelineIds = useMemo(
+    () => new Set(visiblePipelines.filter((p) => getBoardKind(p) === 'sales').map((p) => p.id)),
+    [visiblePipelines]
+  );
 
   const activePipeline = useMemo(() => {
     const found = visiblePipelines.find((p) => p.id === selectedPipelineId);
     return (
       found ||
+      // Fall back to the first *sales* pipeline so /pipeline never opens on a team board
+      visiblePipelines.find((p) => getBoardKind(p) === 'sales') ||
       visiblePipelines[0] ||
       (userRole === 'design'
         ? DEFAULT_DESIGN_PIPELINE
@@ -620,6 +676,48 @@ export default function PipelineBoard() {
           : DEFAULT_QUANTITY_PIPELINES[1])
     );
   }, [visiblePipelines, selectedPipelineId, userRole]);
+
+  // Tabs only show pipelines of the board you're on. Design & Production have their own
+  // sidebar entries, so they never sit in the Sales tab strip (even for admins).
+  const activeBoardKind = getBoardKind(activePipeline);
+  const boardTabs = useMemo(
+    () => visiblePipelines.filter((p) => getBoardKind(p) === activeBoardKind),
+    [visiblePipelines, activeBoardKind]
+  );
+  const canReorderTabs = isAdmin && boardTabs.length > 1;
+
+  const handleTabDrop = async (targetId: string) => {
+    const sourceId = draggingTabId;
+    setDraggingTabId(null);
+    setDragOverTabId(null);
+    if (!sourceId || sourceId === targetId) return;
+
+    const ids = boardTabs.map((p) => p.id);
+    const from = ids.indexOf(sourceId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+
+    const orderById = new Map(ids.map((id, i) => [id, i]));
+    // Optimistic: reorder immediately, Firestore snapshot confirms it
+    setPipelines((prev) => prev.map((p) => (orderById.has(p.id) ? { ...p, sort_order: orderById.get(p.id) } : p)));
+
+    if (!db) return;
+    try {
+      const batch = writeBatch(db);
+      ids.forEach((id, i) => {
+        // Only pipelines that exist in Firestore can be saved; UI-only ones just keep their spot locally
+        if (savedPipelineIds.has(id)) {
+          batch.update(doc(db, 'pipelines', id), { sort_order: i });
+        }
+      });
+      await batch.commit();
+      toast.success('Pipeline order saved');
+    } catch (err: any) {
+      console.error('Failed to save pipeline order:', err);
+      toast.error('Could not save the new order: ' + (err?.message || 'Unknown error'));
+    }
+  };
 
   const isDesignPipeline = useMemo(() => {
     return activePipeline?.id === 'design_pipeline' || activePipeline?.pipeline_type === 'design';
@@ -691,10 +789,13 @@ export default function PipelineBoard() {
         if (!isProdLead) return;
       } else {
         // Standard sales pipeline matching
-        const leadPipeId = lead.pipeline_id || 'regular_order';
-        const matchesPipeline =
-          leadPipeId === activePipeline.id ||
-          (activePipeline.id === 'regular_order' && (leadPipeId === 'default' || !leadPipeId));
+        const rawPipeId =
+          lead.pipeline_id ||
+          (salesPipelineIds.has('regular_order') ? 'regular_order' : salesPipelineIds.has('default') ? 'default' : 'unclassified');
+        if (isTeamBoardId(rawPipeId)) return;
+        // A lead whose pipeline was deleted shows under Unclassified instead of disappearing
+        const leadPipeId = salesPipelineIds.has(rawPipeId) ? rawPipeId : 'unclassified';
+        const matchesPipeline = leadPipeId === activePipeline.id;
 
         if (!matchesPipeline) return;
       }
@@ -783,6 +884,7 @@ export default function PipelineBoard() {
   }, [
     leads,
     activePipeline,
+    salesPipelineIds,
     isDesignPipeline,
     isProductionPipeline,
     activeStages,
@@ -824,7 +926,7 @@ export default function PipelineBoard() {
 
   const handleSelectPipeline = (id: string) => {
     setSelectedPipelineId(id);
-    localStorage.setItem(STORAGE_KEY, id);
+    if (!isTeamBoardId(id)) localStorage.setItem(STORAGE_KEY, id);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (id === 'regular_order') {
@@ -1324,18 +1426,46 @@ export default function PipelineBoard() {
       {/* Pipeline Tab Switcher (Small / Regular / Bulk / Custom / Design) */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-2 bg-surface rounded-2xl border border-shadow-darker/20 shadow-neo-surface w-full min-w-0">
         <div className="w-full sm:flex-1 flex items-center gap-2 overflow-x-auto py-0.5 custom-sidebar-scrollbar snap-x">
-          {visiblePipelines.map((pipe) => {
+          {boardTabs.map((pipe) => {
             const isSelected = pipe.id === activePipeline.id;
             const isDesign = pipe.id === 'design_pipeline' || pipe.pipeline_type === 'design';
             const isProd = pipe.id === 'production_pipeline' || pipe.pipeline_type === 'production';
+            const isDragSource = draggingTabId === pipe.id;
+            const isDropTarget = dragOverTabId === pipe.id && draggingTabId !== pipe.id;
             return (
               <button
                 key={pipe.id}
                 onClick={() => handleSelectPipeline(pipe.id)}
+                draggable={canReorderTabs}
+                title={canReorderTabs ? 'Click to open · hold and drag to reorder' : undefined}
+                onDragStart={(e) => {
+                  if (!canReorderTabs) return;
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', pipe.id);
+                  setDraggingTabId(pipe.id);
+                }}
+                onDragOver={(e) => {
+                  if (!draggingTabId) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverTabId !== pipe.id) setDragOverTabId(pipe.id);
+                }}
+                onDragLeave={() => {
+                  if (dragOverTabId === pipe.id) setDragOverTabId(null);
+                }}
+                onDrop={(e) => {
+                  if (!draggingTabId) return;
+                  e.preventDefault();
+                  void handleTabDrop(pipe.id);
+                }}
+                onDragEnd={() => {
+                  setDraggingTabId(null);
+                  setDragOverTabId(null);
+                }}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all flex items-center gap-2 shrink-0 snap-start ${isSelected
                   ? 'bg-primary text-surface shadow-sm'
                   : 'text-secondary hover:text-primary-dark hover:bg-shadow-darker/10'
-                  }`}
+                  } ${canReorderTabs ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragSource ? 'opacity-40' : ''} ${isDropTarget ? 'ring-2 ring-primary/60 ring-offset-1' : ''}`}
               >
                 {isDesign && <Palette size={13} className={isSelected ? 'text-white' : 'text-primary'} />}
                 {isProd && <Factory size={13} className={isSelected ? 'text-white' : 'text-primary'} />}
@@ -1754,6 +1884,7 @@ export default function PipelineBoard() {
                                 <Building size={11} className="text-secondary/70" /> {lead.company}
                               </div>
                             )}
+                            <LeadSourceTag lead={lead} />
                           </div>
                         </td>
 
@@ -1984,6 +2115,7 @@ export default function PipelineBoard() {
                             <SourceWhatsappBadge lead={lead} compact />
                           </div>
                           {lead.company && <div className="text-[11px] text-secondary flex items-center gap-1 mt-0.5"><Building size={11} /> {lead.company}</div>}
+                          <LeadSourceTag lead={lead} className="mt-0.5" />
                         </div>
                         <div className="text-right">
                           {lead.required_quantity && <div className="font-semibold text-primary-dark text-xs">🎯 {lead.required_quantity} pcs</div>}
@@ -2372,6 +2504,7 @@ export default function PipelineBoard() {
                                     <span>{lead.company}</span>
                                   </div>
                                 )}
+                                <LeadSourceTag lead={lead} className="mt-0.5" />
                               </div>
 
                               <div className="flex items-center gap-1 shrink-0">

@@ -8,6 +8,7 @@ import {
   getEventCountdown,
   getNextAction,
 } from '../../utils/dealSignals';
+import { LeadSourceTag } from './LeadSourceTag';
 
 interface DealCardProps {
   lead: Lead;
@@ -75,6 +76,7 @@ function DealCardBase({ lead, isSelected, isDragging, onOpen, onChat, onDragStar
               {lead.company || lead.event_name}
             </div>
           )}
+          <LeadSourceTag lead={lead} />
         </div>
         {lead.phone && (
           <button

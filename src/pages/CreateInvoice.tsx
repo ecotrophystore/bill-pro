@@ -42,6 +42,9 @@ export default function CreateInvoice() {
   const [loadingData, setLoadingData] = useState(true);
   const { id } = useParams();
 
+  // A new pre-fill (e.g. from Bill Pro AI) while this form is already open must re-apply live, without a refresh.
+  const prefillKey = location.state?.prefillData ? location.key : '';
+
   useEffect(() => {
     async function fetchData() {
       if (!db) return;
@@ -138,7 +141,7 @@ export default function CreateInvoice() {
       }
     }
     fetchData();
-  }, [id, companySettings?.invoice_prefix, companySettings?.invoice_format, companySettings?.invoice_year, companySettings?.invoice_next_number]);
+  }, [id, prefillKey, companySettings?.invoice_prefix, companySettings?.invoice_format, companySettings?.invoice_year, companySettings?.invoice_next_number]);
 
   useEffect(() => {
     if (location.state?.voiceData && !loadingData && !id && customers.length > 0) {

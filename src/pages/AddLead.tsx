@@ -9,6 +9,7 @@ import { classifyLeadPipeline } from '../utils/pipelineClassifier';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchTeamUsersForAssignment, resolveLeadAssignment } from '../services/leadAssignmentService';
 import { isAdminUser } from '../utils/leadVisibility';
+import { autopilotFieldClass, cleanAmount, cleanNumber, cleanPhone, toDisplayDate, useFormAutopilot } from '../services/formAutopilot';
 
 export default function AddLead() {
   const locationState = useLocation();
@@ -43,6 +44,24 @@ export default function AddLead() {
   const { dbUser } = useAuth();
   const isAdmin = isAdminUser(dbUser);
 
+  // Bill Pro AI fills this form on screen (voice or chat); the user reviews and presses Save.
+  const autopilot = useFormAutopilot('lead', {
+    name: { set: setName },
+    company: { set: setCompany },
+    phone: { set: setPhone, format: cleanPhone },
+    email: { set: setEmail, format: (v) => v.replace(/\s+/g, '').toLowerCase() },
+    quantity: { set: setRequiredQuantity, format: cleanNumber, instant: true },
+    value: { set: setOrderValue, format: cleanAmount, instant: true },
+    event_name: { set: setEventName },
+    event_date: { set: setEventDate, format: toDisplayDate },
+    delivery_date: { set: setDeliveryDate, format: toDisplayDate },
+    trophy_size: { set: setTrophySize },
+    location: { set: setLocation },
+    design_notes: { set: setDesignNotes },
+    requirement: { set: setMessage },
+  });
+  const ap = (key: string) => autopilotFieldClass(autopilot, key);
+
   useEffect(() => {
     fetchTeamUsersForAssignment()
       .then(setTeamUsers)
@@ -57,21 +76,15 @@ export default function AddLead() {
       (snapshot) => {
         if (!snapshot.empty) {
           const loaded = snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as Pipeline));
-          const merged = [...loaded];
-          DEFAULT_QUANTITY_PIPELINES.forEach((def) => {
-            const hasMatch = loaded.some(p => {
-              if (p.id === def.id) return true;
-              const pName = p.name.toLowerCase();
-              if (def.id === 'unclassified' && (pName.includes('unclassified') || pName.includes('pending'))) return true;
-              if (def.id === 'small_order' && pName.includes('small')) return true;
-              if (def.id === 'regular_order' && pName.includes('regular')) return true;
-              if (def.id === 'bulk_order' && pName.includes('bulk')) return true;
-              return pName === def.name.toLowerCase().trim();
-            });
-            if (!hasMatch) {
-              merged.push(def);
-            }
-          });
+          // Leads are added to sales pipelines only, and only to ones the team actually created
+          // (no code-only "Bulk Order" / "Unclassified" tabs; design & production are team boards).
+          const merged = loaded.filter(
+            (p) =>
+              p.id !== 'design_pipeline' &&
+              p.id !== 'production_pipeline' &&
+              p.pipeline_type !== 'design' &&
+              p.pipeline_type !== 'production'
+          );
           setPipelines(merged);
         } else {
           setPipelines(DEFAULT_QUANTITY_PIPELINES);
@@ -296,6 +309,26 @@ export default function AddLead() {
         </div>
       )}
 
+      {autopilot.note && (
+        <div
+          role="status"
+          className="sticky top-2 z-20 p-3 rounded-xl bg-primary/10 border border-primary/30 text-xs text-primary-dark flex items-center justify-between gap-2 shadow-sm"
+        >
+          <div className="flex items-center gap-2">
+            {autopilot.running ? <Loader2 size={16} className="animate-spin text-primary shrink-0" /> : <Sparkles size={16} className="text-primary shrink-0" />}
+            <span>
+              <strong>{autopilot.running ? 'Bill Pro AI is filling this form…' : 'Bill Pro AI filled this form.'}</strong>{' '}
+              {autopilot.running ? '' : 'Check the details, then press Create Customer Lead. Nothing is saved until you do.'}
+            </span>
+          </div>
+          {!autopilot.running && (
+            <button type="button" onClick={autopilot.dismiss} className="text-[10px] underline font-bold shrink-0">
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="neo-card space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           {/* Customer Basic Info */}
@@ -304,7 +337,8 @@ export default function AddLead() {
               Customer Name <span className="text-rose-500">*</span>
             </label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="name"
+              className={`neo-input w-full${ap('name')}`}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Karthik Raja"
@@ -315,7 +349,8 @@ export default function AddLead() {
           <div className="space-y-1.5">
             <label className="block font-bold text-primary-dark">Company / Organization</label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="company"
+              className={`neo-input w-full${ap('company')}`}
               value={company}
               onChange={(e) => setCompany(e.target.value)}
               placeholder="e.g. Rotary Club / ABC Tech"
@@ -327,7 +362,8 @@ export default function AddLead() {
               Phone Number <span className="text-rose-500">*</span>
             </label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="phone"
+              className={`neo-input w-full${ap('phone')}`}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="e.g. 9876543210"
@@ -338,7 +374,8 @@ export default function AddLead() {
           <div className="space-y-1.5">
             <label className="block font-bold text-primary-dark">Email Address</label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="email"
+              className={`neo-input w-full${ap('email')}`}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="e.g. karthik@example.com"
@@ -352,7 +389,8 @@ export default function AddLead() {
             </label>
             <input
               type="number"
-              className="neo-input w-full font-bold text-emerald-900 border-emerald-300"
+              data-autopilot-field="quantity"
+              className={`neo-input w-full font-bold text-emerald-900 border-emerald-300${ap('quantity')}`}
               value={requiredQuantity}
               onChange={(e) => setRequiredQuantity(e.target.value)}
               placeholder="e.g. 50 (determines Small/Regular/Bulk pipeline)"
@@ -364,7 +402,8 @@ export default function AddLead() {
             <label className="block font-bold text-emerald-800">Estimated Order Value (₹)</label>
             <input
               type="number"
-              className="neo-input w-full font-bold text-emerald-900"
+              data-autopilot-field="value"
+              className={`neo-input w-full font-bold text-emerald-900${ap('value')}`}
               value={orderValue}
               onChange={(e) => setOrderValue(e.target.value)}
               placeholder="e.g. 35000"
@@ -374,7 +413,8 @@ export default function AddLead() {
           <div className="space-y-1.5">
             <label className="block font-bold text-primary-dark">Event Name</label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="event_name"
+              className={`neo-input w-full${ap('event_name')}`}
               value={eventName}
               onChange={(e) => setEventName(e.target.value)}
               placeholder="e.g. Annual Sports Meet 2026"
@@ -384,7 +424,8 @@ export default function AddLead() {
           <div className="space-y-1.5">
             <label className="block font-bold text-primary-dark">Event Date</label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="event_date"
+              className={`neo-input w-full${ap('event_date')}`}
               value={eventDate}
               onChange={(e) => setEventDate(e.target.value)}
               placeholder="e.g. 24 Oct 2026"
@@ -394,7 +435,8 @@ export default function AddLead() {
           <div className="space-y-1.5">
             <label className="block font-bold text-primary-dark">Delivery Deadline</label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="delivery_date"
+              className={`neo-input w-full${ap('delivery_date')}`}
               value={deliveryDate}
               onChange={(e) => setDeliveryDate(e.target.value)}
               placeholder="e.g. 20 Oct 2026"
@@ -404,7 +446,8 @@ export default function AddLead() {
           <div className="space-y-1.5">
             <label className="block font-bold text-primary-dark">Trophy Size / Specs</label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="trophy_size"
+              className={`neo-input w-full${ap('trophy_size')}`}
               value={trophySize}
               onChange={(e) => setTrophySize(e.target.value)}
               placeholder="e.g. 8 inch Wooden / Metal"
@@ -492,7 +535,8 @@ export default function AddLead() {
           <div className="space-y-1.5 md:col-span-2">
             <label className="block font-bold text-primary-dark">Engraving Text / Design Notes (Optional)</label>
             <textarea
-              className="neo-input w-full min-h-[60px] resize-y text-xs"
+              data-autopilot-field="design_notes"
+              className={`neo-input w-full min-h-[60px] resize-y text-xs${ap('design_notes')}`}
               value={designNotes}
               onChange={(e) => setDesignNotes(e.target.value)}
               placeholder="Customer award wording, recipient names, or special fabrication instructions..."
@@ -502,7 +546,8 @@ export default function AddLead() {
           <div className="space-y-1.5">
             <label className="block font-bold text-primary-dark">Location / Delivery City</label>
             <input
-              className="neo-input w-full"
+              data-autopilot-field="location"
+              className={`neo-input w-full${ap('location')}`}
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="e.g. Chennai / Bangalore"
@@ -534,7 +579,8 @@ export default function AddLead() {
         <div className="space-y-1.5 text-xs">
           <label className="block font-bold text-primary-dark">Initial Requirement Notes / Message</label>
           <textarea
-            className="neo-input w-full min-h-[80px]"
+            data-autopilot-field="requirement"
+            className={`neo-input w-full min-h-[80px]${ap('requirement')}`}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="e.g. Customer requested customized wooden award trophies with gold engraving."

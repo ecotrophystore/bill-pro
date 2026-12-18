@@ -2,7 +2,7 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
-import { getFunctions, type Functions } from 'firebase/functions';
+import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -28,6 +28,11 @@ if (!isAnyConfigMissing) {
     db = getFirestore(app);
     storage = getStorage(app);
     functions = getFunctions(app, 'asia-south1');
+    // Local testing of Cloud Functions (e.g. the Bill Pro agent) without deploying:
+    // set VITE_USE_FUNCTIONS_EMULATOR=1 and run `firebase emulators:start --only functions`.
+    if (import.meta.env.DEV && import.meta.env.VITE_USE_FUNCTIONS_EMULATOR === '1') {
+      connectFunctionsEmulator(functions, '127.0.0.1', Number(import.meta.env.VITE_FUNCTIONS_EMULATOR_PORT) || 5005);
+    }
   } catch (error) {
     console.error("Firebase initialization failed:", error);
   }

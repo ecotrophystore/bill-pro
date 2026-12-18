@@ -1,12 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { getFunctions, httpsCallable } from 'firebase/functions';
-import { app } from '../lib/firebase';
 import { useAuth } from './AuthContext';
-import { useNavigate } from 'react-router-dom';
-import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { BillProSpeechEngine } from '../services/billProSpeechEngine';
-import { BillProInputEngine } from '../services/billProInputEngine';
+import { BillProInputEngine, type VoicePhase } from '../services/billProInputEngine';
 import {
     type AiChatMessage,
     type AiChatSession,
@@ -18,10 +14,18 @@ import {
     deleteFirestoreSession,
     clearAllFirestoreSessions
 } from '../services/aiChatHistoryService';
-import { getLiveBusinessSnapshot, askBillProAi, executeClientSideAction } from '../services/billProAiBrain';
+import {
+    isAgentUnavailable,
+    runBillProAgent,
+    undoBillProAgentAction,
+    type AgentRequest,
+    type AgentResult,
+    type AgentStepView,
+} from '../services/billProAgentClient';
+import toast from 'react-hot-toast';
+import { requestFormFill } from '../services/formAutopilot';
 
 type DeviceClass = 'Class_A' | 'Class_B' | 'Class_C';
-type InteractionMode = 'voice' | 'text' | 'both';
 
 interface DeviceCapabilities {
     deviceClass: DeviceClass;
@@ -30,21 +34,10 @@ interface DeviceCapabilities {
     hasDisplay: boolean;
 }
 
-interface PendingAction {
-    id: string;
-    toolName: string;
-    args: any;
-    summary: string;
-}
-
 interface AiContextType {
     isOpen: boolean;
     setIsOpen: (isOpen: boolean) => void;
     toggleAi: () => void;
-
-    // UI/UX Mode
-    interactionMode: InteractionMode;
-    setInteractionMode: (mode: InteractionMode) => void;
 
     // Core states
     status: 'disconnected' | 'connecting' | 'idle' | 'listening' | 'understanding' | 'working' | 'waiting_for_confirmation' | 'speaking' | 'error';
@@ -53,26 +46,34 @@ interface AiContextType {
     // Rive Avatar states
     avatarState: 'idle' | 'thinking' | 'warning' | 'celebrating';
     severity: 'LOW' | 'MEDIUM' | 'HIGH';
-    volumeLevel: number; // 0-100 for lip sync
 
     // Data tracking
     transcript: string;
     setTranscript: (text: string) => void;
     aiResponse: string;
     setAiResponse: (text: string) => void;
-    pendingAction: PendingAction | null;
 
     // Device & Architecture hooks
     capabilities: DeviceCapabilities | null;
-    activeAuditThread: any | null;
 
     // Methods
-    confirmAction: () => void;
-    cancelAction: () => void;
     startSession: () => Promise<void>;
     stopSession: () => void;
+    /** Voice conversation on: it listens, shows your words as you speak, and reads replies aloud. */
+    voiceOn: boolean;
+    toggleVoice: () => void;
+    /** Words heard so far while you are speaking (before the request is sent). */
+    liveTranscript: string;
+    /** waiting for you → hearing you → writing down what you said. */
+    voicePhase: VoicePhase;
+    /** Why voice stopped (mic blocked, unsupported browser…), shown in the chat panel. */
+    voiceError: string | null;
     sendText: (text: string) => void;
-    dispatchAudit: (fieldId: string, payload: any) => Promise<void>;
+
+    // Bill Pro agent (Claude): approvals & undo for the steps it takes
+    agentBusy: boolean;
+    respondToAgentApproval: (messageId: string, decision: 'approve' | 'deny') => void;
+    undoAgentStep: (messageId: string, stepId: string) => void;
 
     // Message & Session History (ChatGPT-style)
     messages: AiChatMessage[];
@@ -88,23 +89,36 @@ interface AiContextType {
     toggleHistory: () => void;
 }
 
+/**
+ * Reads a short spoken answer to an Approve card: "approve", "yes go ahead", "confirm", "sari" → approve;
+ * "cancel", "no", "don't", "vendam" → cancel. Anything longer or unclear → null (treated as a new request).
+ */
+function spokenApprovalDecision(text: string): 'approve' | 'deny' | null {
+    const t = text.toLowerCase().replace(/[^a-z\s\u0B80-\u0BFF]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t || t.split(' ').length > 5) return null;
+    if (/\b(cancel|no|nope|don ?t|do not|stop|wait|vendam|venam|venda|illa)\b|வேண்டாம்|இல்லை/.test(t)) return 'deny';
+    if (/\b(approve|approved|yes|yeah|yep|confirm|ok|okay|go ahead|do it|proceed|sure|sari|seri|aama|podu)\b|சரி|ஆமா/.test(t)) return 'approve';
+    return null;
+}
+
 const AiContext = createContext<AiContextType | undefined>(undefined);
 
 export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     // UI toggles
     const [isOpen, setIsOpen] = useState(false);
-    const [interactionMode, setInteractionMode] = useState<InteractionMode>('both');
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
     // Unified State Management
     const [status, setStatus] = useState<AiContextType['status']>('disconnected');
     const [avatarState, setAvatarState] = useState<AiContextType['avatarState']>('idle');
     const [severity, setSeverity] = useState<AiContextType['severity']>('LOW');
-    const [volumeLevel, setVolumeLevel] = useState(0);
+    const [voiceOn, setVoiceOn] = useState(false);
+    const [liveTranscript, setLiveTranscript] = useState('');
+    const [voicePhase, setVoicePhase] = useState<VoicePhase>('waiting');
+    const [voiceError, setVoiceError] = useState<string | null>(null);
 
     const [transcript, setTranscript] = useState('');
     const [aiResponse, setAiResponse] = useState('');
-    const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 
     // ChatGPT Sessions & Messages
     const [sessions, setSessions] = useState<AiChatSession[]>([]);
@@ -118,10 +132,20 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     // Cross-Device Architecture 
     const [capabilities, setCapabilities] = useState<DeviceCapabilities | null>(null);
-    const [activeAuditThread, setActiveAuditThread] = useState<any | null>(null);
 
-    const { user, dbUser } = useAuth();
+    const { user } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    const [agentBusy, setAgentBusy] = useState(false);
+    // Refs so the voice loop (whose callback is created once per listen) always sees the latest values.
+    const locationRef = useRef(location);
+    locationRef.current = location;
+    const agentBusyRef = useRef(false);
+    /** Reply message whose Approve card is waiting, so it can be answered by voice. */
+    const pendingApprovalIdRef = useRef<string | null>(null);
+    const voiceSessionRef = useRef(false);
+    const sendTextRef = useRef<(text: string) => void>(() => undefined);
+    const respondToApprovalRef = useRef<(messageId: string, decision: 'approve' | 'deny') => void>(() => undefined);
 
     // Engine Refs
     const speechEngineRef = useRef<BillProSpeechEngine | null>(null);
@@ -233,8 +257,9 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }, [sessions, activeSessionId]);
 
     // Helper: append a message to active session (or create a new session)
-    const appendMessage = useCallback((msg: { type: 'user' | 'ai'; text: string }) => {
+    const appendMessage = useCallback((msg: { type: 'user' | 'ai'; text: string } & Partial<Pick<AiChatMessage, 'steps' | 'approval' | 'working'>>): string => {
         const chatMsg: AiChatMessage = {
+            ...msg,
             id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
             type: msg.type,
             text: msg.text,
@@ -261,7 +286,8 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 updatedSessions = [...prevSessions];
                 updatedSessions[sessionIndex] = targetSession;
             } else {
-                const newId = 'session_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+                // Reuse an id chosen up front (the agent needs it before this updater runs)
+                const newId = currentId || 'session_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
                 activeSessionIdRef.current = newId;
                 setActiveSessionId(newId);
 
@@ -282,6 +308,25 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         });
 
         setMessages(prev => [...prev, chatMsg]);
+        return chatMsg.id;
+    }, [user?.uid]);
+
+    /** Update one message in place (live agent steps, approval state, final text). */
+    const patchMessage = useCallback((messageId: string, patch: (m: AiChatMessage) => AiChatMessage) => {
+        setMessages(prev => prev.map(m => (m.id === messageId ? patch(m) : m)));
+        setSessions(prevSessions => {
+            const currentId = activeSessionIdRef.current;
+            const idx = prevSessions.findIndex(s => s.id === currentId);
+            if (idx < 0) return prevSessions;
+            const existing = prevSessions[idx];
+            if (!existing.messages.some(m => m.id === messageId)) return prevSessions;
+            const updated = { ...existing, updatedAt: Date.now(), messages: existing.messages.map(m => (m.id === messageId ? patch(m) : m)) };
+            const next = [...prevSessions];
+            next[idx] = updated;
+            saveLocalSessions(next, user?.uid);
+            if (!updated.messages.some(m => m.working)) syncSessionToFirestore(updated, user?.uid);
+            return next;
+        });
     }, [user?.uid]);
 
     // Session controls
@@ -291,7 +336,6 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         setMessages([]);
         setAiResponse('');
         setTranscript('');
-        setPendingAction(null);
     }, []);
 
     const selectSession = useCallback((sessionId: string) => {
@@ -327,297 +371,232 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         startNewChat();
     }, [user?.uid, startNewChat]);
 
-    // Helper to conditionally speak based on interaction mode
-    const conditionalSpeak = (text: string) => {
-        if (interactionMode === 'voice' || interactionMode === 'both') {
-            setStatus('speaking');
-            speechEngineRef.current?.speak(text, (volData) => {
-                setVolumeLevel(volData.audioVolume);
-                if (!volData.isSpeaking) {
-                    setAvatarState('idle');
-                    setStatus('idle');
-                    // Restart listening if mode is voice
-                    if (interactionMode === 'voice' || interactionMode === 'both') {
-                        startListeningLoop();
-                    }
-                }
-            });
-        }
+    // ---- Voice conversation ---------------------------------------------------------------
+    // One chat for everything: what you say is written into the chat as you speak, the reply is
+    // shown in the chat and read aloud, then it listens again. Typing works at any time.
+
+    /** A finished spoken request: answers a waiting Approve card, or goes to the agent. */
+    const handleSpoken = (text: string) => {
+        const pendingId = pendingApprovalIdRef.current;
+        const decision = pendingId ? spokenApprovalDecision(text) : null;
+        if (pendingId && decision) respondToApprovalRef.current(pendingId, decision);
+        else sendTextRef.current(text);
     };
 
-    const startListeningLoop = () => {
-        if (!inputEngineRef.current) return;
-        if (interactionMode === 'voice' || interactionMode === 'both') {
-            inputEngineRef.current.listen((text, intent) => {
-                setTranscript(text);
-                if (intent.intent !== 'UNKNOWN') {
-                    // Local edge execution bypasses LLM
-                    console.log("Local execution intent:", intent);
-                    appendMessage({ type: 'user', text });
-                    setAiResponse(`Executed local command: ${intent.intent}`);
-                    appendMessage({ type: 'ai', text: `Executed local command: ${intent.intent}` });
-                } else {
-                    // Unknown command, send delta to API
-                    sendText(text);
-                }
-            }, (err) => {
-                if (err !== 'no-speech') {
-                    console.error("Listening error:", err);
-                }
-            });
-        }
+    const startListening = () => {
+        const engine = inputEngineRef.current;
+        if (!engine || !voiceSessionRef.current || agentBusyRef.current) return;
+        setStatus('listening');
+        void engine.listen({
+            onPhase: (phase) => {
+                setVoicePhase(phase);
+                if (phase === 'waiting') setLiveTranscript('');
+            },
+            onInterim: (heard) => setLiveTranscript(heard),
+            onFinal: (heard) => {
+                setLiveTranscript('');
+                setVoicePhase('waiting');
+                handleSpoken(heard);
+            },
+            onFatal: (message) => {
+                setVoiceError(message);
+                stopSessionRef.current();
+            },
+            onNotice: (message) => toast.error(message),
+        });
     };
 
-    // 3. Local STT & TTS Initialization
+    /** Reads a reply aloud while the voice conversation is on, then listens again. */
+    const speakReply = (text: string) => {
+        if (!voiceSessionRef.current) return;
+        inputEngineRef.current?.stop();
+        setStatus('speaking');
+        speechEngineRef.current?.speak(text, {
+            onDone: () => {
+                if (!voiceSessionRef.current) return;
+                setTimeout(() => startListening(), 250);
+            },
+        });
+    };
+
     const startSession = async () => {
-        if (!user || !dbUser || !capabilities) return;
-
-        setStatus('idle');
-        setAvatarState('idle');
-
-        if (!speechEngineRef.current) {
-            speechEngineRef.current = new BillProSpeechEngine();
-        }
+        if (!user) return;
+        if (!speechEngineRef.current) speechEngineRef.current = new BillProSpeechEngine();
         if (!inputEngineRef.current) {
             inputEngineRef.current = new BillProInputEngine();
-            inputEngineRef.current.setLanguage('en-IN');
         }
-
-        startListeningLoop();
+        setVoiceError(null);
+        setLiveTranscript('');
+        voiceSessionRef.current = true;
+        setVoiceOn(true);
+        if (agentBusyRef.current) setStatus('working'); // it starts listening once the reply is read
+        else startListening();
     };
 
     const stopSession = () => {
+        voiceSessionRef.current = false;
+        setVoiceOn(false);
+        setLiveTranscript('');
         speechEngineRef.current?.stop();
-        inputEngineRef.current?.stop();
-        setStatus('disconnected');
+        inputEngineRef.current?.release();
+        setVoicePhase('waiting');
+        setStatus(agentBusyRef.current ? 'working' : 'idle');
         setAvatarState('idle');
-        setVolumeLevel(0);
+    };
+    const stopSessionRef = useRef(stopSession);
+    stopSessionRef.current = stopSession;
+
+    const toggleVoice = () => {
+        if (voiceSessionRef.current) stopSession();
+        else void startSession();
     };
 
-    // 4. Centralized API Dispatcher
-    const dispatchAudit = async (fieldId: string, snapshotPayload: any) => {
-        if (!capabilities) return;
+    // ---- Bill Pro agent (Claude, runs in the billProAgent Cloud Function) -------------------
+
+    /** Applies the screens the agent asked to open (after it finished talking). */
+    const applyAgentUiActions = (result: AgentResult) => {
+        const action = result.uiActions?.[result.uiActions.length - 1];
+        if (!action) return;
+        setTimeout(() => {
+            if (action.type === 'fill_form') {
+                // Queue the on-screen fill first; the form picks it up when it mounts (or at once if open).
+                const st = (action.state || {}) as { form?: string; fields?: Record<string, unknown> };
+                if (st.form === 'lead') requestFormFill('lead', st.fields || {}, 'Filled from your request');
+                navigate(action.path);
+                // Step aside so the form is visible while it fills (voice keeps listening; the chat reopens from "Ask Bill Pro").
+                setIsOpen(false);
+                return;
+            }
+            navigate(action.path, action.state ? { state: action.state } : undefined);
+            // Let the user watch the invoice/quotation form fill in.
+            if (action.type === 'prefill_document') setIsOpen(false);
+        }, 400);
+    };
+
+    /** Merges a live step event into the reply's step list. */
+    const upsertStep = (steps: AgentStepView[] | undefined, step: AgentStepView): AgentStepView[] => {
+        const list = [...(steps || [])].filter(s => !(s.status === 'running' && s.tool === step.tool));
+        const i = list.findIndex(s => s.id === step.id);
+        if (i >= 0) list[i] = { ...list[i], ...step };
+        else list.push(step);
+        return list;
+    };
+
+    /** One agent turn: a new message or the answer to an Approve card. */
+    const runAgentTurn = async (req: Omit<AgentRequest, 'sessionId' | 'pageContext'>, replyMessageId: string): Promise<void> => {
+        if (!activeSessionIdRef.current) {
+            const newId = 'session_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+            activeSessionIdRef.current = newId;
+            setActiveSessionId(newId);
+        }
+        const loc = locationRef.current;
+        const leadMatch = loc.pathname.match(/^\/leads\/([^/]+)$/);
+        agentBusyRef.current = true;
+        setAgentBusy(true);
         setStatus('working');
         setAvatarState('thinking');
-
-        // Stop listening while thinking
+        // Don't listen while working, or the mic picks up the spoken reply.
         inputEngineRef.current?.stop();
-
+        setLiveTranscript('');
+        const resumeListening = () => {
+            if (voiceSessionRef.current) setTimeout(() => startListening(), 300);
+        };
         try {
-            const queryText = snapshotPayload?.query || '';
-            const liveSnapshot = await getLiveBusinessSnapshot();
-
-            let responseText = '';
-            let parsedObj: any = null;
-            let gatewaySucceeded = false;
-
-            // 1. Attempt Cloud Function Gateway
-            try {
-                const functions = getFunctions(app, 'us-central1');
-                const gateway = httpsCallable(functions, 'executeBillProAgentTask');
-
-                const promptPayload = JSON.stringify({
-                    meta: {
-                        deviceClass: capabilities.deviceClass,
-                        timestamp: new Date().toISOString()
+            const result = await runBillProAgent(
+                {
+                    ...req,
+                    sessionId: activeSessionIdRef.current!,
+                    pageContext: {
+                        path: loc.pathname + loc.search,
+                        title: document.title,
+                        ...(leadMatch && leadMatch[1] !== 'new' ? { leadId: leadMatch[1] } : {}),
                     },
-                    event: {
-                        trigger: "onBlur",
-                        fieldId: fieldId,
-                        action: "PATCH_DELTA"
-                    },
-                    snapshot: {
-                        ...snapshotPayload,
-                        liveSnapshot
-                    }
-                });
-
-                const response = await gateway({ promptPayload });
-                const data = response.data as any;
-
-                if (data?.success && data?.text) {
-                    try {
-                        parsedObj = JSON.parse(data.text);
-                    } catch (e) { }
-
-                    const msg = (parsedObj?.message || data.text || '').toLowerCase();
-                    // If cloud function replied with an excuse or disclaimer like "doesn't currently support", let client AI Brain handle it with exact live financial data!
-                    if (
-                        !msg.includes("don't have a way") &&
-                        !msg.includes("can't tell you the total count") &&
-                        !msg.includes("doesn't currently support") &&
-                        !msg.includes("does not support") &&
-                        !msg.includes("not currently support")
-                    ) {
-                        responseText = parsedObj?.message || data.text;
-                        gatewaySucceeded = true;
+                },
+                (event) => {
+                    if (event.type === 'progress') {
+                        patchMessage(replyMessageId, m => ({ ...m, steps: [...(m.steps || []).filter(s => s.status !== 'running'), { id: `run_${Date.now()}`, tool: event.tool, label: event.label, status: 'running' }] }));
+                    } else if (event.type === 'step' || event.type === 'approval') {
+                        patchMessage(replyMessageId, m => ({ ...m, steps: upsertStep(m.steps, event.step) }));
                     }
                 }
-            } catch (gwError) {
-                console.warn("Cloud function gateway bypassed, running Client AI Brain:", gwError);
+            );
+
+            const text = result.text || (result.status === 'needs_approval' ? 'I need your OK before I do this:' : 'Done.');
+            patchMessage(replyMessageId, m => ({
+                ...m,
+                working: false,
+                text,
+                steps: [...(m.steps || []).filter(s => s.status !== 'running' && !result.steps.some(r => r.id === s.id)), ...result.steps],
+                ...(result.approval ? { approval: { summary: result.approval.summary, state: 'pending' as const } } : {}),
+            }));
+            setAiResponse(text);
+            if (result.status === 'needs_approval') {
+                pendingApprovalIdRef.current = replyMessageId;
+                setStatus('waiting_for_confirmation');
+                setAvatarState('warning');
+                speakReply(`${result.approval?.summary || text} Say approve, or cancel.`);
+            } else {
+                setStatus(result.status === 'error' ? 'error' : 'idle');
+                setAvatarState(result.status === 'error' ? 'warning' : 'idle');
+                if (result.status !== 'error') speakReply(text);
+                else resumeListening();
             }
-
-            // 2. Client AI Brain (Gemini + Live Snapshot + Deterministic fallback)
-            if (!gatewaySucceeded) {
-                const aiRes = await askBillProAi(queryText, liveSnapshot);
-                parsedObj = {
-                    action: aiRes.action,
-                    payload: aiRes.payload,
-                    target: aiRes.target,
-                    message: aiRes.message,
-                    spokenText: aiRes.spokenText
-                };
-                responseText = aiRes.message;
-            }
-
-            // 3. Execute Autonomous Business Actions
-            if (parsedObj && typeof parsedObj === 'object') {
-                if (parsedObj.action === "NAVIGATE" && parsedObj.target) {
-                    navigate(parsedObj.target);
-                    responseText = parsedObj.message || `Navigating to ${parsedObj.target}`;
-                } else if (parsedObj.action === "ADD_LEAD" && parsedObj.payload) {
-                    const res = await executeClientSideAction('ADD_LEAD', parsedObj.payload, navigate);
-                    responseText = parsedObj.message || res.message;
-                } else if (parsedObj.action === "ADD_PRODUCT" && parsedObj.payload) {
-                    const res = await executeClientSideAction('ADD_PRODUCT', parsedObj.payload, navigate);
-                    responseText = parsedObj.message || res.message;
-                } else if (parsedObj.action === "ADD_CUSTOMER" && parsedObj.payload) {
-                    const res = await executeClientSideAction('ADD_CUSTOMER', parsedObj.payload, navigate);
-                    responseText = parsedObj.message || res.message;
-                } else if (parsedObj.action === "ADD_EXPENSE" && parsedObj.payload) {
-                    const res = await executeClientSideAction('ADD_EXPENSE', parsedObj.payload, navigate);
-                    responseText = parsedObj.message || res.message;
-                } else if (parsedObj.action === "SAVE_BUDGET" && parsedObj.payload) {
-                    const res = await executeClientSideAction('SAVE_BUDGET', parsedObj.payload, navigate);
-                    responseText = parsedObj.message || res.message;
-                } else if ((parsedObj.action === "PREFILL_DOCUMENT" || parsedObj.action === "CREATE_QUOTATION" || parsedObj.action === "CREATE_INVOICE") && (parsedObj.target || parsedObj.payload)) {
-                    const target = parsedObj.target || (parsedObj.payload?.documentType === 'invoice' ? '/invoices/new' : '/quotations/new');
-                    navigate(target, { state: { prefillData: parsedObj.payload } });
-                    responseText = parsedObj.message || `Opening document form...`;
-                } else if (parsedObj.action === "MARK_PAID" && parsedObj.payload) {
-                    const { invoiceNumber, paymentMethod } = parsedObj.payload;
-                    const { getDocs, updateDoc, doc, Timestamp } = await import('firebase/firestore');
-                    try {
-                        const invSnap = await getDocs(collection(db, 'invoices'));
-                        const invoice = invSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).find((i: any) => i.number?.toString().includes(invoiceNumber) || i.invoice_number?.toString().includes(invoiceNumber));
-
-                        if (invoice) {
-                            await updateDoc(doc(db, 'invoices', invoice.id), {
-                                payment_status: 'paid',
-                                balance_amount: 0,
-                                amount_paid: invoice.total || invoice.grand_total
-                            });
-                            await addDoc(collection(db, 'payments'), {
-                                document_id: invoice.id,
-                                document_type: 'invoice',
-                                amount: invoice.balance_amount || invoice.total || invoice.grand_total,
-                                payment_method: paymentMethod || 'Cash',
-                                date: Timestamp.fromDate(new Date()),
-                                status: 'completed'
-                            });
-                            responseText = `Invoice ${invoice.number} has been marked as paid by ${paymentMethod || 'Cash'}.`;
-                        } else {
-                            responseText = `I couldn't find an invoice with number ${invoiceNumber}.`;
-                        }
-                    } catch (err) {
-                        console.error("Error marking paid:", err);
-                    }
-                } else if (parsedObj.action === "UPDATE_STOCK" && parsedObj.payload) {
-                    const { productSearch, quantityToAdd } = parsedObj.payload;
-                    const { getDocs, updateDoc, doc } = await import('firebase/firestore');
-                    try {
-                        const prodSnap = await getDocs(collection(db, 'products'));
-                        const product = prodSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).find((p: any) => p.name?.toLowerCase().includes(productSearch?.toLowerCase()));
-
-                        if (product) {
-                            const newQuantity = (product.stockQuantity || 0) + (parseInt(quantityToAdd) || 0);
-                            await updateDoc(doc(db, 'products', product.id), {
-                                stockQuantity: newQuantity
-                            });
-                            responseText = `Updated stock for ${product.name}. New total is ${newQuantity}.`;
-                        } else {
-                            responseText = `I couldn't find a product matching ${productSearch}.`;
-                        }
-                    } catch (err) {
-                        console.error("Error updating stock:", err);
-                    }
-                } else if (parsedObj.action === "DISPATCH" && parsedObj.payload) {
-                    const { customerSearch, documentType } = parsedObj.payload;
-                    const { getDocs } = await import('firebase/firestore');
-                    try {
-                        const customersSnap = await getDocs(collection(db, 'customers'));
-                        const customer = customersSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).find((c: any) => c.name.toLowerCase().includes((customerSearch || '').toLowerCase()));
-
-                        if (customer) {
-                            const collectionName = (documentType === 'invoice' || documentType === 'invoices') ? 'invoices' : 'quotations';
-                            const docsSnap = await getDocs(collection(db, collectionName));
-                            const docsList = docsSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).filter((d: any) => d.customer_id === customer.id);
-
-                            if (docsList.length > 0) {
-                                const latestDoc = docsList.sort((a: any, b: any) => b.created_at.toMillis() - a.created_at.toMillis())[0];
-                                const { downloadPDF } = await import('../utils/pdfGenerator');
-                                const settingsSnap = await getDocs(collection(db, 'settings'));
-                                const settings = settingsSnap.docs[0]?.data() as any;
-                                downloadPDF(latestDoc, customer.name, documentType === 'invoice' ? 'Invoice' : 'Quotation', 'share', settings);
-                                responseText = `I have opened the latest ${documentType} for ${customer.name} in WhatsApp!`;
-                            } else {
-                                responseText = `I couldn't find any ${documentType}s for ${customer.name}.`;
-                            }
-                        } else {
-                            responseText = `I couldn't find a customer matching ${customerSearch}.`;
-                        }
-                    } catch (err) {
-                        console.error("Error dispatching document:", err);
-                    }
-                }
-            }
-
-            setAiResponse(responseText);
-            appendMessage({ type: 'ai', text: responseText });
-            const speechText = parsedObj?.spokenText || responseText;
-            conditionalSpeak(speechText);
-
-        } catch (error) {
-            console.error("Audit dispatch failed:", error);
+            applyAgentUiActions(result);
+        } catch (err: any) {
+            console.error('Bill Pro agent failed:', err);
+            const msg = isAgentUnavailable(err)
+                ? "⚠️ I can't reach Bill Pro AI right now. Check your internet connection and try again."
+                : /credit balance/i.test(err?.message || '')
+                    ? '⚠️ Bill Pro AI is paused: its Claude API account has run out of credits. An admin needs to add credits in the Claude Console (Billing).'
+                    : err?.message ? `⚠️ ${err.message}` : '⚠️ Bill Pro AI could not finish that. Please try again.';
+            patchMessage(replyMessageId, m => ({ ...m, working: false, text: msg, steps: (m.steps || []).filter(s => s.status !== 'running') }));
             setStatus('error');
-            const errFallback = "I encountered an issue processing that. Please try again.";
-            setAiResponse(errFallback);
-            appendMessage({ type: 'ai', text: errFallback });
-            conditionalSpeak(errFallback);
+            setAvatarState('warning');
+            resumeListening();
         } finally {
-            if (status !== 'speaking') {
-                setStatus('idle');
-            }
+            agentBusyRef.current = false;
+            setAgentBusy(false);
+        }
+    };
+
+    const respondToAgentApproval = (messageId: string, decision: 'approve' | 'deny') => {
+        if (agentBusyRef.current) return;
+        if (pendingApprovalIdRef.current === messageId) pendingApprovalIdRef.current = null;
+        patchMessage(messageId, m => ({ ...m, approval: m.approval ? { ...m.approval, state: decision === 'approve' ? 'approved' : 'denied' } : m.approval }));
+        appendMessage({ type: 'user', text: decision === 'approve' ? 'Approve' : 'Cancel' });
+        const replyId = appendMessage({ type: 'ai', text: '', working: true, steps: [] });
+        void runAgentTurn({ approval: { decision } }, replyId);
+    };
+
+    const undoAgentStep = async (messageId: string, stepId: string) => {
+        const msg = messages.find(m => m.id === messageId);
+        const step = msg?.steps?.find(s => s.id === stepId);
+        if (!step?.undoId || step.undone) return;
+        try {
+            const res = await undoBillProAgentAction(step.undoId);
+            patchMessage(messageId, m => ({ ...m, steps: (m.steps || []).map(s => (s.id === stepId ? { ...s, undone: true } : s)) }));
+            toast.success(res);
+        } catch (err: any) {
+            toast.error(err?.message || 'Could not undo that change.');
         }
     };
 
     const sendText = (text: string) => {
+        if (agentBusyRef.current) return;
+        // Moving on without answering a waiting Approve card: the server treats it as declined.
+        if (pendingApprovalIdRef.current) {
+            const waitingId = pendingApprovalIdRef.current;
+            pendingApprovalIdRef.current = null;
+            patchMessage(waitingId, m => (m.approval?.state === 'pending' ? { ...m, approval: { ...m.approval, state: 'denied' } } : m));
+        }
         setTranscript(text);
         appendMessage({ type: 'user', text });
-        dispatchAudit('txt_global_input', { query: text });
+        const replyId = appendMessage({ type: 'ai', text: '', working: true, steps: [] });
+        void runAgentTurn({ message: text }, replyId);
     };
 
-    const confirmAction = async () => {
-        setPendingAction(null);
-    };
-
-    const cancelAction = () => {
-        setPendingAction(null);
-        setStatus('idle');
-        setAiResponse('Action cancelled.');
-        conditionalSpeak('Action cancelled.');
-    };
-
-    // Re-trigger listening if mode changes to include voice
-    useEffect(() => {
-        if (status === 'idle') {
-            if (interactionMode === 'voice' || interactionMode === 'both') {
-                startListeningLoop();
-            } else {
-                inputEngineRef.current?.stop();
-            }
-        }
-    }, [interactionMode]);
+    sendTextRef.current = sendText;
+    respondToApprovalRef.current = respondToAgentApproval;
 
     useEffect(() => {
         return () => stopSession();
@@ -626,15 +605,15 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     return (
         <AiContext.Provider value={{
             isOpen, setIsOpen, toggleAi,
-            interactionMode, setInteractionMode,
             status, setStatus,
-            avatarState, severity, volumeLevel,
+            avatarState, severity,
             transcript, setTranscript,
             aiResponse, setAiResponse,
             messages,
-            pendingAction, confirmAction, cancelAction,
+            agentBusy, respondToAgentApproval, undoAgentStep,
             startSession, stopSession, sendText,
-            capabilities, activeAuditThread, dispatchAudit,
+            voiceOn, toggleVoice, liveTranscript, voicePhase, voiceError,
+            capabilities,
             sessions, activeSessionId, activeSession,
             startNewChat, selectSession, deleteSession, clearAllHistory,
             isHistoryOpen, setIsHistoryOpen, toggleHistory

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Plus, Search, FileText, Download, Filter, Loader2, Trash2, Edit, ChevronDown, Share2 } from 'lucide-react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, FileText, Download, Loader2, Trash2, Edit, Share2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { db } from '../lib/firebase';
 import { collection, query, orderBy, onSnapshot, doc, getDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import type { Invoice, Customer } from '../types';
@@ -12,17 +12,35 @@ import jsPDF from 'jspdf';
 import { useSettings } from '../contexts/SettingsContext';
 import autoTable from 'jspdf-autotable';
 import ExportReportModal from '../components/Shared/ExportReportModal';
+import FilterBar from '../components/Shared/filters/FilterBar';
+import { BILL_SORT_OPTIONS, getBillDate, norm, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
+import { PAYMENT_FIELD, applyBillFilters, balanceOf, createdAtOf, formatINR, matchesPayment, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
+
+const INVOICE_STATUS_FIELD: FilterField = {
+  type: 'select',
+  key: 'status',
+  label: 'Bill status',
+  allLabel: 'Any bill status',
+  options: [
+    { value: 'finalized', label: 'Finalized' },
+    { value: 'draft', label: 'Draft' },
+    { value: 'cancelled', label: 'Cancelled' },
+    { value: 'not_cancelled', label: 'Not cancelled' },
+  ],
+};
+const AMOUNT_FIELD: FilterField = { type: 'amount', key: 'amount', label: 'Amount' };
+const INVOICE_QUICK_VIEWS: QuickView[] = [
+  { id: 'today', label: 'Today', params: { date: 'today' } },
+  { id: 'month', label: 'This month', params: { date: 'month' } },
+  { id: 'collect', label: 'Money to collect', params: { pay: 'due' } },
+  { id: 'collect_month', label: 'To collect · this month', params: { pay: 'due', date: 'month' } },
+  { id: 'cancelled', label: 'Cancelled', params: { status: 'cancelled' } },
+];
 
 export default function Invoices() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const queryParams = new URLSearchParams(location.search);
-  const initialSearch = queryParams.get('customer') || '';
-  
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [customers, setCustomers] = useState<Record<string, Customer>>({});
-  const [searchTerm, setSearchTerm] = useState(initialSearch);
-  const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [shareInvoice, setShareInvoice] = useState<Invoice | null>(null);
@@ -30,6 +48,31 @@ export default function Invoices() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const { settings } = useSettings();
+
+  const userNames = useUserNames();
+  const createdByField = useCreatedByField(invoices, userNames);
+  const filterFields: FilterField[] = useMemo(() => [PAYMENT_FIELD, INVOICE_STATUS_FIELD, AMOUNT_FIELD, createdByField], [createdByField]);
+  const filters = useListFilters({ fields: filterFields, defaultSort: 'date_desc', legacySearchKeys: ['customer'] });
+  const { values: filterValues, dateRange } = filters;
+
+  // Newest bill first by default: today's bills on top, yesterday's below.
+  const displayInvoices = useMemo(
+    () =>
+      applyBillFilters(invoices, filterValues, dateRange, {
+        date: (inv) => getBillDate(inv),
+        created: createdAtOf,
+        number: (inv) => inv.number || '',
+        amount: (inv) => Number(inv.grand_total) || 0,
+        searchText: (inv) => [customers[inv.customer_id]?.name, customers[inv.customer_id]?.phone, (inv as any).customer_name],
+        match: (inv, v) => {
+          if (!matchesPayment(inv.payment_status, v.pay)) return false;
+          if (v.status === 'not_cancelled' ? inv.status === 'cancelled' : v.status && norm(inv.status || 'finalized') !== v.status) return false;
+          if (v.by && inv.created_by !== v.by) return false;
+          return true;
+        },
+      }),
+    [invoices, customers, filterValues, dateRange],
+  );
 
   const getInvoiceDate = (inv: Invoice): Date => {
     const custom = (inv as any).custom_date || (inv as any).date;
@@ -144,9 +187,8 @@ export default function Invoices() {
   };
 
   const handleDownloadReport = (options: { type: 'month' | 'fy' | 'custom', format: 'excel' | 'pdf' | 'bulk_pdf', startDate?: Date, endDate?: Date }) => {
-    let filteredInvoices = invoices
-      .filter(inv => inv.number.toLowerCase().includes(searchTerm.toLowerCase()) || (customers[inv.customer_id]?.name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-      .filter(inv => statusFilter === 'all' || (inv.payment_status || 'unpaid') === statusFilter);
+    // Export starts from what the filter bar is showing, then applies the export period.
+    let filteredInvoices = displayInvoices;
 
     const now = new Date();
     filteredInvoices = filteredInvoices.filter(inv => {
@@ -242,9 +284,10 @@ export default function Invoices() {
     }
   };
 
-  const displayInvoices = invoices
-    .filter(inv => inv.number.toLowerCase().includes(searchTerm.toLowerCase()) || (customers[inv.customer_id]?.name || '').toLowerCase().includes(searchTerm.toLowerCase()))
-    .filter(inv => statusFilter === 'all' || (inv.payment_status || 'unpaid') === statusFilter);
+  const displayTotals = useMemo(
+    () => displayInvoices.reduce((acc, inv) => ({ total: acc.total + (Number(inv.grand_total) || 0), due: acc.due + balanceOf(inv) }), { total: 0, due: 0 }),
+    [displayInvoices],
+  );
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -271,31 +314,23 @@ export default function Invoices() {
         </div>
       </div>
 
-      <div className="neo-card p-4 flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" size={18} />
-          <input 
-            type="text" 
-            placeholder="Search by invoice number or customer..." 
-            className="neo-input w-full pl-10"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-        <div className="relative">
-          <select 
-            className="neo-btn w-full sm:w-auto !px-4 !pl-10 flex items-center gap-2 text-secondary appearance-none cursor-pointer bg-transparent"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="all">All Statuses</option>
-            <option value="paid">Paid</option>
-            <option value="partial">Partial</option>
-            <option value="unpaid">Unpaid</option>
-          </select>
-          <Filter size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none" />
-        </div>
-      </div>
+      <FilterBar
+        pageKey="invoices"
+        filters={filters}
+        fields={filterFields}
+        sortOptions={BILL_SORT_OPTIONS}
+        defaultSort="date_desc"
+        searchPlaceholder="Search invoice no., customer or phone…"
+        quickViews={INVOICE_QUICK_VIEWS}
+        summary={
+          loading ? null : (
+            <>
+              Showing {displayInvoices.length} of {invoices.length} · {formatINR(displayTotals.total)}
+              {displayTotals.due > 0 && <span className="text-orange-600"> · To collect {formatINR(displayTotals.due)}</span>}
+            </>
+          )
+        }
+      />
 
       <div className="neo-card overflow-hidden !p-0">
         <div className="overflow-x-auto">

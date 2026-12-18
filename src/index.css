@@ -162,3 +162,31 @@
 @media (prefers-reduced-motion: reduce) {
   .deal-panel-in { animation: none; }
 }
+
+/* Bill Pro AI voice line: bars that breathe while listening and move faster while speaking */
+@keyframes voice-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.voice-bars span {
+  display: block;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.35);
+  transform-origin: center;
+}
+.voice-bars[data-mode='listening'] span { animation: voice-bar 1.4s ease-in-out infinite; }
+.voice-bars[data-mode='speaking'] span { animation: voice-bar 0.6s ease-in-out infinite; }
+.voice-bars[data-mode='working'] span { animation: voice-bar 1s ease-in-out infinite; opacity: 0.6; }
+.voice-bars span:nth-child(2) { animation-delay: -0.2s !important; }
+.voice-bars span:nth-child(3) { animation-delay: -0.45s !important; }
+.voice-bars span:nth-child(4) { animation-delay: -0.1s !important; }
+.voice-bars span:nth-child(5) { animation-delay: -0.3s !important; }
+@keyframes caret-blink { 50% { opacity: 0; } }
+.live-caret { animation: caret-blink 1s step-end infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .voice-bars span, .live-caret { animation: none !important; }
+  .voice-bars span { transform: scaleY(0.6); }
+}
