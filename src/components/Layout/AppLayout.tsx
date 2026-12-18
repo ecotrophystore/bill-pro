@@ -107,6 +107,7 @@ const navCategories: NavCategory[] = [
       { path: '/proforma-invoices', label: 'Proforma Invoices', icon: FileText },
       { path: '/invoices', label: 'Invoices', icon: Receipt },
       { path: '/cash-memos', label: 'Cash Memos', icon: Banknote },
+      { path: '/payments', label: 'Payments Received', icon: Wallet },
       { path: '/purchases', label: 'Purchases', icon: ShoppingCart },
       { path: '/expense', label: 'Expense Tracking', icon: Wallet },
       { path: '/reconciliation', label: 'Reconciliation', icon: Building2 },

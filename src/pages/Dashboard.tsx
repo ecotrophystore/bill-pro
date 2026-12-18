@@ -39,6 +39,7 @@ import {
   defaultGranularityFor
 } from '../utils/dashboardMetrics';
 import { useAuth } from '../contexts/AuthContext';
+import { computeAdvancesHeld, computeCashReceived, normalizeReceipt, type Receipt } from '../utils/receipts';
 import { fetchScopedLeads, subscribeScopedLeads } from '../utils/leadVisibility';
 
 export default function Dashboard() {
@@ -53,6 +54,7 @@ export default function Dashboard() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [purchases, setPurchases] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date>(new Date());
@@ -120,6 +122,13 @@ export default function Dashboard() {
         console.warn("Proforma invoices sync notice:", err);
         checkAllLoaded();
       }
+    );
+
+    // C2. Sync money received (payments rows: advances, bill payments, unallocated)
+    const payUnsub = onSnapshot(
+      collection(db, 'payments'),
+      (snap) => setReceipts(snap.docs.map(d => normalizeReceipt({ id: d.id, ...d.data() }))),
+      (err) => console.warn("Payments sync notice:", err)
     );
 
     // D. Sync Quotations
@@ -202,6 +211,7 @@ export default function Dashboard() {
       invUnsub();
       memoUnsub();
       piUnsub();
+      payUnsub();
       qtnUnsub();
       leadUnsub();
       purchaseUnsub();
@@ -255,9 +265,21 @@ export default function Dashboard() {
     return getDateRangeBounds(dateFilter, customStart, customEnd);
   }, [dateFilter, customStart, customEnd]);
 
+  // Cash received = receipts by the day money came in + older bills' paid amounts
+  // that have no receipt row (see src/utils/receipts.ts). Advances are counted once.
+  const cashReceived = useMemo(
+    () => computeCashReceived({ receipts, invoices, cashMemos, proformas: proformaInvoices, bounds }),
+    [receipts, invoices, cashMemos, proformaInvoices, bounds]
+  );
+  const advancesHeld = useMemo(
+    () => computeAdvancesHeld(receipts, quotations, proformaInvoices),
+    [receipts, quotations, proformaInvoices]
+  );
+
   const metrics = useMemo(() => {
-    return calculateExecutiveMetrics(leads, invoices, cashMemos, proformaInvoices, bounds);
-  }, [leads, invoices, cashMemos, proformaInvoices, bounds]);
+    const base = calculateExecutiveMetrics(leads, invoices, cashMemos, proformaInvoices, bounds);
+    return { ...base, paymentsReceived: cashReceived.total };
+  }, [leads, invoices, cashMemos, proformaInvoices, bounds, cashReceived]);
 
   const salesTrends = useMemo(() => {
     return generateSalesTrends(invoices, cashMemos, bounds);
@@ -278,6 +300,10 @@ export default function Dashboard() {
 
   // Handle Card & Chart Drill-downs
   const handleDrillDown = (type: DrillDownType | string) => {
+    if (type === 'advances_held') {
+      navigate('/payments');
+      return;
+    }
     setDrillDownType(type);
     setIsDrillDownOpen(true);
   };
@@ -468,6 +494,7 @@ export default function Dashboard() {
           metrics={metrics}
           totalPurchases={purchaseExpenseResult.totalPurchases}
           totalExpenses={purchaseExpenseResult.totalExpenses}
+          advancesHeld={advancesHeld}
           onCardClick={handleDrillDown}
         />
       </section>

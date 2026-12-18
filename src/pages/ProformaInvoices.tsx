@@ -202,6 +202,9 @@ export default function ProformaInvoices() {
       customer_type: 'gst',
       grand_total: inv.grand_total,
       payment_status: inv.payment_status,
+      // Money already received on the proforma carries to the invoice (no longer forced to "paid").
+      advance_amount: Math.max(0, (Number(inv.grand_total) || 0) - balanceOf(inv)),
+      advance_is_receipt: false,
     });
   };
 

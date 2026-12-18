@@ -91,6 +91,7 @@ export const ROUTE_ACCESS_RULES: RouteRule[] = [
   { prefix: '/purchase-analytics', roles: ['admin', 'accounts'] },
   { prefix: '/reconciliation', roles: ['admin', 'accounts'] },
   { prefix: '/expense', roles: ['admin', 'hr', 'user', 'accounts'] },
+  { prefix: '/payments', roles: ['admin', 'sales', 'accounts'] },
 
   // Libraries & Reports
   { prefix: '/library/products', roles: ['admin', 'sales', 'user', 'accounts', 'design', 'production'] },
