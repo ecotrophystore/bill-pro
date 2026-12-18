@@ -66,6 +66,7 @@ import {
 import { ImageCropperModal } from '../components/ImageCropperModal';
 import { DuplicateBillModal, type DuplicateBillMatch } from '../components/Expense/DuplicateBillModal';
 import toast from 'react-hot-toast';
+import { getExpenseDate, toExpenseDateString } from '../utils/dashboardMetrics';
 
 interface ExpenseItem {
   id: string;
@@ -208,10 +209,14 @@ export default function ExpensePage() {
     // B. Sync expenses from `expenses` collection
     const expensesQuery = query(collection(db, 'expenses'), orderBy('date', 'desc'));
     const unsubExpenses = onSnapshot(expensesQuery, (snapshot) => {
-      const items = snapshot.docs.map(docSnap => ({
-        id: docSnap.id,
-        ...docSnap.data()
-      } as ExpenseItem));
+      const items = snapshot.docs.map(docSnap => {
+        const data = docSnap.data();
+        // Show every expense with a YYYY-MM-DD date (read only, nothing is written):
+        // old records may hold DD/MM/YYYY text or Excel serial numbers from imports.
+        const d = getExpenseDate(data);
+        const date = d ? toExpenseDateString(d) || '' : (typeof data.date === 'string' ? data.date : '');
+        return { id: docSnap.id, ...data, date } as ExpenseItem;
+      });
       setSavedExpenses(items);
       setLoadingExpenses(false);
     }, (err) => {
@@ -225,30 +230,8 @@ export default function ExpensePage() {
     };
   }, []);
 
-  // Auto-fix 2023 dates to 2026
-  useEffect(() => {
-    if (!db || savedExpenses.length === 0) return;
-    const fixDates = async () => {
-      let count = 0;
-      try {
-        const batch = writeBatch(db);
-        savedExpenses.forEach(expense => {
-          if (expense.date && expense.date.startsWith('2023')) {
-            const newDate = expense.date.replace('2023', '2026');
-            batch.update(doc(db, 'expenses', expense.id), { date: newDate });
-            count++;
-          }
-        });
-        if (count > 0) {
-          await batch.commit();
-          console.log(`Auto-fixed ${count} expense dates from 2023 to 2026.`);
-        }
-      } catch (err) {
-        console.warn("Failed to auto-fix dates:", err);
-      }
-    };
-    fixDates();
-  }, [savedExpenses]);
+  // (Removed: an "auto-fix 2023 → 2026" effect that wrote to Firestore every
+  // time this page opened. Dates are now normalised on read, below.)
 
   // Update opening cash in Firestore
   const handleSaveOpeningCash = async () => {
@@ -518,7 +501,7 @@ export default function ExpensePage() {
               
               return {
                 id: `csv-${Date.now()}-${idx}`,
-                date: row.Date || row.date || new Date().toISOString().split('T')[0],
+                date: toExpenseDateString(row.Date ?? row.date) || new Date().toISOString().split('T')[0],
                 member: row.Member || row.member || row.Name || row.name || 'Imported Member',
                 purpose: row.Purpose || row.purpose || row.Description || row.description || 'Imported Purpose',
                 requested: req,
@@ -542,7 +525,7 @@ export default function ExpensePage() {
           const data = new Uint8Array(e.target?.result as ArrayBuffer);
           const workbook = XLSX.read(data, { type: 'array' });
           const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-          const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+          const jsonData = XLSX.utils.sheet_to_json(firstSheet, { raw: true });
           
           const parsed = jsonData.map((row: any, idx) => {
             const req = parseFloat(row.Requested || row.requested || row.Amount || row.amount) || 0;
@@ -553,7 +536,7 @@ export default function ExpensePage() {
             
             return {
               id: `xlsx-${Date.now()}-${idx}`,
-              date: row.Date || row.date || new Date().toISOString().split('T')[0],
+              date: toExpenseDateString(row.Date ?? row.date) || new Date().toISOString().split('T')[0],
               member: row.Member || row.member || row.Name || row.name || 'Imported Member',
               purpose: row.Purpose || row.purpose || row.Description || row.description || 'Imported Purpose',
               requested: req,
@@ -595,7 +578,7 @@ export default function ExpensePage() {
 
               return {
                 id: `ocr-${Date.now()}-${idx}`,
-                date: item.date || new Date().toISOString().split('T')[0],
+                date: toExpenseDateString(item.date) || new Date().toISOString().split('T')[0],
                 member: item.vendor || item.member || 'Imported Vendor',
                 purpose: item.description || item.purpose || 'Parsed from AI',
                 requested: paid,
@@ -716,7 +699,7 @@ export default function ExpensePage() {
       for (const item of previewRows) {
         const newDocRef = doc(collection(db, 'expenses'));
         batch.set(newDocRef, {
-          date: item.date,
+          date: toExpenseDateString(item.date) || item.date,
           member: item.member,
           purpose: item.purpose,
           requested: item.requested,
@@ -775,7 +758,7 @@ export default function ExpensePage() {
       const nonGstAmount = editingExpense.taxStatus === 'Non-GST' ? paid : 0;
 
       await updateDoc(doc(db, 'expenses', editingExpense.id), {
-        date: editingExpense.date,
+        date: toExpenseDateString(editingExpense.date) || editingExpense.date,
         member: editingExpense.member,
         purpose: editingExpense.purpose,
         requested: requested,
@@ -842,7 +825,7 @@ export default function ExpensePage() {
       for (const item of legacyLocalExpenses) {
         const newDocRef = doc(collection(db, 'expenses'));
         batch.set(newDocRef, {
-          date: item.date || new Date().toISOString().split('T')[0],
+          date: toExpenseDateString(item.date) || new Date().toISOString().split('T')[0],
           member: item.member || 'Migrated Member',
           purpose: item.purpose || 'Migrated Purpose',
           requested: Number(item.requested || item.paid || 0),

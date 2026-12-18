@@ -35,7 +35,8 @@ import {
   generateLeadsByPipeline,
   generatePurchaseExpenseTrends,
   getDocAmount,
-  getItemDate
+  getItemDate,
+  defaultGranularityFor
 } from '../utils/dashboardMetrics';
 import { useAuth } from '../contexts/AuthContext';
 import { fetchScopedLeads, subscribeScopedLeads } from '../utils/leadVisibility';
@@ -272,7 +273,7 @@ export default function Dashboard() {
 
   // Purchases & Expenses Trends
   const purchaseExpenseResult = useMemo(() => {
-    return generatePurchaseExpenseTrends(purchases, expenses, bounds);
+    return generatePurchaseExpenseTrends(purchases, expenses, bounds, defaultGranularityFor(bounds));
   }, [purchases, expenses, bounds]);
 
   // Handle Card & Chart Drill-downs

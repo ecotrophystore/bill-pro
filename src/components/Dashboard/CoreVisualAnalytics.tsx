@@ -29,7 +29,7 @@ import {
   ArrowUpRight
 } from 'lucide-react';
 import type { PurchaseExpensePoint, TrendGranularity, DateRangeBounds } from '../../utils/dashboardMetrics';
-import { generatePurchaseExpenseTrends, getDateRangeBounds } from '../../utils/dashboardMetrics';
+import { generatePurchaseExpenseTrends, getDateRangeBounds, defaultGranularityFor } from '../../utils/dashboardMetrics';
 
 interface SalesTrendPoint {
   date: string;
@@ -103,16 +103,24 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
   const navigate = useNavigate();
 
   // Separate granularity and custom range states for Purchases Graph
-  const [purchaseGranularity, setPurchaseGranularity] = React.useState<TrendGranularity>('daily');
+  const [purchaseGranularity, setPurchaseGranularity] = React.useState<TrendGranularity>(() => defaultGranularityFor(globalBounds));
   const [purchaseCustomStart, setPurchaseCustomStart] = React.useState('');
   const [purchaseCustomEnd, setPurchaseCustomEnd] = React.useState('');
   const [showPurchaseCustom, setShowPurchaseCustom] = React.useState(false);
 
   // Separate granularity and custom range states for Expenses Graph
-  const [expenseGranularity, setExpenseGranularity] = React.useState<TrendGranularity>('daily');
+  const [expenseGranularity, setExpenseGranularity] = React.useState<TrendGranularity>(() => defaultGranularityFor(globalBounds));
   const [expenseCustomStart, setExpenseCustomStart] = React.useState('');
   const [expenseCustomEnd, setExpenseCustomEnd] = React.useState('');
   const [showExpenseCustom, setShowExpenseCustom] = React.useState(false);
+
+  // When the dashboard date filter changes, go back to the view that fits it:
+  // daily for short ranges, monthly for long ranges and "All time".
+  React.useEffect(() => {
+    const g = defaultGranularityFor(globalBounds);
+    setPurchaseGranularity(g);
+    setExpenseGranularity(g);
+  }, [globalBounds]);
 
   // Compute reactive Purchase trends if raw data provided, else fallback to passed trends
   const effectiveBounds = React.useMemo(() => {
