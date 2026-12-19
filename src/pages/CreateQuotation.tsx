@@ -5,6 +5,7 @@ import { db, auth, functions } from '../lib/firebase';
 import { collection, getDocs, doc, getDoc, updateDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import type { Customer, Product, LineItem, DocumentVersion } from '../types';
+import { findCustomer, findOrCreateCustomer } from '../services/customerLink';
 import SearchableAutocomplete from '../components/Billing/SearchableAutocomplete';
 import { DiscountSelector } from '../components/Billing/DiscountSelector';
 import { UnitSelector } from '../components/Billing/UnitSelector';
@@ -29,6 +30,7 @@ export default function CreateQuotation() {
   const [customerGstin, setCustomerGstin] = useState('');
   const { settings: companySettings } = useSettings();
   const [hasAdvance, setHasAdvance] = useState(false);
+  const [savedStatus, setSavedStatus] = useState('');
 
   const [advanceAmount, setAdvanceAmount] = useState(0);
   const [advancePaymentMethod, setAdvancePaymentMethod] = useState('Cash');
@@ -100,6 +102,7 @@ export default function CreateQuotation() {
             const data = qDoc.data();
             const currentDocVer = data.version || 1;
             setDocVersion(currentDocVer);
+            setSavedStatus(String(data.status || 'draft'));
             if (data.lead_id) setLeadId(data.lead_id);
             if (data.customer_phone) setCustomerPhone(data.customer_phone);
 
@@ -208,9 +211,7 @@ export default function CreateQuotation() {
               setItems(newItems);
             }
           } else if (urlName) {
-            const matched = loadedCustomers.find(
-              c => c.name.toLowerCase() === urlName.toLowerCase() || (urlPhone && c.phone === urlPhone)
-            );
+            const matched = findCustomer(loadedCustomers, urlName, urlPhone || undefined);
             if (matched) {
               setSelectedCustomerId(matched.id);
               setSelectedCustomerName(matched.name);
@@ -470,10 +471,51 @@ export default function CreateQuotation() {
 
   const { enrichedItems, ...totals } = calculateTotals();
 
-  const handleSave = async (status: 'draft' | 'convert_requested' = 'draft', asNewVersion: boolean = false) => {
-    if (!selectedCustomerId || !auth?.currentUser) {
-      alert("Please select a customer and ensure you are logged in.");
+  /**
+   * Status to save: editing keeps Sent / Accepted / Rejected as they were (never back to Draft),
+   * and a recorded advance/payment means the customer accepted, so Draft or Sent becomes Accepted.
+   */
+  const statusToSave = (requested: 'draft' | 'convert_requested'): string => {
+    if (requested === 'convert_requested') return requested;
+    const kept = ['sent', 'accepted', 'rejected', 'expired', 'converted'].includes(savedStatus) ? savedStatus : 'draft';
+    const paid = hasAdvance && Number(advanceAmount) > 0;
+    return paid && (kept === 'draft' || kept === 'sent') ? 'accepted' : kept;
+  };
+
+  /** After a new quotation is saved, offer to send it on WhatsApp straight away (no download/upload). */
+  const finishAfterCreate = (newQuotationId?: string) => {
+    if (newQuotationId && window.confirm('Quotation saved. Send it to the customer on WhatsApp now?')) {
+      navigate(`/quotations?send=${encodeURIComponent(newQuotationId)}${leadId ? `&lead=${encodeURIComponent(leadId)}` : ''}`);
       return;
+    }
+    navigate(leadId ? `/leads/${leadId}` : '/quotations');
+  };
+
+  const handleSave = async (status: 'draft' | 'convert_requested' = 'draft', asNewVersion: boolean = false) => {
+    if (!auth?.currentUser) {
+      alert("Please make sure you are logged in.");
+      return;
+    }
+    if (!selectedCustomerId && !selectedCustomerName.trim()) {
+      alert("Please enter the customer's name.");
+      return;
+    }
+    // A customer typed in (or coming from a lead) is added to the Customer Library automatically.
+    let billCustomerId = selectedCustomerId;
+    let billCustomerName = selectedCustomerName;
+    if (!billCustomerId) {
+      try {
+        const resolved = await findOrCreateCustomer(customers, { name: selectedCustomerName, phone: customerPhone, address: customerAddress, gstin: customerGstin, gst: customerType === 'gst' });
+        billCustomerId = resolved.id;
+        billCustomerName = resolved.name;
+        setSelectedCustomerId(resolved.id);
+        setSelectedCustomerName(resolved.name);
+        if (resolved.created) setCustomers(prev => [...prev, resolved.customer]);
+      } catch (custErr) {
+        console.error('Could not add the customer to the library', custErr);
+        alert("Couldn't add this customer to the Customer Library. Please try again.");
+        return;
+      }
     }
 
     if (id) {
@@ -537,13 +579,13 @@ export default function CreateQuotation() {
           number: documentNumber || undefined,
           lead_id: leadId || undefined,
           customer_phone: customerPhone || undefined,
-          customer_id: selectedCustomerId || `new_${Date.now()}`,
-          customer_name: selectedCustomerName,
+          customer_id: billCustomerId,
+          customer_name: billCustomerName,
           customer_address: customerAddress,
           customer_state: customerState,
           customer_gstin: customerGstin,
           customer_type: customerType,
-          status: status,
+          status: statusToSave(status),
           is_igst: !isIntraState,
         };
 
@@ -609,14 +651,14 @@ export default function CreateQuotation() {
         versions: [initialVersion],
         number: documentNumber || undefined,
         lead_id: leadId || undefined,
-        customer_id: selectedCustomerId || `new_${Date.now()}`,
-        customer_name: selectedCustomerName,
+        customer_id: billCustomerId,
+        customer_name: billCustomerName,
         customer_phone: customerPhone || undefined,
         customer_address: customerAddress,
         customer_state: customerState,
         customer_gstin: customerGstin,
         customer_type: customerType,
-        status: status,
+        status: statusToSave(status),
         items: items,
         discount_percent: discountPercent,
         charge_amount: chargeAmount,
@@ -633,12 +675,8 @@ export default function CreateQuotation() {
         custom_date: quotationDate,
       };
 
-      await createQuotationFn({ quotationData });
-      if (leadId) {
-        navigate(`/leads/${leadId}`);
-      } else {
-        navigate('/quotations');
-      }
+      const created = await createQuotationFn({ quotationData });
+      finishAfterCreate((created.data as { quotationId?: string } | null)?.quotationId);
     } catch (error) {
       console.warn("Cloud function failed, attempting client-side save fallback:", error);
       try {
@@ -647,14 +685,14 @@ export default function CreateQuotation() {
           versions: [initialVersion],
           number: documentNumber || undefined,
           lead_id: leadId || undefined,
-          customer_id: selectedCustomerId || `new_${Date.now()}`,
-          customer_name: selectedCustomerName,
+          customer_id: billCustomerId,
+          customer_name: billCustomerName,
           customer_phone: customerPhone || undefined,
           customer_address: customerAddress,
           customer_state: customerState,
           customer_gstin: customerGstin,
           customer_type: customerType,
-          status: status,
+          status: statusToSave(status),
           items: items,
           discount_percent: discountPercent,
           charge_amount: chargeAmount,
@@ -671,12 +709,8 @@ export default function CreateQuotation() {
           custom_date: quotationDate,
         };
         const { clientCreateQuotation } = await import('../utils/clientBillingCreator');
-        await clientCreateQuotation(quotationData);
-        if (leadId) {
-          navigate(`/leads/${leadId}`);
-        } else {
-          navigate('/quotations');
-        }
+        const created = await clientCreateQuotation(quotationData);
+        finishAfterCreate(created?.quotationId);
       } catch (clientError) {
         console.error("Client-side fallback also failed:", clientError);
         alert("Failed to save quotation. Connection or Permission issue.");

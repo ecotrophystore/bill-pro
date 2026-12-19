@@ -2874,12 +2874,83 @@ export const onLeadCreated = onDocumentCreated("leads/{leadId}", async (event) =
     if (!leadData)
         return;
     try {
+        await ensureLeadCustomer(event.params.leadId, leadData);
+    }
+    catch (err) {
+        console.error("onLeadCreated customer link failed:", err);
+    }
+    try {
         await checkAndSendWelcomeMessage(event.params.leadId, leadData);
     }
     catch (err) {
         console.error("onLeadCreated welcome check failed:", err);
     }
 });
+/** Last 10 digits of a phone number, so "+91 94430 11122" and "9443011122" match. */
+function phoneKey(raw) {
+    const digits = String(raw || "").replace(/\D/g, "");
+    return digits.length >= 10 ? digits.slice(-10) : "";
+}
+/**
+ * Every lead (manual form, WhatsApp, Meta, AI agent, imports) gets a customer in the
+ * Customer Library, so quotations and bills never ask for the customer again.
+ * Re-uses an existing customer with the same phone (or the same name when there is no phone).
+ */
+async function ensureLeadCustomer(leadId, lead) {
+    const leadRef = db.collection("leads").doc(leadId);
+    const linkedId = String(lead.customer_id || lead.customerId || "");
+    if (linkedId) {
+        const linked = await db.collection("customers").doc(linkedId).get();
+        if (linked.exists) {
+            if (!lead.customer_id)
+                await leadRef.update({ customer_id: linkedId });
+            return;
+        }
+    }
+    const name = String(lead.name || lead.customer_name || "").trim();
+    const phone = String(lead.phone || lead.whatsapp_number || "").trim();
+    const key = phoneKey(phone);
+    if (!name && !key)
+        return;
+    let customerId = "";
+    if (key) {
+        const byKey = await db.collection("customers").where("phone_key", "==", key).limit(1).get();
+        if (!byKey.empty)
+            customerId = byKey.docs[0].id;
+    }
+    if (!customerId) {
+        const all = await db.collection("customers").select("name", "phone", "whatsapp_number").get();
+        const match = all.docs.find((d) => {
+            const c = d.data();
+            if (key)
+                return phoneKey(c.phone) === key || phoneKey(c.whatsapp_number) === key;
+            return String(c.name || "").trim().toLowerCase() === name.toLowerCase();
+        });
+        if (match) {
+            customerId = match.id;
+            if (key)
+                await match.ref.update({ phone_key: key });
+        }
+    }
+    if (!customerId) {
+        const ref = db.collection("customers").doc();
+        await ref.set({
+            id: ref.id,
+            name: name || "New Customer",
+            phone,
+            phone_key: key,
+            email: String(lead.email || "").trim(),
+            billing_address: String(lead.location || lead.city || lead.company || "").trim(),
+            type: "individual",
+            notes: `Created automatically from lead (${String(lead.source || "Manual")})`,
+            source_lead_id: leadId,
+            created_at: FieldValue.serverTimestamp(),
+        });
+        customerId = ref.id;
+        console.log(`[onLeadCreated] created customer ${customerId} for lead ${leadId}`);
+    }
+    await leadRef.update({ customer_id: customerId });
+}
 // ── Trigger: lead document updated (stage change / pipeline move) ─────────────
 export const onLeadUpdated = onDocumentUpdated({ document: "leads/{leadId}", secrets: [metaFbToken, waToken] }, async (event) => {
     const before = event.data?.before.data();

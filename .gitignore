@@ -56,3 +56,6 @@ electron/dist-server/
 serviceAccount*.json
 *.pem
 *.key
+
+# Silero VAD assets, copied from node_modules by scripts/copy-vad-assets.mjs
+public/vad/

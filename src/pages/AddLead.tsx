@@ -218,15 +218,8 @@ export default function AddLead() {
 
       const docRef = await addDoc(collection(db, 'leads'), newLeadData);
 
-      // Automatically add to Customer Library
-      await addDoc(collection(db, 'customers'), {
-        name: name.trim() || 'New Customer',
-        phone: phone.trim(),
-        email: email.trim(),
-        billing_address: location.trim(),
-        type: 'individual',
-        created_at: serverTimestamp()
-      });
+      // The Customer Library entry is created and linked on the server (onLeadCreated),
+      // re-using an existing customer with the same phone, so no duplicates.
 
       // Record activity
       await addDoc(collection(db, 'activities'), {

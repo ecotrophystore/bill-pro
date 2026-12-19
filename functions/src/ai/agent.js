@@ -16,7 +16,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "../config.js";
-import { apiToolDefinitions, roleAllowed, TOOL_BY_NAME } from "./agentTools.js";
+import { apiToolDefinitions, roleAllowed, TOOL_BY_NAME, PROTECTED_LABEL } from "./agentTools.js";
 import { undoAgentActionById } from "./leadWrites.js";
 const anthropicApiKey = defineSecret("ANTHROPIC_API_KEY");
 /** Switch to "claude-sonnet-5-5" if Haiku isn't sharp enough for real use. */
@@ -37,6 +37,7 @@ How you work:
 - Some actions (payments, expenses, stock, closing a deal as Won/Lost) pause for the user's approval automatically. Just call the tool; the app shows the Approve card.
 - You cannot send WhatsApp messages or emails. Use draft_whatsapp_message; the user presses Send.
 - Invoices and quotations are created by the user: use prefill_document to open a filled form.
+- When the user asks you to do something on the screen they're on (tick or untick, switch on or off, select an option, open a tab, type into a field, press a button), use operate_screen with the refs from "Controls on screen". Saving, sending, deleting and paying always wait for the user's OK (operate_screen asks for it); never claim it's done before they approve.
 - When the user gives details of a new lead or enquiry, use fill_lead_form: the Add Lead screen opens and fills while they watch, and they press Create Customer Lead. Don't use add_lead unless they ask to save it directly.
 - Voice requests arrive as speech-to-text: expect missing punctuation and mis-heard words, and read numbers sensibly ("fifty trophies" = 50, "35k" = 35000, "1.5 lakh" = 150000). Keep spoken replies to one or two short sentences.
 - If a tool returns an error, read it and fix your call or tell the user plainly what's blocking. Don't claim success unless the tool said ok.
@@ -107,7 +108,46 @@ function contextNote(actor, page) {
         parts.push(`They are on the ${page.path} screen${page.title ? ` ("${page.title}")` : ""}.`);
     if (page?.leadId)
         parts.push(`The lead open on screen has lead_id ${page.leadId}.`);
+    const controls = cleanControls(page?.controls);
+    if (controls.length) {
+        const list = controls.map((c) => {
+            const bits = [`${c.ref} ${c.kind} “${c.label}”`];
+            if (c.state)
+                bits.push(`[${c.state}]`);
+            if (c.options?.length)
+                bits.push(`options: ${c.options.join(" | ")}`);
+            if (c.disabled)
+                bits.push("[disabled]");
+            if (c.protected)
+                bits.push("[needs OK]");
+            return bits.join(" ");
+        });
+        parts.push(`Controls on screen (for operate_screen):\n${list.join("\n")}`);
+    }
     return parts.join(" ");
+}
+/** The browser's list of on-screen controls, trimmed and checked (it's untrusted input). */
+function cleanControls(raw) {
+    if (!Array.isArray(raw))
+        return [];
+    const str = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+    return raw.slice(0, 80).flatMap((c) => {
+        const ref = str(c?.ref, 24).replace(/[^A-Za-z0-9_]/g, "");
+        const label = str(c?.label, 50);
+        if (!ref || !label)
+            return [];
+        const control = { ref, kind: str(c?.kind, 10) || "button", label };
+        if (c?.state)
+            control.state = str(c.state, 40);
+        if (Array.isArray(c?.options))
+            control.options = c.options.slice(0, 12).map((o) => str(o, 30));
+        if (c?.disabled)
+            control.disabled = true;
+        // The label decides too, whatever the browser said.
+        if (c?.protected || ((control.kind === "button" || control.kind === "option") && PROTECTED_LABEL.test(label)))
+            control.protected = true;
+        return [control];
+    });
 }
 export const billProAgent = onCall({ region: "asia-south1", cors: true, secrets: [anthropicApiKey], timeoutSeconds: 180, memory: "512MiB" }, async (request, response) => {
     if (!request.auth)
@@ -133,7 +173,7 @@ export const billProAgent = onCall({ region: "asia-south1", cors: true, secrets:
         if (request.acceptsStreaming)
             response?.sendChunk(event);
     };
-    const ctx = { actor, sessionId };
+    const ctx = { actor, sessionId, screen: cleanControls(data.pageContext?.controls) };
     // ---- What starts this turn: a new message, or the answer to an Approve card
     if (data.approval) {
         if (!pending)
@@ -348,7 +388,7 @@ async function finishToolBatch(batch, decision, ctx, steps, uiActions, emit) {
         }
         emit({ type: "progress", tool: use.name, label: tool.describe(input) });
         try {
-            const out = await tool.run(input, ctx);
+            const out = await tool.run(input, { ...ctx, approved: isWaitingCall && decision === "approve" });
             const step = { id: use.id, tool: use.name, label: out.label, status: out.isError ? "error" : "done" };
             if (out.undoId)
                 step.undoId = out.undoId;

@@ -1,3 +1,4 @@
+import type { ScreenControl } from './screenControls';
 /**
  * Browser side of the Bill Pro agent (functions/src/ai/agent.ts).
  * Streams step events while Claude works, then returns the final reply.
@@ -17,7 +18,7 @@ export interface AgentStepView {
 }
 
 export interface AgentUiAction {
-  type: 'navigate' | 'prefill_document' | 'draft_whatsapp' | 'fill_form';
+  type: 'navigate' | 'prefill_document' | 'draft_whatsapp' | 'fill_form' | 'operate_screen';
   path: string;
   state?: Record<string, unknown>;
   label: string;
@@ -37,7 +38,7 @@ export interface AgentRequest {
   sessionId: string;
   message?: string;
   approval?: { decision: 'approve' | 'deny' };
-  pageContext?: { path?: string; title?: string; leadId?: string };
+  pageContext?: { path?: string; title?: string; leadId?: string; controls?: ScreenControl[] };
 }
 
 export type AgentEvent =

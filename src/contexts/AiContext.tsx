@@ -1,3 +1,4 @@
+import { snapshotScreenControls, runScreenSteps, type ScreenStep } from '../services/screenControls';
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useAuth } from './AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -62,6 +63,11 @@ interface AiContextType {
     /** Voice conversation on: it listens, shows your words as you speak, and reads replies aloud. */
     voiceOn: boolean;
     toggleVoice: () => void;
+    /** Makes Bill Pro stop talking and listen. */
+    interruptSpeaking: () => void;
+    /** Mic muted: voice stays on and replies are still read aloud, but nothing you say is heard. */
+    micMuted: boolean;
+    toggleMute: () => void;
     /** Words heard so far while you are speaking (before the request is sent). */
     liveTranscript: string;
     /** waiting for you → hearing you → writing down what you said. */
@@ -99,6 +105,40 @@ function spokenApprovalDecision(text: string): 'approve' | 'deny' | null {
     if (/\b(cancel|no|nope|don ?t|do not|stop|wait|vendam|venam|venda|illa)\b|வேண்டாம்|இல்லை/.test(t)) return 'deny';
     if (/\b(approve|approved|yes|yeah|yep|confirm|ok|okay|go ahead|do it|proceed|sure|sari|seri|aama|podu)\b|சரி|ஆமா/.test(t)) return 'approve';
     return null;
+}
+
+/** Words that only mean "be quiet" (English, Tamil, Tanglish). */
+const STOP_WORDS = /^(ok(ay)?[,\s]*)?(stop|wait|enough|hold on|cancel that|shut up|ஸ்டாப்|வெயிட்|நிறுத்து(ங்க)?|போதும்|சும்மா இருங்க|இருங்க)[\s.!।,]*$/i;
+
+function words(text: string): string[] {
+    return text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 1);
+}
+
+/** True when what the mic heard is mostly Bill Pro's own spoken reply (speaker echo). */
+function isEchoOf(heard: string, spoken: string): boolean {
+    const h = words(heard);
+    if (!spoken || h.length < 3) return false;
+    const said = new Set(words(spoken));
+    return h.filter(w => said.has(w)).length / h.length >= 0.7;
+}
+
+/**
+ * The part of a reply that is read aloud: the first paragraph, at most about two sentences.
+ * The full answer (tables, lists, details) is always in the chat.
+ */
+function shortForSpeech(text: string): string {
+    const firstBlock = text.split(/\n\s*\n/).find(b => b.trim() && !/^\s*[|#-]/.test(b)) || text;
+    const sentences = firstBlock.replace(/\s+/g, ' ').match(/[^.!?।]+[.!?।]+|[^.!?।]+$/g) || [firstBlock];
+    let out = '';
+    for (const sentence of sentences) {
+        if (out && (out.length + sentence.length > 260 || out.split(/[.!?।]/).filter(Boolean).length >= 2)) break;
+        out += sentence;
+    }
+    out = out.trim();
+    if (out.length < text.trim().length - 20) {
+        out += /[\u0B80-\u0BFF]/.test(text) ? ' மீதி விவரங்கள் சாட்டில் இருக்கு.' : ' The rest is in the chat.';
+    }
+    return out;
 }
 
 const AiContext = createContext<AiContextType | undefined>(undefined);
@@ -149,6 +189,10 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     // Engine Refs
     const speechEngineRef = useRef<BillProSpeechEngine | null>(null);
+    /** What was last read aloud, to recognise it if the mic hears it back. */
+    const lastSpokenRef = useRef('');
+    const [micMuted, setMicMuted] = useState(false);
+    const micMutedRef = useRef(false);
     const inputEngineRef = useRef<BillProInputEngine | null>(null);
 
     const toggleAi = () => setIsOpen(prev => !prev);
@@ -377,17 +421,37 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     /** A finished spoken request: answers a waiting Approve card, or goes to the agent. */
     const handleSpoken = (text: string) => {
+        // "Stop" / "wait" on its own just silences Bill Pro; it isn't a request.
+        if (STOP_WORDS.test(text.trim())) {
+            speechEngineRef.current?.stop();
+            startListening(true);
+            return;
+        }
+        // Bill Pro's own voice picked up by the mic (speakers, no headphones): ignore it.
+        if (isEchoOf(text, lastSpokenRef.current)) {
+            startListening(true);
+            return;
+        }
         const pendingId = pendingApprovalIdRef.current;
         const decision = pendingId ? spokenApprovalDecision(text) : null;
         if (pendingId && decision) respondToApprovalRef.current(pendingId, decision);
         else sendTextRef.current(text);
     };
 
-    const startListening = () => {
+    /**
+     * Listens for your next request. With `bargeIn` it listens while Bill Pro is speaking,
+     * and talking over it (or saying "stop") makes it go quiet straight away.
+     */
+    const startListening = (force = false, bargeIn = false) => {
         const engine = inputEngineRef.current;
-        if (!engine || !voiceSessionRef.current || agentBusyRef.current) return;
-        setStatus('listening');
+        if (!engine || !voiceSessionRef.current || micMutedRef.current || (agentBusyRef.current && !force)) return;
+        if (!bargeIn) setStatus('listening');
         void engine.listen({
+            onBargeIn: () => {
+                speechEngineRef.current?.stop();
+                setStatus('listening');
+                setAvatarState('idle');
+            },
             onPhase: (phase) => {
                 setVoicePhase(phase);
                 if (phase === 'waiting') setLiveTranscript('');
@@ -403,20 +467,57 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 stopSessionRef.current();
             },
             onNotice: (message) => toast.error(message),
-        });
+        }, { bargeIn });
     };
 
     /** Reads a reply aloud while the voice conversation is on, then listens again. */
     const speakReply = (text: string) => {
         if (!voiceSessionRef.current) return;
-        inputEngineRef.current?.stop();
+        const engine = inputEngineRef.current;
+        const spoken = shortForSpeech(text);
+        lastSpokenRef.current = spoken;
+        // Keep listening while speaking, so you can cut in at any time.
+        engine?.stop();
+        startListening(true, true);
         setStatus('speaking');
-        speechEngineRef.current?.speak(text, {
+        speechEngineRef.current?.speak(spoken, {
             onDone: () => {
                 if (!voiceSessionRef.current) return;
-                setTimeout(() => startListening(), 250);
+                if (engine?.listening) {
+                    engine.endBargeIn();
+                    setStatus('listening');
+                } else {
+                    setStatus('listening');
+                    setTimeout(() => startListening(true), 250);
+                }
             },
         });
+    };
+
+    /** Mutes / unmutes your microphone without ending voice. */
+    const toggleMute = () => {
+        const next = !micMutedRef.current;
+        micMutedRef.current = next;
+        setMicMuted(next);
+        if (next) {
+            inputEngineRef.current?.stop();
+            setLiveTranscript('');
+            setVoicePhase('waiting');
+        } else if (voiceSessionRef.current && !agentBusyRef.current && status !== 'speaking') {
+            startListening();
+        } else if (voiceSessionRef.current && status === 'speaking') {
+            startListening(true, true);
+        }
+    };
+
+    /** Tap to make Bill Pro stop talking and listen. */
+    const interruptSpeaking = () => {
+        speechEngineRef.current?.stop();
+        inputEngineRef.current?.endBargeIn();
+        if (voiceSessionRef.current) {
+            if (inputEngineRef.current?.listening) setStatus('listening');
+            else startListening(true);
+        }
     };
 
     const startSession = async () => {
@@ -435,6 +536,8 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     const stopSession = () => {
         voiceSessionRef.current = false;
+        micMutedRef.current = false;
+        setMicMuted(false);
         setVoiceOn(false);
         setLiveTranscript('');
         speechEngineRef.current?.stop();
@@ -455,7 +558,18 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     /** Applies the screens the agent asked to open (after it finished talking). */
     const applyAgentUiActions = (result: AgentResult) => {
-        const action = result.uiActions?.[result.uiActions.length - 1];
+        // Clicks, ticks and selections on the current screen run in order, while you watch.
+        const screenActions = (result.uiActions || []).filter(a => a.type === 'operate_screen');
+        if (screenActions.length) {
+            setTimeout(async () => {
+                for (const a of screenActions) {
+                    const st = (a.state || {}) as { steps?: ScreenStep[]; approved?: boolean };
+                    const { problems } = await runScreenSteps(st.steps || [], Boolean(st.approved));
+                    problems.forEach(p => toast.error(p));
+                }
+            }, 300);
+        }
+        const action = [...(result.uiActions || [])].reverse().find(a => a.type !== 'operate_screen');
         if (!action) return;
         setTimeout(() => {
             if (action.type === 'fill_form') {
@@ -510,6 +624,7 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                         path: loc.pathname + loc.search,
                         title: document.title,
                         ...(leadMatch && leadMatch[1] !== 'new' ? { leadId: leadMatch[1] } : {}),
+                        controls: snapshotScreenControls(),
                     },
                 },
                 (event) => {
@@ -612,7 +727,7 @@ export const AiProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             messages,
             agentBusy, respondToAgentApproval, undoAgentStep,
             startSession, stopSession, sendText,
-            voiceOn, toggleVoice, liveTranscript, voicePhase, voiceError,
+            voiceOn, toggleVoice, interruptSpeaking, micMuted, toggleMute, liveTranscript, voicePhase, voiceError,
             capabilities,
             sessions, activeSessionId, activeSession,
             startNewChat, selectSession, deleteSession, clearAllHistory,

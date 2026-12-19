@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Loader2, Sparkles, FileText, Download, Trash2, Edit, Share2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { db, functions } from '../lib/firebase';
-import { collection, query, orderBy, onSnapshot, doc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { db, functions, auth } from '../lib/firebase';
+import { collection, query, orderBy, onSnapshot, doc, getDoc, updateDoc, deleteDoc, arrayUnion, Timestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import type { Quotation, Customer } from '../types';
 import { downloadPDF } from '../utils/pdfGenerator';
@@ -46,6 +46,7 @@ const quoteStatusOf = (q: Quotation) => (isQuoteConverted(q) ? 'converted' : q.s
 
 export default function Quotations() {
   const navigate = useNavigate();
+  const [sendParams, setSendParams] = useSearchParams();
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [customers, setCustomers] = useState<Record<string, Customer>>({});
   const [loading, setLoading] = useState(true);
@@ -169,9 +170,42 @@ export default function Quotations() {
     setIsShareModalOpen(true);
   };
 
+  // "?send=<id>" (right after saving a quotation) opens the WhatsApp send step for it.
+  const sendId = sendParams.get('send');
+  useEffect(() => {
+    if (!sendId) return;
+    const q = quotations.find(x => x.id === sendId);
+    if (!q) return;
+    openShareModal(q);
+    const next = new URLSearchParams(sendParams);
+    next.delete('send');
+    next.delete('lead');
+    setSendParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendId, quotations]);
+
   const updateStatus = async (q: Quotation, newStatus: string) => {
+    // Accepted / Rejected can carry a short note (e.g. "advance ₹5,000 by GPay", "price too high").
+    let note = '';
+    if (newStatus === 'accepted' || newStatus === 'rejected') {
+      const answer = window.prompt(
+        newStatus === 'accepted' ? 'Marking as Accepted. Add a note (optional), e.g. "advance received by GPay":' : 'Marking as Rejected. Add a reason (optional):',
+        ''
+      );
+      if (answer === null) return;
+      note = answer.trim();
+    }
     try {
-      await updateDoc(doc(db, 'quotations', q.id), { status: newStatus });
+      await updateDoc(doc(db, 'quotations', q.id), {
+        status: newStatus,
+        ...(note ? { status_note: note } : {}),
+        status_history: arrayUnion({
+          status: newStatus,
+          note,
+          at: Timestamp.now(),
+          by: auth?.currentUser?.displayName || auth?.currentUser?.email || '',
+        }),
+      });
     } catch (err) {
       console.error("Error updating status:", err);
       alert("Failed to update status.");
@@ -272,11 +306,14 @@ export default function Quotations() {
       );
     }
     
+    const statusNote = (q as { status_note?: string }).status_note;
     return (
+      <div className="flex flex-col gap-0.5">
       <select 
         value={status} 
         onChange={(e) => updateStatus(q, e.target.value)}
         className="neo-input py-1 px-2 text-xs bg-transparent cursor-pointer min-w-[100px]"
+        title={statusNote || undefined}
       >
         <option value="draft">Draft</option>
         <option value="sent">Sent</option>
@@ -285,6 +322,10 @@ export default function Quotations() {
         <option value="expired">Expired</option>
         <option value="convert_requested">Convert Requested</option>
       </select>
+      {statusNote && (status === 'accepted' || status === 'rejected') && (
+        <span className="text-[10px] text-secondary leading-tight max-w-[160px] truncate" title={statusNote}>{statusNote}</span>
+      )}
+      </div>
     );
   };
 

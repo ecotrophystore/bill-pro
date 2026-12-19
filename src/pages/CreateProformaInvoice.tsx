@@ -5,6 +5,7 @@ import { db, auth, functions } from '../lib/firebase';
 import { collection, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import type { Customer, Product, LineItem, DocumentVersion } from '../types';
+import { findOrCreateCustomer } from '../services/customerLink';
 import SearchableAutocomplete from '../components/Billing/SearchableAutocomplete';
 import { DiscountSelector } from '../components/Billing/DiscountSelector';
 import { UnitSelector } from '../components/Billing/UnitSelector';
@@ -189,9 +190,30 @@ export default function CreateProformaInvoice() {
   const totals = calculateTotals();
 
   const handleGenerateInvoice = async (asNewVersion: boolean = false) => {
-    if (!selectedCustomerId || !auth?.currentUser) {
-      alert("Please select a customer and ensure you are logged in.");
+    if (!auth?.currentUser) {
+      alert("Please make sure you are logged in.");
       return;
+    }
+    if (!selectedCustomerId && !selectedCustomerName.trim()) {
+      alert("Please enter the customer's name.");
+      return;
+    }
+    // A customer typed in (or coming from a lead) is added to the Customer Library automatically.
+    let billCustomerId = selectedCustomerId;
+    let billCustomerName = selectedCustomerName;
+    if (!billCustomerId) {
+      try {
+        const resolved = await findOrCreateCustomer(customers, { name: selectedCustomerName, gst: applyGst });
+        billCustomerId = resolved.id;
+        billCustomerName = resolved.name;
+        setSelectedCustomerId(resolved.id);
+        setSelectedCustomerName(resolved.name);
+        if (resolved.created) setCustomers(prev => [...prev, resolved.customer]);
+      } catch (custErr) {
+        console.error('Could not add the customer to the library', custErr);
+        alert("Couldn't add this customer to the Customer Library. Please try again.");
+        return;
+      }
     }
 
     const mappedItems = items.map(item => ({
@@ -259,8 +281,8 @@ export default function CreateProformaInvoice() {
           version: activeVerNum,
           versions: updatedVersions,
           number: documentNumber || undefined,
-          customer_id: selectedCustomerId || `new_${Date.now()}`,
-          customer_name: selectedCustomerName,
+          customer_id: billCustomerId,
+          customer_name: billCustomerName,
           is_igst: isGstInfo.isIgst,
         };
 
@@ -333,8 +355,8 @@ export default function CreateProformaInvoice() {
         version: 1,
         versions: [initialVersion],
         number: documentNumber || undefined,
-        customer_id: selectedCustomerId || `new_${Date.now()}`,
-        customer_name: selectedCustomerName,
+        customer_id: billCustomerId,
+        customer_name: billCustomerName,
         is_igst: isGstInfo.isIgst,
         items: mappedItems,
         discount_percent: discountPercent,
@@ -358,8 +380,8 @@ export default function CreateProformaInvoice() {
           version: 1,
           versions: [initialVersion],
           number: documentNumber || undefined,
-          customer_id: selectedCustomerId || `new_${Date.now()}`,
-          customer_name: selectedCustomerName,
+          customer_id: billCustomerId,
+          customer_name: billCustomerName,
           is_igst: isGstInfo.isIgst,
           items: mappedItems,
           discount_percent: discountPercent,
