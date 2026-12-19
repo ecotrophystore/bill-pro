@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeAdvancesHeld, computeCashReceived, normalizeReceipt, proformaCarryOver, statusFromBalance } from './receipts';
+import { computeAdvancesHeld, computeCashReceived, normalizeReceipt, proformaCarryOver, shouldAcceptOnAdvance, statusFromBalance } from './receipts';
 import { getDateRangeBounds, type DateRangeBounds } from './dashboardMetrics';
 
 const dec: DateRangeBounds = { start: new Date(2026, 11, 1), end: new Date(2026, 11, 31, 23, 59, 59), isAllTime: false };
@@ -79,4 +79,15 @@ test('proforma carries its balance to the invoice instead of "paid"', () => {
   assert.deepEqual(proformaCarryOver({ grand_total: 10000 }), { payment_status: 'unpaid', balance_amount: 10000 });
   assert.deepEqual(proformaCarryOver({ grand_total: 10000, payment_status: 'paid', balance_amount: 0 }), { payment_status: 'paid', balance_amount: 0 });
   assert.equal(statusFromBalance(100, 0), 'paid');
+});
+
+test('an advance moves draft/sent quotations to accepted, never others', () => {
+  assert.equal(shouldAcceptOnAdvance({ status: 'sent' }), true);
+  assert.equal(shouldAcceptOnAdvance({ status: 'draft' }), true);
+  assert.equal(shouldAcceptOnAdvance({}), true);
+  assert.equal(shouldAcceptOnAdvance({ status: 'accepted' }), false);
+  assert.equal(shouldAcceptOnAdvance({ status: 'converted' }), false);
+  assert.equal(shouldAcceptOnAdvance({ status: 'sent', conversion_status: 'converted' }), false);
+  assert.equal(shouldAcceptOnAdvance({ status: 'rejected' }), false);
+  assert.equal(shouldAcceptOnAdvance({ status: 'convert_requested' }), false);
 });

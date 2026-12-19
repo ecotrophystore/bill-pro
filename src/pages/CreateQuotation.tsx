@@ -41,6 +41,8 @@ export default function CreateQuotation() {
   const [receiptAdvance, setReceiptAdvance] = useState<{ total: number; count: number }>({ total: 0, count: 0 });
   const receiptAdvanceRef = useRef(receiptAdvance);
   const [showAdvanceModal, setShowAdvanceModal] = useState(false);
+  // Status as saved (e.g. 'accepted' after an advance); editing must not reset it to 'draft'.
+  const [savedStatus, setSavedStatus] = useState<string>('');
   const [items, setItems] = useState<any[]>([
     { description: '', desc: '', hsn_code: '', quantity: 1, rate: 0, discount: 0, tax_percentage: 18, priceTier: 'retail', unit: 'Pcs' }
   ]);
@@ -156,6 +158,7 @@ export default function CreateQuotation() {
             const ra = { total: Number(data.advance_received_total) || 0, count: Number(data.advance_count) || 0 };
             receiptAdvanceRef.current = ra;
             setReceiptAdvance(ra);
+            setSavedStatus(data.status || '');
 
             // Apply selected version data
             applyVersionData(targetVersion.data);
@@ -510,6 +513,7 @@ export default function CreateQuotation() {
     const ra = { total: Number(data.advance_received_total) || 0, count: Number(data.advance_count) || 0 };
     receiptAdvanceRef.current = ra;
     setReceiptAdvance(ra);
+    setSavedStatus(data.status || '');
     if (ra.count > 0) {
       setAdvanceAmount(ra.total);
       setHasAdvance(ra.total > 0);
@@ -589,7 +593,8 @@ export default function CreateQuotation() {
           customer_state: customerState,
           customer_gstin: customerGstin,
           customer_type: customerType,
-          status: status,
+          // Keep the saved status (accepted, sent…) unless conversion is being requested.
+          status: status === 'convert_requested' ? status : (savedStatus || status),
           is_igst: !isIntraState,
         };
 

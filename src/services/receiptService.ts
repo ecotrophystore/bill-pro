@@ -12,6 +12,8 @@ import {
   serverTimestamp,
   where,
   writeBatch,
+  arrayUnion,
+  Timestamp,
   type WriteBatch,
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
@@ -20,6 +22,7 @@ import {
   RECEIPT_COLLECTIONS,
   billBalance,
   normalizeReceipt,
+  shouldAcceptOnAdvance,
   statusFromBalance,
   type Receipt,
   type ReceiptDocType,
@@ -51,14 +54,36 @@ async function loadLinkedDoc(docType: ReceiptDocType, docId?: string) {
   return { ref, data: { id: snap.id, ...snap.data() } as any };
 }
 
+/**
+ * Money received means the customer said yes: a 'draft' or 'sent' quotation becomes
+ * 'accepted' (never touches 'converted', 'rejected' etc.). Same status_note /
+ * status_history shape the Quotations list writes when someone changes the status.
+ */
+export function acceptOnAdvanceUpdate(q: any, note: string) {
+  if (!shouldAcceptOnAdvance(q)) return {};
+  const trimmed = (note || '').trim();
+  return {
+    status: 'accepted',
+    ...(trimmed ? { status_note: trimmed } : {}),
+    status_history: arrayUnion({
+      status: 'accepted',
+      note: trimmed,
+      at: Timestamp.now(),
+      by: auth?.currentUser?.displayName || auth?.currentUser?.email || '',
+    }),
+  };
+}
+
 /** Quotation advance totals; `advance_amount` stays in step so PDFs and conversion keep working. */
-function quotationAdvanceUpdate(q: any, delta: number) {
+function quotationAdvanceUpdate(q: any, delta: number, note = '') {
   const total = round2(Math.max(0, (Number(q.advance_received_total) || 0) + delta));
   const count = Math.max(0, (Number(q.advance_count) || 0) + (delta > 0 ? 1 : delta < 0 ? -1 : 0));
   return {
     advance_received_total: total,
     advance_count: count,
     advance_amount: total,
+    // Voiding an advance does not move the status back.
+    ...(delta > 0 ? acceptOnAdvanceUpdate(q, note) : {}),
     updated_at: serverTimestamp(),
   };
 }
@@ -71,9 +96,9 @@ function billPaymentUpdate(bill: any, amount: number) {
   return { balance_amount: balance, payment_status: statusFromBalance(grand, balance) };
 }
 
-function applyEffect(batch: WriteBatch, docType: ReceiptDocType, linked: { ref: any; data: any } | null, amount: number) {
+function applyEffect(batch: WriteBatch, docType: ReceiptDocType, linked: { ref: any; data: any } | null, amount: number, note = '') {
   if (!linked || docType === 'none') return;
-  if (docType === 'quotation') batch.update(linked.ref, quotationAdvanceUpdate(linked.data, amount));
+  if (docType === 'quotation') batch.update(linked.ref, quotationAdvanceUpdate(linked.data, amount, note));
   else batch.update(linked.ref, billPaymentUpdate(linked.data, amount));
 }
 
@@ -82,6 +107,11 @@ export function remainingFor(docType: ReceiptDocType, docData: any): number {
   if (docType === 'none' || !docData) return Infinity;
   if (docType === 'quotation') return round2(Math.max(0, getDocAmount(docData) - (Number(docData.advance_received_total) || 0)));
   return billBalance(docData);
+}
+
+/** Note kept on the quotation when no note was typed, e.g. "Advance ₹5,000 received by GPay on 2026-12-19". */
+function defaultAcceptNote(amount: number, method: string, date: string) {
+  return `Advance ₹${amount.toLocaleString('en-IN')} received${method ? ` by ${method}` : ''}${date ? ` on ${date}` : ''}`;
 }
 
 export async function recordReceipt(input: RecordReceiptInput): Promise<string> {
@@ -118,7 +148,7 @@ export async function recordReceipt(input: RecordReceiptInput): Promise<string> 
     created_at: serverTimestamp(),
     created_by: auth?.currentUser?.uid || 'unknown',
   });
-  applyEffect(batch, input.docType, linked, amount);
+  applyEffect(batch, input.docType, linked, amount, input.note || defaultAcceptNote(amount, input.method, input.date));
 
   // Invoices already feed bank reconciliation; keep doing that.
   if (input.docType === 'invoice' && d) {
@@ -189,7 +219,7 @@ export async function applyReceipt(receipt: Receipt, target: { docType: Exclude<
     applied_by: auth?.currentUser?.uid || 'unknown',
   });
   if (from) applyEffect(batch, 'quotation', from, -receipt.amount);
-  applyEffect(batch, target.docType, to, receipt.amount);
+  applyEffect(batch, target.docType, to, receipt.amount, receipt.note || defaultAcceptNote(receipt.amount, receipt.method, receipt.dateStr));
   await batch.commit();
 }
 

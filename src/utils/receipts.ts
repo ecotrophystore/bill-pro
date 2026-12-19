@@ -241,3 +241,10 @@ export function proformaCarryOver(p: any): { payment_status: 'paid' | 'partial' 
   balance = Math.max(0, Math.round(balance * 100) / 100);
   return { payment_status: statusFromBalance(grand, balance), balance_amount: balance };
 }
+
+/** Money received on a quotation means the customer said yes: only 'draft' / 'sent' become 'accepted'. */
+export function shouldAcceptOnAdvance(q: any): boolean {
+  if (!q || q.conversion_status === 'converted') return false;
+  const status = q.status || 'draft';
+  return status === 'draft' || status === 'sent';
+}

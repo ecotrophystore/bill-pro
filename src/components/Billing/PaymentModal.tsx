@@ -175,7 +175,10 @@ export default function PaymentModal({ isOpen, onClose, document, documentType, 
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-semibold text-secondary" htmlFor="pm-note">Note</label>
-                  <input id="pm-note" type="text" className="neo-input w-full text-base" placeholder="Optional" value={note} onChange={(e) => setNote(e.target.value)} />
+                  <input id="pm-note" type="text" className="neo-input w-full text-base" placeholder={isQuotation ? 'Optional, e.g. "confirmed by phone, design approved"' : 'Optional'} value={note} onChange={(e) => setNote(e.target.value)} />
+                  {isQuotation && (docState?.status === 'draft' || docState?.status === 'sent' || !docState?.status) && (
+                    <p className="text-[11px] text-secondary">Saving marks this quotation <b>Accepted</b>; the note is kept as its status note.</p>
+                  )}
                 </div>
               </div>
               {error && <p className="text-sm text-error flex items-center gap-1"><AlertCircle size={14} /> {error}</p>}
