@@ -36,7 +36,7 @@ export default function CreateCashMemo() {
   const [advanceReferenceNumber, setAdvanceReferenceNumber] = useState('');
   const [discountPercent, setDiscountPercent] = useState(0);
   const [chargeAmount, setChargeAmount] = useState(0);
-  const [paymentStatus, setPaymentStatus] = useState<'unpaid' | 'paid'>('unpaid');
+  const [, setPaymentStatus] = useState<'unpaid' | 'partial' | 'paid'>('unpaid');
   const [documentNumber, setDocumentNumber] = useState('');
   const [memoDate, setMemoDate] = useState(new Date().toISOString().split('T')[0]);
 
@@ -170,6 +170,12 @@ export default function CreateCashMemo() {
   };
 
   const totals = calculateTotals();
+  // The status follows the money: an advance below the total is "partial",
+  // whatever the dropdown last said, so a saved advance is never marked unpaid.
+  const effectiveStatus: 'unpaid' | 'partial' | 'paid' =
+    totals.grandTotal > 0 && advanceAmount >= totals.grandTotal
+      ? 'paid'
+      : advanceAmount > 0 ? 'partial' : 'unpaid';
 
   const buildCurrentMemoDoc = () => {
     return {
@@ -187,8 +193,8 @@ export default function CreateCashMemo() {
       advance_reference_number: advanceReferenceNumber,
       payment_method_to_show: advancePaymentMethod === 'Cash' ? 'None' : (advancePaymentMethod === 'GPay' ? 'GPay Details' : (['UPI', 'PhonePe', 'Paytm'].includes(advancePaymentMethod) ? 'UPI Details' : 'Bank Details')),
       balance_amount: Math.max(0, totals.grandTotal - advanceAmount),
-      payment_status: paymentStatus,
-      payment_date: paymentStatus === 'paid' ? advancePaymentDate : null,
+      payment_status: effectiveStatus,
+      payment_date: effectiveStatus === 'paid' ? advancePaymentDate : null,
       subtotal: totals.subtotal,
       discount_amount: totals.discountAmount,
       charge_amount: totals.chargeAmount,
@@ -248,8 +254,8 @@ export default function CreateCashMemo() {
           charge_amount: totals.chargeAmount,
           round_off: totals.roundOff,
           grand_total: totals.grandTotal,
-          payment_status: paymentStatus,
-          payment_date: paymentStatus === 'paid' ? advancePaymentDate : null,
+          payment_status: effectiveStatus,
+          payment_date: effectiveStatus === 'paid' ? advancePaymentDate : null,
         });
 
         if (andDownload) {
@@ -289,8 +295,8 @@ export default function CreateCashMemo() {
         advance_reference_number: advanceReferenceNumber,
         payment_method_to_show: advancePaymentMethod === 'Cash' ? 'None' : (advancePaymentMethod === 'GPay' ? 'GPay Details' : (['UPI', 'PhonePe', 'Paytm'].includes(advancePaymentMethod) ? 'UPI Details' : 'Bank Details')),
         balance_amount: Math.max(0, totals.grandTotal - advanceAmount),
-        payment_status: paymentStatus,
-        payment_date: paymentStatus === 'paid' ? advancePaymentDate : null,
+        payment_status: effectiveStatus,
+        payment_date: effectiveStatus === 'paid' ? advancePaymentDate : null,
       };
 
       await createCashMemoFn({ memoData });
@@ -320,8 +326,8 @@ export default function CreateCashMemo() {
           advance_reference_number: advanceReferenceNumber,
           payment_method_to_show: advancePaymentMethod === 'Cash' ? 'None' : (advancePaymentMethod === 'GPay' ? 'GPay Details' : (['UPI', 'PhonePe', 'Paytm'].includes(advancePaymentMethod) ? 'UPI Details' : 'Bank Details')),
           balance_amount: Math.max(0, totals.grandTotal - advanceAmount),
-          payment_status: paymentStatus,
-          payment_date: paymentStatus === 'paid' ? advancePaymentDate : null,
+          payment_status: effectiveStatus,
+          payment_date: effectiveStatus === 'paid' ? advancePaymentDate : null,
           ...totals
         };
         const { clientCreateCashMemo } = await import('../utils/clientBillingCreator');
@@ -706,18 +712,21 @@ export default function CreateCashMemo() {
                 <label className="text-xs font-semibold text-secondary px-1">Payment Status</label>
                 <select 
                   className="neo-input w-full text-xs" 
-                  value={paymentStatus} 
+                  value={effectiveStatus} 
                   onChange={(e) => {
-                    const status = e.target.value as 'unpaid' | 'paid';
+                    const status = e.target.value as 'unpaid' | 'partial' | 'paid';
                     setPaymentStatus(status);
                     if (status === 'paid') {
                       setAdvanceAmount(totals.grandTotal);
-                    } else {
+                    } else if (status === 'unpaid') {
+                      setAdvanceAmount(0);
+                    } else if (advanceAmount >= totals.grandTotal) {
                       setAdvanceAmount(0);
                     }
                   }}
                 >
                   <option value="unpaid">Unpaid</option>
+                  <option value="partial">Partly paid</option>
                   <option value="paid">Paid</option>
                 </select>
               </div>
