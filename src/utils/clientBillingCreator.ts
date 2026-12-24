@@ -17,10 +17,33 @@ import {
 
 import { formatDocumentNumber, getNextProposedNumber } from './numberGenerator';
 import type { Settings } from '../types';
+import { proformaCarryOver, statusFromBalance } from './receipts';
+import { relinkReceiptsAfterConversion } from '../services/receiptService';
 
 const exactRound = (num: number): number => {
   return Math.round(num * 100) / 100;
 };
+
+/** Balance to save on a new bill: the form's balance (0 is a real value: fully paid as advance), else total − advance. */
+function savedBalance(rawData: any, grandTotal: number): number {
+  const raw = rawData?.balance_amount;
+  const bal = raw !== undefined && raw !== null && raw !== '' && !isNaN(Number(raw))
+    ? Number(raw)
+    : grandTotal - (Number(rawData?.advance_amount) || 0);
+  return exactRound(Math.min(grandTotal, Math.max(0, bal)));
+}
+
+/**
+ * Cash memo made from a quotation: carry the quotation's advance, so the memo shows
+ * the real balance due (it used to be saved as fully paid whatever the advance was).
+ * A quotation with no advance stays "paid" as before (counter sale).
+ */
+function memoCarryOver(qData: any, grandTotal: number): { payment_status: 'paid' | 'partial' | 'unpaid'; advance_amount: number; balance_amount: number } {
+  const advance = exactRound(Math.max(0, Number(qData?.advance_received_total) || Number(qData?.advance_amount) || 0));
+  if (!(advance > 0)) return { payment_status: 'paid', advance_amount: 0, balance_amount: 0 };
+  const balance = exactRound(Math.max(0, grandTotal - advance));
+  return { payment_status: statusFromBalance(grandTotal, balance), advance_amount: Math.min(advance, grandTotal), balance_amount: balance };
+}
 
 // Helper to retrieve saved company settings from localStorage
 export function getSavedCompanySettings(): Partial<Settings> {
@@ -262,13 +285,16 @@ export async function clientCreateInvoice(rawData: any) {
       }, { merge: true });
     }
 
+    const directBalance = exactRound(Math.max(0, rawData.balance_amount !== undefined && rawData.balance_amount !== null && !isNaN(Number(rawData.balance_amount))
+      ? Number(rawData.balance_amount)
+      : finalGrandTotal - (Number(rawData.advance_amount) || 0)));
     const invoiceRef = doc(collection(db, "invoices"));
     const invoiceData = {
       ...rawData,
       number: invoiceNumber,
       is_locked: true,
       status: "finalized",
-      payment_status: "unpaid",
+      payment_status: statusFromBalance(finalGrandTotal, directBalance),
       items: validatedItems,
       subtotal: exactRound(subtotal),
       tax_total: exactRound(totalTax),
@@ -279,7 +305,8 @@ export async function clientCreateInvoice(rawData: any) {
       round_off: roundOff,
       grand_total: finalGrandTotal,
       advance_amount: rawData.advance_amount || 0,
-      balance_amount: rawData.balance_amount || finalGrandTotal,
+      // `||` used to turn a balance of 0 (fully paid as advance) back into the full total.
+      balance_amount: directBalance,
       payment_history: [],
       created_by: uid,
       created_at: rawData.custom_date ? Timestamp.fromDate(new Date(rawData.custom_date + 'T12:00:00')) : serverTimestamp(),
@@ -479,7 +506,7 @@ export async function clientCreateCashMemo(rawData: any) {
       round_off: roundOff,
       grand_total: finalGrandTotal,
       advance_amount: rawData.advance_amount || 0,
-      balance_amount: rawData.balance_amount || finalGrandTotal,
+      balance_amount: savedBalance(rawData, finalGrandTotal),
       payment_history: [],
       created_by: uid,
       created_at: rawData.custom_date ? Timestamp.fromDate(new Date(rawData.custom_date + 'T12:00:00')) : serverTimestamp(),
@@ -575,7 +602,7 @@ export function deriveCashMemoNumberFromQuotation(quotationNumber?: string, targ
   return `${prefix}/${clean}`;
 }
 
-export async function clientConvertQuotationToInvoice(
+async function clientConvertQuotationToInvoiceBase(
   quotationId: string, 
   customInvoiceNumber?: string, 
   force: boolean = false
@@ -786,7 +813,7 @@ export async function clientConvertQuotationToInvoice(
   }
 }
 
-export async function clientConvertQuotationToProforma(
+async function clientConvertQuotationToProformaBase(
   quotationId: string, 
   customProformaNumberOrForce?: string | boolean, 
   force: boolean = false
@@ -1002,7 +1029,7 @@ export async function clientConvertQuotationToProforma(
   }
 }
 
-export async function clientConvertQuotationToCashMemo(quotationId: string, customMemoNumber?: string) {
+async function clientConvertQuotationToCashMemoBase(quotationId: string, customMemoNumber?: string) {
   if (!db || !auth?.currentUser) throw new Error("Unauthenticated or Database Offline");
   const uid = auth.currentUser.uid;
 
@@ -1060,7 +1087,7 @@ export async function clientConvertQuotationToCashMemo(quotationId: string, cust
         is_gst: false,
         is_locked: true,
         status: "finalized",
-        payment_status: "paid",
+        ...memoCarryOver(qData, finalGrandTotal),
         items: validatedItems,
         subtotal: exactRound(subtotal),
         tax_total: 0,
@@ -1070,7 +1097,6 @@ export async function clientConvertQuotationToCashMemo(quotationId: string, cust
         charge_amount: charge,
         round_off: roundOff,
         grand_total: finalGrandTotal,
-        balance_amount: 0,
         payment_history: [],
         sourceDocumentType: "non_gst_quotation",
         sourceQuotationId: quotationId,
@@ -1132,7 +1158,7 @@ export async function clientConvertQuotationToCashMemo(quotationId: string, cust
       is_gst: false,
       is_locked: true,
       status: "finalized",
-      payment_status: "paid",
+      ...memoCarryOver(qData, finalGrandTotal),
       items: validatedItems,
       subtotal: exactRound(subtotal),
       tax_total: 0,
@@ -1142,7 +1168,6 @@ export async function clientConvertQuotationToCashMemo(quotationId: string, cust
       charge_amount: charge,
       round_off: roundOff,
       grand_total: finalGrandTotal,
-      balance_amount: 0,
       payment_history: [],
       sourceDocumentType: "non_gst_quotation",
       sourceQuotationId: quotationId,
@@ -1170,7 +1195,7 @@ export async function clientConvertQuotationToCashMemo(quotationId: string, cust
   }
 }
 
-export async function clientConvertProformaToInvoice(proformaId: string, customInvoiceNumber?: string) {
+async function clientConvertProformaToInvoiceBase(proformaId: string, customInvoiceNumber?: string) {
   if (!db || !auth?.currentUser) throw new Error("Unauthenticated or Database Offline");
   const uid = auth.currentUser.uid;
 
@@ -1206,8 +1231,7 @@ export async function clientConvertProformaToInvoice(proformaId: string, customI
         documentType: "invoice",
         is_locked: true,
         status: "finalized",
-        payment_status: "paid",
-        balance_amount: 0,
+        ...proformaCarryOver(pData),
         sourceDocumentType: "proforma_invoice",
         sourceProformaId: proformaId,
         sourceProformaNumber: pData.number || "",
@@ -1252,8 +1276,7 @@ export async function clientConvertProformaToInvoice(proformaId: string, customI
       documentType: "invoice",
       is_locked: true,
       status: "finalized",
-      payment_status: "paid",
-      balance_amount: 0,
+      ...proformaCarryOver(pData),
       sourceDocumentType: "proforma_invoice",
       sourceProformaId: proformaId,
       sourceProformaNumber: pData.number || "",
@@ -1278,4 +1301,43 @@ export async function clientConvertProformaToInvoice(proformaId: string, customI
 
     return { success: true, invoiceId: invoiceRef.id, invoiceNumber };
   }
+}
+
+
+/* ---------------------------------------------------------------------------
+ * Conversions: after the new bill exists, move the source document's receipts
+ * (advances) to it. The bill's advance/balance is already set from the source,
+ * so the money stays one row and is never counted twice. A relink failure does
+ * not undo the conversion; the receipts simply stay on the source document.
+ * ------------------------------------------------------------------------- */
+async function relinkQuietly(...args: Parameters<typeof relinkReceiptsAfterConversion>) {
+  try {
+    await relinkReceiptsAfterConversion(...args);
+  } catch (err) {
+    console.warn("Could not move receipts to the new bill:", err);
+  }
+}
+
+export async function clientConvertQuotationToInvoice(quotationId: string, customInvoiceNumber?: string, force: boolean = false) {
+  const res = await clientConvertQuotationToInvoiceBase(quotationId, customInvoiceNumber, force);
+  if (res?.invoiceId) await relinkQuietly({ docType: "quotation", docId: quotationId }, { docType: "invoice", docId: res.invoiceId, docNumber: res.invoiceNumber || "" });
+  return res;
+}
+
+export async function clientConvertQuotationToProforma(quotationId: string, customProformaNumberOrForce?: string | boolean, force: boolean = false) {
+  const res = await clientConvertQuotationToProformaBase(quotationId, customProformaNumberOrForce, force);
+  if (res?.proformaId) await relinkQuietly({ docType: "quotation", docId: quotationId }, { docType: "proforma_invoice", docId: res.proformaId, docNumber: res.proformaNumber || "" });
+  return res;
+}
+
+export async function clientConvertQuotationToCashMemo(quotationId: string, customMemoNumber?: string) {
+  const res = await clientConvertQuotationToCashMemoBase(quotationId, customMemoNumber);
+  if (res?.memoId) await relinkQuietly({ docType: "quotation", docId: quotationId }, { docType: "cash_memo", docId: res.memoId, docNumber: res.memoNumber || "" });
+  return res;
+}
+
+export async function clientConvertProformaToInvoice(proformaId: string, customInvoiceNumber?: string) {
+  const res = await clientConvertProformaToInvoiceBase(proformaId, customInvoiceNumber);
+  if (res?.invoiceId) await relinkQuietly({ docType: "proforma_invoice", docId: proformaId }, { docType: "invoice", docId: res.invoiceId, docNumber: res.invoiceNumber || "" });
+  return res;
 }

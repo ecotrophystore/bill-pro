@@ -17,6 +17,10 @@ export interface ConvertSourceDoc {
   customer_type?: 'gst' | 'non_gst';
   grand_total?: number;
   payment_status?: string;
+  /** Advance already received on the source (carried to the new bill). */
+  advance_amount?: number;
+  /** True when the advance is real receipts (they move to the new bill). */
+  advance_is_receipt?: boolean;
 }
 
 interface ConvertDocumentModalProps {
@@ -190,6 +194,18 @@ export const ConvertDocumentModal: React.FC<ConvertDocumentModalProps> = ({
             </span>
           </div>
         </div>
+
+        {Number(sourceDoc.advance_amount) > 0 && (
+          <div className="mt-3 p-3 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary-dark flex justify-between gap-3">
+            <span>
+              Advance ₹ {Number(sourceDoc.advance_amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} will be carried over
+              {sourceDoc.advance_is_receipt ? ' (its receipts move to the new bill).' : '.'}
+            </span>
+            <span className="font-bold whitespace-nowrap">
+              Balance due ₹ {Math.max(0, (Number(sourceDoc.grand_total) || 0) - Number(sourceDoc.advance_amount)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
+        )}
 
         <form onSubmit={handleConfirm} className="mt-5 space-y-5">
           {/* Target Type Selector (Only if source is quotation) */}

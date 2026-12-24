@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Plus, Trash2, Calculator, Sparkles, Loader2, History, GitBranch, Check, Copy } from 'lucide-react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { db, auth, functions } from '../lib/firebase';
@@ -12,6 +12,8 @@ import { UnitSelector } from '../components/Billing/UnitSelector';
 import SpeechInput from '../components/Shared/SpeechInput';
 import { useSettings } from '../contexts/SettingsContext';
 import { getNextProposedNumber } from '../utils/numberGenerator';
+import PaymentModal from '../components/Billing/PaymentModal';
+import { recordReceipt } from '../services/receiptService';
 
 
 const exactRound = (num: number) => Math.round(num * 100) / 100;
@@ -30,12 +32,18 @@ export default function CreateQuotation() {
   const [customerGstin, setCustomerGstin] = useState('');
   const { settings: companySettings } = useSettings();
   const [hasAdvance, setHasAdvance] = useState(false);
-  const [savedStatus, setSavedStatus] = useState('');
 
   const [advanceAmount, setAdvanceAmount] = useState(0);
   const [advancePaymentMethod, setAdvancePaymentMethod] = useState('Cash');
   const [advancePaymentDate, setAdvancePaymentDate] = useState(new Date().toISOString().split('T')[0]);
   const [advanceReferenceNumber, setAdvanceReferenceNumber] = useState('');
+  // Advances recorded as real receipts (payments rows). When there are any, they
+  // drive the advance amount and the manual advance box is replaced by them.
+  const [receiptAdvance, setReceiptAdvance] = useState<{ total: number; count: number }>({ total: 0, count: 0 });
+  const receiptAdvanceRef = useRef(receiptAdvance);
+  const [showAdvanceModal, setShowAdvanceModal] = useState(false);
+  // Status as saved (e.g. 'accepted' after an advance); editing must not reset it to 'draft'.
+  const [savedStatus, setSavedStatus] = useState<string>('');
   const [items, setItems] = useState<any[]>([
     { description: '', desc: '', hsn_code: '', quantity: 1, rate: 0, discount: 0, tax_percentage: 18, priceTier: 'retail', unit: 'Pcs' }
   ]);
@@ -58,7 +66,8 @@ export default function CreateQuotation() {
   const applyVersionData = (vData: any) => {
     if (!vData) return;
     setItems(vData.items && vData.items.length > 0 ? vData.items : [{ description: '', desc: '', hsn_code: '', quantity: 1, rate: 0, discount: 0, tax_percentage: 18, priceTier: 'retail', unit: 'Pcs' }]);
-    const advAmt = vData.advance_amount !== undefined ? vData.advance_amount : 0;
+    const ra = receiptAdvanceRef.current;
+    const advAmt = ra.count > 0 ? ra.total : (vData.advance_amount !== undefined ? vData.advance_amount : 0);
     setAdvanceAmount(advAmt);
     setHasAdvance(advAmt > 0);
     setAdvancePaymentMethod(vData.advance_payment_method || 'Cash');
@@ -147,6 +156,11 @@ export default function CreateQuotation() {
             setCustomerState(data.customer_state || '');
             setCustomerGstin(data.customer_gstin || '');
             setDocumentNumber(data.number || '');
+
+            const ra = { total: Number(data.advance_received_total) || 0, count: Number(data.advance_count) || 0 };
+            receiptAdvanceRef.current = ra;
+            setReceiptAdvance(ra);
+            setSavedStatus(data.status || '');
 
             // Apply selected version data
             applyVersionData(targetVersion.data);
@@ -471,6 +485,41 @@ export default function CreateQuotation() {
 
   const { enrichedItems, ...totals } = calculateTotals();
 
+  /** New quotation with an advance typed in: save it as a real receipt so it counts as money received. */
+  const recordTypedAdvance = async (quotationId?: string, customer?: { id: string; name: string }) => {
+    if (!quotationId || !hasAdvance || !(advanceAmount > 0)) return;
+    try {
+      await recordReceipt({
+        docType: 'quotation',
+        docId: quotationId,
+        amount: advanceAmount,
+        method: advancePaymentMethod || 'Cash',
+        date: /^\d{4}-\d{2}-\d{2}$/.test(advancePaymentDate) ? advancePaymentDate : new Date().toISOString().split('T')[0],
+        reference: advanceReferenceNumber,
+        customerId: customer?.id || selectedCustomerId,
+        customerName: customer?.name || selectedCustomerName,
+      });
+    } catch (err: any) {
+      console.error('Advance receipt failed:', err);
+      alert(`Quotation saved, but the advance could not be recorded as money received (${err?.message || 'error'}). Use "Record advance" on the Quotations list.`);
+    }
+  };
+
+  const refreshReceiptAdvance = async () => {
+    if (!id || !db) return;
+    const snap = await getDoc(doc(db, 'quotations', id));
+    if (!snap.exists()) return;
+    const data = snap.data();
+    const ra = { total: Number(data.advance_received_total) || 0, count: Number(data.advance_count) || 0 };
+    receiptAdvanceRef.current = ra;
+    setReceiptAdvance(ra);
+    setSavedStatus(data.status || '');
+    if (ra.count > 0) {
+      setAdvanceAmount(ra.total);
+      setHasAdvance(ra.total > 0);
+    }
+  };
+
   /**
    * Status to save: editing keeps Sent / Accepted / Rejected as they were (never back to Draft),
    * and a recorded advance/payment means the customer accepted, so Draft or Sent becomes Accepted.
@@ -676,7 +725,9 @@ export default function CreateQuotation() {
       };
 
       const created = await createQuotationFn({ quotationData });
-      finishAfterCreate((created.data as { quotationId?: string } | null)?.quotationId);
+      const newQuotationId = (created.data as { quotationId?: string } | null)?.quotationId;
+      await recordTypedAdvance(newQuotationId, { id: billCustomerId, name: billCustomerName });
+      finishAfterCreate(newQuotationId);
     } catch (error) {
       console.warn("Cloud function failed, attempting client-side save fallback:", error);
       try {
@@ -710,6 +761,7 @@ export default function CreateQuotation() {
         };
         const { clientCreateQuotation } = await import('../utils/clientBillingCreator');
         const created = await clientCreateQuotation(quotationData);
+        await recordTypedAdvance(created?.quotationId, { id: billCustomerId, name: billCustomerName });
         finishAfterCreate(created?.quotationId);
       } catch (clientError) {
         console.error("Client-side fallback also failed:", clientError);
@@ -1140,6 +1192,27 @@ export default function CreateQuotation() {
                 <span className="text-xl font-extrabold text-primary font-mono">₹ {formatINR(totals.grandTotal)}</span>
               </div>
               <div className="h-px bg-shadow-darker/20 my-4"></div>
+              {id && receiptAdvance.count > 0 ? (
+                <div className="mt-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-semibold text-primary-dark text-sm">Advances received</h4>
+                    <button type="button" onClick={() => setShowAdvanceModal(true)} className="neo-btn !py-1 !px-3 text-xs flex items-center gap-1">
+                      <Plus size={14} /> Record advance
+                    </button>
+                  </div>
+                  <div className="flex justify-between text-secondary text-sm">
+                    <span>{receiptAdvance.count} receipt{receiptAdvance.count === 1 ? '' : 's'}</span>
+                    <button type="button" onClick={() => setShowAdvanceModal(true)} className="font-semibold text-primary font-mono hover:underline">₹ {formatINR(receiptAdvance.total)}</button>
+                  </div>
+                  <div className="h-px bg-shadow-darker/20 my-2"></div>
+                  <div className="flex justify-between items-baseline text-lg">
+                    <span className="font-bold text-primary-dark">Balance</span>
+                    <span className="font-bold text-error font-mono">₹ {formatINR(Math.max(0, totals.grandTotal - receiptAdvance.total))}</span>
+                  </div>
+                  <p className="text-[11px] text-secondary">Counted as money received. Moves to the invoice automatically when this quotation is converted.</p>
+                </div>
+              ) : (
+              <>
               <div className="flex items-center justify-between mt-4 mb-2">
                 <h4 className="font-semibold text-primary-dark text-sm">Advance Payment</h4>
                 <button 
@@ -1216,6 +1289,15 @@ export default function CreateQuotation() {
                   </div>
                 </div>
               )}
+              {id ? (
+                <button type="button" onClick={() => setShowAdvanceModal(true)} className="mt-3 w-full neo-btn !py-2 text-xs flex items-center justify-center gap-1">
+                  <Plus size={14} /> Record advance received (counts in money received)
+                </button>
+              ) : hasAdvance && advanceAmount > 0 ? (
+                <p className="mt-2 text-[11px] text-secondary">This advance is saved as money received when you save the quotation.</p>
+              ) : null}
+              </>
+              )}
             </div>
           </div>
 
@@ -1279,7 +1361,15 @@ export default function CreateQuotation() {
           </div>
         </div>
       </div>
+      {id && (
+        <PaymentModal
+          isOpen={showAdvanceModal}
+          onClose={() => setShowAdvanceModal(false)}
+          document={{ id, number: documentNumber, customer_name: selectedCustomerName, customer_id: selectedCustomerId, grand_total: totals.grandTotal, advance_received_total: receiptAdvance.total }}
+          documentType="quotation"
+          onPaymentUpdated={refreshReceiptAdvance}
+        />
+      )}
     </div>
   );
 }
-

@@ -5,6 +5,7 @@ import { collection, getDocs } from 'firebase/firestore';
 import clsx from 'clsx';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
+import { getExpenseAmount, getExpenseDate } from '../utils/dashboardMetrics';
 import autoTable from 'jspdf-autotable';
 
 export default function ReportsPage() {
@@ -13,7 +14,9 @@ export default function ReportsPage() {
   const [metrics, setMetrics] = useState({
     netSales: 0,
     gstLiability: 0,
-    totalPurchases: 0
+    totalPurchases: 0, // purchases + expenses (used for Gross Margin)
+    purchasesOnly: 0,
+    expensesOnly: 0
   });
 
   const [fiscalYear, setFiscalYear] = useState('All Time');
@@ -71,10 +74,28 @@ export default function ReportsPage() {
           }
         });
 
+        // Fetch Expenses (shop running costs from the Expense page)
+        const expensesSnap = await getDocs(collection(db, 'expenses'));
+        let expenses = 0;
+        expensesSnap.forEach(doc => {
+          const data = doc.data();
+          if (fiscalYear !== 'All Time') {
+            const dateObj = getExpenseDate(data);
+            if (dateObj) {
+              const year = dateObj.getFullYear();
+              const docFY = dateObj.getMonth() >= 3 ? `${year}-${year+1}` : `${year-1}-${year}`;
+              if (docFY !== fiscalYear) return;
+            }
+          }
+          expenses += getExpenseAmount(data);
+        });
+
         setMetrics({
           netSales: sales,
           gstLiability: gst,
-          totalPurchases: purchases
+          totalPurchases: purchases + expenses,
+          purchasesOnly: purchases,
+          expensesOnly: expenses
         });
       } catch (err) {
         console.error('Error fetching report metrics:', err);
@@ -89,7 +110,7 @@ export default function ReportsPage() {
   const stats = [
     { label: 'Net Sales', value: `₹ ${metrics.netSales.toLocaleString()}`, change: '+12%', icon: TrendingUp, color: 'text-success' },
     { label: 'GST Liability', value: `₹ ${metrics.gstLiability.toLocaleString()}`, change: '+5%', icon: PieChart, color: 'text-primary' },
-    { label: 'Total Purchases', value: `₹ ${metrics.totalPurchases.toLocaleString()}`, change: '-2%', icon: BarChart3, color: 'text-warning' },
+    { label: 'Purchases + Expenses', value: `₹ ${metrics.totalPurchases.toLocaleString()}`, change: '-2%', icon: BarChart3, color: 'text-warning' },
   ];
 
   const handleDownloadGSTR1 = async () => {
@@ -137,6 +158,8 @@ export default function ReportsPage() {
       body: [
         ['Net Sales Revenue', `Rs. ${metrics.netSales.toLocaleString()}`],
         ['Total Purchases / Expenses', `Rs. ${metrics.totalPurchases.toLocaleString()}`],
+        ['   Purchases', `Rs. ${metrics.purchasesOnly.toLocaleString()}`],
+        ['   Expenses', `Rs. ${metrics.expensesOnly.toLocaleString()}`],
         ['Gross Margin', `Rs. ${(metrics.netSales - metrics.totalPurchases).toLocaleString()}`],
         ['GST Liability', `Rs. ${metrics.gstLiability.toLocaleString()}`],
       ],
@@ -265,6 +288,10 @@ export default function ReportsPage() {
                       <div className="flex justify-between items-center p-4 bg-shadow-darker/5 rounded-lg">
                         <span className="text-secondary font-semibold">Total Purchases / Expenses</span>
                         <span className="text-lg font-black text-warning">₹ {metrics.totalPurchases.toLocaleString()}</span>
+                      </div>
+                      <div className="flex justify-between items-center px-4 -mt-2 text-xs text-secondary">
+                        <span>Purchases ₹ {metrics.purchasesOnly.toLocaleString()}</span>
+                        <span>Expenses ₹ {metrics.expensesOnly.toLocaleString()}</span>
                       </div>
                       <div className="flex justify-between items-center p-4 bg-primary/10 rounded-lg border border-primary/20">
                         <span className="text-primary-dark font-bold">Gross Margin</span>

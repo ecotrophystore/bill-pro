@@ -29,7 +29,8 @@ import {
   getDocAmount, 
   getItemDate,
   getPurchaseAmount,
-  getExpenseAmount 
+  getExpenseAmount,
+  getExpenseDate
 } from '../../utils/dashboardMetrics';
 
 interface UnifiedSalesRecord {
@@ -232,7 +233,7 @@ export const DrillDownModal: React.FC<DrillDownModalProps> = ({
   const allExpenseRecords = useMemo<UnifiedExpenseRecord[]>(() => {
     return expenses.map((e: any) => {
       const amt = getExpenseAmount(e);
-      const d = getItemDate(e);
+      const d = getExpenseDate(e);
       return {
         id: e.id,
         purpose: e.purpose || e.description || 'General Expense',

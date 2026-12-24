@@ -525,6 +525,21 @@ export const convertProformaToInvoice = onCall(async (request) => {
  * 1. Invoice Numbering & 2. Immutability
  * Creates a direct invoice with atomicity.
  */
+/** Balance to save on a new bill: the form's balance (0 = fully paid as advance is real), else total − advance. */
+function savedBalance(rawData: any, grandTotal: number): number {
+  const raw = rawData?.balance_amount;
+  const bal = raw !== undefined && raw !== null && raw !== "" && !isNaN(Number(raw))
+    ? Number(raw)
+    : grandTotal - (Number(rawData?.advance_amount) || 0);
+  return exactRound(Math.min(grandTotal, Math.max(0, bal)));
+}
+
+function billStatus(grandTotal: number, balance: number): "paid" | "partial" | "unpaid" {
+  if (balance <= 0.004) return "paid";
+  if (balance < grandTotal - 0.004) return "partial";
+  return "unpaid";
+}
+
 export const createInvoice = onCall(async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Must log in");
     
@@ -587,7 +602,7 @@ export const createInvoice = onCall(async (request) => {
         number: invoiceNumber,
         is_locked: true,
         status: "finalized", // Updated from 'issued'
-        payment_status: "unpaid", // New required field
+        payment_status: billStatus(finalGrandTotal, savedBalance(rawData, finalGrandTotal)),
         items: validatedItems,
         subtotal: exactRound(subtotal),
         tax_total: exactRound(totalTax), // New field
@@ -596,7 +611,7 @@ export const createInvoice = onCall(async (request) => {
         round_off: roundOff,
         grand_total: finalGrandTotal,
         advance_amount: rawData.advance_amount || 0,
-        balance_amount: rawData.balance_amount || finalGrandTotal,
+        balance_amount: savedBalance(rawData, finalGrandTotal),
         payment_history: [],
         created_by: uid,
         created_at: FieldValue.serverTimestamp(),
@@ -698,7 +713,7 @@ export const createProformaInvoice = onCall(async (request) => {
         round_off: roundOff,
         grand_total: finalGrandTotal,
         advance_amount: rawData.advance_amount || 0,
-        balance_amount: rawData.balance_amount || finalGrandTotal,
+        balance_amount: savedBalance(rawData, finalGrandTotal),
         payment_history: [],
         created_by: uid,
         created_at: FieldValue.serverTimestamp(),
@@ -799,7 +814,7 @@ export const createCashMemo = onCall(async (request) => {
         round_off: roundOff,
         grand_total: finalGrandTotal,
         advance_amount: rawData.advance_amount || 0,
-        balance_amount: rawData.balance_amount || finalGrandTotal,
+        balance_amount: savedBalance(rawData, finalGrandTotal),
         payment_history: [],
         created_by: uid,
         created_at: FieldValue.serverTimestamp(),

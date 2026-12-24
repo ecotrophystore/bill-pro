@@ -52,3 +52,26 @@ export function getDocumentMode(ctx: PdfRenderContext) {
   };
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * What the customer has already paid and what is still due, for the totals box.
+ * Bills: paid = total − balance (balance falls back to total − advance when the saved
+ * balance is missing or was saved as the full total by mistake). Quotations: the advance.
+ */
+export function getPrintedPayment(docData: any, grandTotal: number, docType: DocumentKind): { received: number; balanceDue: number } {
+  const grand = round2(Number(grandTotal) || 0);
+  if (!(grand > 0)) return { received: 0, balanceDue: 0 };
+  const advance = Math.max(0, Number(docData?.advance_received_total) || Number(docData?.advance_amount) || 0);
+  if (docType === 'Quotation') {
+    const got = round2(Math.min(grand, advance));
+    return { received: got, balanceDue: round2(grand - got) };
+  }
+  if (docData?.payment_status === 'paid') return { received: grand, balanceDue: 0 };
+  const rawBal = docData?.balance_amount;
+  const hasBal = rawBal !== undefined && rawBal !== null && rawBal !== '' && !isNaN(Number(rawBal));
+  let balance = hasBal ? Math.max(0, Number(rawBal)) : grand;
+  balance = Math.min(balance, grand, Math.max(0, grand - advance));
+  balance = round2(balance);
+  return { received: round2(grand - balance), balanceDue: balance };
+}

@@ -40,10 +40,69 @@ export function getPurchaseAmount(item: any): number {
   return isNaN(val) ? 0 : val;
 }
 
+/**
+ * Expense amount for graphs and reports: the Paid amount, or the Requested
+ * amount when Paid is empty or 0 (an expense saved with only Requested filled).
+ */
 export function getExpenseAmount(item: any): number {
   if (!item) return 0;
-  const val = Number(item.paid ?? item.requested ?? item.amount ?? item.total ?? 0);
-  return isNaN(val) ? 0 : val;
+  const num = (v: any) => {
+    const n = Number(v);
+    return isNaN(n) ? 0 : n;
+  };
+  const paid = num(item.paid);
+  if (paid > 0) return paid;
+  const requested = num(item.requested);
+  if (requested > 0) return requested;
+  return num(item.amount ?? item.total ?? 0);
+}
+
+const localDate = (y: number, m: number, d: number): Date | null => {
+  if (y < 100) y += 2000;
+  const dt = new Date(y, m - 1, d, 12, 0, 0, 0);
+  if (isNaN(dt.getTime()) || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
+};
+
+// Excel stores dates as days since 1899-12-30. 20000..80000 covers 1954..2119.
+const fromExcelSerial = (n: number): Date | null => {
+  if (!(n >= 20000 && n <= 80000)) return null;
+  const base = new Date(1899, 11, 30, 12, 0, 0, 0);
+  base.setDate(base.getDate() + Math.floor(n));
+  return base;
+};
+
+/**
+ * Parse an expense's own date the way people enter it in India:
+ * YYYY-MM-DD, DD/MM/YYYY or DD-MM-YYYY (day first), an Excel serial number
+ * (from spreadsheet imports), or a Firestore Timestamp.
+ */
+export function parseExpenseDate(val: any): Date | null {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'object' && !(val instanceof Date)) return parseDate(val);
+  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+  if (typeof val === 'number') return fromExcelSerial(val) || (val > 1e11 ? new Date(val) : null);
+  const s = String(val).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
+  if (m) return localDate(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+  if (m) return localDate(+m[3], +m[2], +m[1]);
+  if (/^\d{5}(\.\d+)?$/.test(s)) return fromExcelSerial(Number(s));
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/** The date an expense belongs to: its own date, else the day it was saved. */
+export function getExpenseDate(item: any): Date | null {
+  if (!item) return null;
+  return parseExpenseDate(item.date) || parseDate(item.created_at) || getItemDate(item);
+}
+
+/** Normalise any accepted expense date input to YYYY-MM-DD (for saving). */
+export function toExpenseDateString(val: any): string | null {
+  const d = parseExpenseDate(val);
+  if (!d) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function getFiscalYearBounds(): { start: Date; end: Date } {
@@ -247,12 +306,18 @@ export function calculateExecutiveMetrics(
 }
 
 // Generate Trend Chart Data
+/** One amount of money received on a day (from receipts.ts moneyInEvents). */
+export interface MoneyInPoint { date: Date | null; amount: number }
+
+const localDayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export function generateSalesTrends(
   invoices: Invoice[],
   cashMemos: CashMemo[],
-  bounds: DateRangeBounds
-): { date: string; displayDate: string; sales: number; orders: number }[] {
-  const map: Record<string, { sales: number; orders: number; timestamp: number }> = {};
+  bounds: DateRangeBounds,
+  moneyIn: MoneyInPoint[] = []
+): { date: string; displayDate: string; sales: number; received: number; orders: number }[] {
+  const map: Record<string, { sales: number; received: number; orders: number; timestamp: number }> = {};
   
   // Combine all valid documents
   const allDocs = [
@@ -266,12 +331,23 @@ export function generateSalesTrends(
 
   allDocs.forEach(item => {
     if (!item.date) return;
-    const dateKey = item.date.toISOString().split('T')[0];
+    const dateKey = localDayKey(item.date);
     if (!map[dateKey]) {
-      map[dateKey] = { sales: 0, orders: 0, timestamp: item.date.getTime() };
+      map[dateKey] = { sales: 0, received: 0, orders: 0, timestamp: item.date.getTime() };
     }
     map[dateKey].sales += item.amount;
     map[dateKey].orders += 1;
+  });
+
+  // Money received (advances + payments) on the day it came in
+  moneyIn.forEach(m => {
+    if (!m.date || !(m.amount > 0)) return;
+    if (!bounds.isAllTime && (m.date < bounds.start || m.date > bounds.end)) return;
+    const dateKey = localDayKey(m.date);
+    if (!map[dateKey]) {
+      map[dateKey] = { sales: 0, received: 0, orders: 0, timestamp: m.date.getTime() };
+    }
+    map[dateKey].received += m.amount;
   });
 
   const sortedKeys = Object.keys(map).sort();
@@ -279,17 +355,19 @@ export function generateSalesTrends(
     const startStr = bounds.start.toISOString().split('T')[0];
     const endStr = bounds.end.toISOString().split('T')[0];
     return [
-      { date: startStr, displayDate: new Date(startStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }), sales: 0, orders: 0 },
-      { date: endStr, displayDate: new Date(endStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }), sales: 0, orders: 0 }
+      { date: startStr, displayDate: new Date(startStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }), sales: 0, received: 0, orders: 0 },
+      { date: endStr, displayDate: new Date(endStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }), sales: 0, received: 0, orders: 0 }
     ];
   }
 
   return sortedKeys.map(key => {
-    const d = new Date(key);
+    const [y, mo, da] = key.split('-').map(Number);
+    const d = new Date(y, mo - 1, da);
     return {
       date: key,
       displayDate: d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }),
       sales: map[key].sales,
+      received: Math.round(map[key].received * 100) / 100,
       orders: map[key].orders
     };
   });
@@ -299,9 +377,10 @@ export function generateSalesTrends(
 export function generateMonthlyComparison(
   invoices: Invoice[],
   cashMemos: CashMemo[],
-  proformaInvoices: ProformaInvoice[] = []
-): { month: string; displayMonth: string; revenue: number; orders: number }[] {
-  const map: Record<string, { revenue: number; orders: number }> = {};
+  proformaInvoices: ProformaInvoice[] = [],
+  moneyIn: MoneyInPoint[] = []
+): { month: string; displayMonth: string; revenue: number; received: number; orders: number }[] {
+  const map: Record<string, { revenue: number; received: number; orders: number }> = {};
 
   const allDocs = [
     ...invoices.filter(i => i.status !== 'cancelled').map(i => ({ date: getItemDate(i), amount: getDocAmount(i) })),
@@ -314,17 +393,26 @@ export function generateMonthlyComparison(
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    map[key] = { revenue: 0, orders: 0 };
+    map[key] = { revenue: 0, received: 0, orders: 0 };
   }
 
   allDocs.forEach(item => {
     if (!item.date) return;
     const key = `${item.date.getFullYear()}-${String(item.date.getMonth() + 1).padStart(2, '0')}`;
     if (!map[key]) {
-      map[key] = { revenue: 0, orders: 0 };
+      map[key] = { revenue: 0, received: 0, orders: 0 };
     }
     map[key].revenue += item.amount;
     map[key].orders += 1;
+  });
+
+  moneyIn.forEach(m => {
+    if (!m.date || !(m.amount > 0)) return;
+    const key = `${m.date.getFullYear()}-${String(m.date.getMonth() + 1).padStart(2, '0')}`;
+    if (!map[key]) {
+      map[key] = { revenue: 0, received: 0, orders: 0 };
+    }
+    map[key].received += m.amount;
   });
 
   return Object.keys(map).sort().slice(-8).map(key => {
@@ -334,6 +422,7 @@ export function generateMonthlyComparison(
       month: key,
       displayMonth: dateObj.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }),
       revenue: map[key].revenue,
+      received: Math.round(map[key].received * 100) / 100,
       orders: map[key].orders
     };
   });
@@ -388,6 +477,13 @@ export function generateLeadsByPipeline(leads: Lead[]): { stageId: string; stage
 }
 
 export type TrendGranularity = 'daily' | 'monthly' | 'yearly';
+
+/** Daily for short ranges (up to ~2 months), monthly for longer ones and "All time". */
+export function defaultGranularityFor(bounds?: DateRangeBounds | null): TrendGranularity {
+  if (!bounds || bounds.isAllTime) return 'monthly';
+  const days = (bounds.end.getTime() - bounds.start.getTime()) / 86400000;
+  return days > 62 ? 'monthly' : 'daily';
+}
 
 export interface PurchaseExpensePoint {
   key: string;
@@ -455,7 +551,12 @@ export function generatePurchaseExpenseTrends(
   };
 
   const validPurchases = purchases.filter(p => isWithinDateRange(p, effectiveBounds));
-  const validExpenses = expenses.filter(e => isWithinDateRange(e, effectiveBounds));
+  const validExpenses = expenses.filter(e => {
+    if (effectiveBounds.isAllTime) return true;
+    const d = getExpenseDate(e);
+    if (!d) return true;
+    return d >= effectiveBounds.start && d <= effectiveBounds.end;
+  });
 
   const getKeyForDate = (d: Date): { key: string; displayKey: string } => {
     if (granularity === 'daily') {
@@ -493,7 +594,7 @@ export function generatePurchaseExpenseTrends(
   validExpenses.forEach(e => {
     const amt = getExpenseAmount(e);
     totalExpenses += amt;
-    const d = getItemDate(e);
+    const d = getExpenseDate(e);
     if (!d) return;
     const { key, displayKey } = getKeyForDate(d);
     if (!map[key]) {
@@ -502,10 +603,10 @@ export function generatePurchaseExpenseTrends(
     map[key].expenses += amt;
   });
 
+  // Keep every period in range: the old "last 31 / 12 points" cut-off hid older
+  // expenses from the line while the total above it still counted them.
   const finalSortedKeys = Object.keys(map).sort();
-  // Limit output points based on granularity for optimal readability
-  const maxPoints = granularity === 'daily' ? 31 : granularity === 'yearly' ? 10 : 12;
-  const data: PurchaseExpensePoint[] = finalSortedKeys.slice(-maxPoints).map(key => {
+  const data: PurchaseExpensePoint[] = finalSortedKeys.map(key => {
     const entry = map[key];
     const pAmt = entry.purchases;
     const eAmt = entry.expenses;

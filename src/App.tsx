@@ -36,6 +36,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const ProformaInvoices = lazy(() => import('./pages/ProformaInvoices'));
 const CreateProformaInvoice = lazy(() => import('./pages/CreateProformaInvoice'));
 const ExpensePage = lazy(() => import('./pages/Expense'));
+const PaymentsReceived = lazy(() => import('./pages/PaymentsReceived'));
 const CRMDashboard = lazy(() => import('./pages/CRMDashboard'));
 const AuditLogs = lazy(() => import('./pages/AuditLogs'));
 const WhatsAppAutomation = lazy(() => import('./pages/WhatsAppAutomation'));
@@ -146,6 +147,7 @@ export default function App() {
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="auditor" element={<AuditorPage />} />
                 <Route path="expense" element={<ExpensePage />} />
+                <Route path="payments" element={<PaymentsReceived />} />
                 <Route path="settings" element={<Settings />} />
               </Route>
 
