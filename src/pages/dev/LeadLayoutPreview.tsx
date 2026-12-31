@@ -4,6 +4,58 @@ import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { LeadRecordHeader, LeadStagePath, LeadSidebar } from '../../components/CRM/LeadRecordLayout';
 import { LeadConversationPanel } from '../../components/CRM/LeadConversationPanel';
+import { LeadDetailsForm, type LeadDetailsValues } from '../../components/CRM/LeadDetailsForm';
+import { LeadNotesTab, collectLeadNotes } from '../../components/CRM/LeadNotesTab';
+import { LeadTimeline } from '../../components/CRM/LeadTimeline';
+
+const FAKE_LEAD = {
+  created_at: new Date(Date.now() - 6 * 24 * 3_600_000), source: 'WhatsApp',
+  notes: 'Need 200 trophies for annual day, with university logo',
+  design_notes: 'Gold + blue, crest on top, name plate in Telugu and English',
+  stage_history: [
+    { from_stage: 'New Enquiry', to_stage: 'Requirement', changed_by_name: 'Sathya', changed_at: new Date(Date.now() - 5 * 24 * 3_600_000), note: 'Moved to Requirement' },
+    { from_stage: 'Requirement', to_stage: 'Quotation Sent', changed_by_name: 'Sathya', changed_at: new Date(Date.now() - 2 * 24 * 3_600_000), note: 'Principal wants price for 150 big + 50 small, call after 4pm' }
+  ],
+  notification_history: [
+    { id: 'n1', channel: 'WhatsApp', stage_name: 'Quotation Sent', sent_at: new Date(Date.now() - 2 * 24 * 3_600_000), message: 'Hi Praveen, your quotation is ready. – EcoTrophy', recipient: '918143143501', status: 'sent' },
+    { id: 'n2', channel: 'WhatsApp', stage_name: 'Requirement', sent_at: new Date(Date.now() - 5 * 24 * 3_600_000), message: 'Hi Praveen, thanks for the details.', recipient: '918143143501', status: 'failed', error: 'number not on WhatsApp' }
+  ]
+};
+const FAKE_NOTES = [
+  { id: 'a', content: 'Called, he wants delivery before 10 Jan. Advance after design approval.', author_name: 'Sathya', created_at: new Date(Date.now() - 24 * 3_600_000), category: 'call', priority: 'high', is_pinned: true, has_reminder: true, reminder_datetime: new Date(Date.now() + 24 * 3_600_000) },
+  { id: 'b', content: 'Sent catalogue PDF.', author_name: 'Mahendra', created_at: new Date(Date.now() - 3 * 24 * 3_600_000), category: 'whatsapp' }
+];
+const FAKE_QUOTES = [{ id: 'q1', quotation_number: 'QT/2026/118', grand_total: 205000, created_at: new Date(Date.now() - 2 * 24 * 3_600_000), created_by_name: 'Sathya' }];
+const FAKE_FORM: LeadDetailsValues = {
+  name: 'Praveen Kumar', company: 'Vignan University', phone: '8143143501', email: '', location: 'Guntur', required_quantity: '200', value: '205000',
+  event_name: 'Annual Day', event_date: '2027-01-15', delivery_date: '2027-01-10', trophy_size: '12-inch acrylic', sales_person: 'Sathya', design_person: '',
+  tracking_number: '', source: 'WhatsApp', campaign: '', owner_id: 'u1', reason: 'University crest, gold + blue', next_follow_up_date: '2027-01-02'
+};
+
+function TabsPreview({ name }: { name: string }) {
+  const [tab, setTab] = useState<'details' | 'notes' | 'history'>('details');
+  const [form, setForm] = useState(FAKE_FORM);
+  const [draft, setDraft] = useState('');
+  const [cat, setCat] = useState('general');
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        {(['details', 'notes', 'history'] as const).map((t) => (
+          <button key={t} type="button" onClick={() => setTab(t)} className={`h-8 rounded-btn px-3 text-xs font-semibold ${tab === t ? 'bg-ink text-white' : 'bg-well'}`}>{t}</button>
+        ))}
+      </div>
+      {tab === 'details' && (
+        <LeadDetailsForm values={form} baseline={FAKE_FORM} onChange={setForm} onSave={() => {}} onDiscard={() => setForm(FAKE_FORM)} saving={false} canAssign users={[{ id: 'u1', name: 'Sathya' }, { id: 'u2', name: 'Mahendra' }]} />
+      )}
+      {tab === 'notes' && (
+        <LeadNotesTab notes={collectLeadNotes(FAKE_LEAD, FAKE_NOTES)} draft={draft} onDraft={setDraft} category={cat} onCategory={setCat} onAdd={(e) => e.preventDefault()} adding={false} onTogglePin={() => {}} onDelete={() => {}} onOpenReminders={() => {}} customerName={name} />
+      )}
+      {tab === 'history' && (
+        <LeadTimeline lead={FAKE_LEAD} notes={collectLeadNotes(FAKE_LEAD, FAKE_NOTES)} quotations={FAKE_QUOTES} activities={[]} />
+      )}
+    </div>
+  );
+}
 
 const STAGES = [
   ['new_enquiry', 'New Enquiry'], ['requirement_collection', 'Requirement'], ['design_stage', 'Design'],
@@ -65,7 +117,8 @@ export default function LeadLayoutPreview() {
         <LeadStagePath stages={STAGES} currentId={stage} onSelect={setStage}
           guidance={{ objective: 'Follow up on the quotation within 24 hours and handle price questions.', next: 'Call to confirm quantity and design.' }} />
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
-          <LeadConversationPanel leadName={d.name} phone={undefined} savedByLead={d.messages as any} open={!['not_now', 'completed', 'lost_cancelled'].includes(stage)} />
+          <div className="space-y-4 min-w-0"><TabsPreview name={d.name} />
+          <LeadConversationPanel leadName={d.name} phone={undefined} savedByLead={d.messages as any} open={!['not_now', 'completed', 'lost_cancelled'].includes(stage)} /></div>
           <LeadSidebar
             followUp={d.follow} onOpenNotes={() => {}} onEditDetails={() => {}}
             requirement={d.requirement} qualification="Qualified" suggestedReply="Hi sir, sharing the quote for 150 + 50."

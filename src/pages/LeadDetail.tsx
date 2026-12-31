@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { collection, doc, onSnapshot, query, where, updateDoc, addDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import toast from 'react-hot-toast';
 import {
   ArrowLeft,
   ArrowRight,
@@ -85,6 +86,10 @@ import { StageChangeConfirmModal } from '../components/CRM/StageChangeConfirmMod
 import { PipelineReassignBanner } from '../components/CRM/PipelineReassignBanner';
 import { LeadNotesDrawer } from '../components/CRM/LeadNotesDrawer';
 import { LeadConversationPanel } from '../components/CRM/LeadConversationPanel';
+import { LeadNotesTab, collectLeadNotes } from '../components/CRM/LeadNotesTab';
+import { LeadArtworkGallery } from '../components/CRM/LeadArtworkGallery';
+import { LeadTimeline } from '../components/CRM/LeadTimeline';
+import { LeadDetailsForm } from '../components/CRM/LeadDetailsForm';
 import { LeadRecordHeader, LeadStagePath, LeadSidebar } from '../components/CRM/LeadRecordLayout';
 import { STAGE_PLAYBOOKS } from '../utils/salesIntelligenceEngine';
 import { isOpenLead } from '../utils/dashboardMetrics';
@@ -244,6 +249,7 @@ export default function LeadDetail() {
     toStage: { id: '', label: '' },
   });
 
+  const [formBaseline, setFormBaseline] = useState<LeadFormState>({} as LeadFormState);
   const [form, setForm] = useState<LeadFormState>({
     name: '',
     company: '',
@@ -376,7 +382,7 @@ export default function LeadDetail() {
   useEffect(() => {
     if (!lead) return;
 
-    setForm({
+    const next: LeadFormState = {
       name: lead.name || '',
       company: lead.company || lead.organization || '',
       phone: lead.phone || '',
@@ -397,7 +403,9 @@ export default function LeadDetail() {
       status: lead.status || 'new_enquiry',
       reason: lead.reason || '',
       next_follow_up_date: toDateInputValue(lead.next_follow_up_date),
-    });
+    };
+    setForm(next);
+    setFormBaseline(next);
   }, [lead]);
 
   // Load linked quotations for this lead with robust matching (lead_id, name, phone, company, customer_id)
@@ -466,6 +474,9 @@ export default function LeadDetail() {
     });
     return () => unsubQuotations();
   }, [id, lead?.name, lead?.phone, lead?.company, (lead as any)?.customer_id]);
+
+  // Every note about this lead, wherever it was written.
+  const allNotes = useMemo(() => collectLeadNotes(lead, leadNotes), [lead, leadNotes]);
 
   const activePipeline = useMemo(() => {
     if (!lead) return DEFAULT_QUANTITY_PIPELINES[1];
@@ -841,7 +852,7 @@ export default function LeadDetail() {
         {([
           ['conversation', 'Chat', MessageSquare],
           ['details', 'Details', Award],
-          ['notes', `Notes${leadNotes.length || lead.notes_count ? ` (${leadNotes.length || lead.notes_count})` : ''}`, StickyNote],
+          ['notes', `Notes${allNotes.length ? ` (${allNotes.length})` : ''}`, StickyNote],
           ['quotation', `Quotations${leadQuotations.length ? ` (${leadQuotations.length})` : ''}`, FileText],
           ['history', 'History', History],
           ['divider', '', null],
@@ -880,6 +891,18 @@ export default function LeadDetail() {
 
       {/* DEDICATED CREATIVE BRIEF & ARTWORK TAB */}
       {activeTab === 'artwork' && (
+        <div className="space-y-4">
+        <LeadArtworkGallery
+          leadId={lead.id}
+          finalUrl={lead.artwork_url || undefined}
+          references={Array.isArray(lead.reference_designs) ? lead.reference_designs : []}
+          creatorHref={`/trophy-creator?leadId=${lead.id}&leadName=${encodeURIComponent(lead.name || '')}&company=${encodeURIComponent(lead.company || '')}`}
+          onUseAsFinal={async (url) => {
+            if (!db) return;
+            await updateDoc(doc(db, 'leads', lead.id), { artwork_url: url, last_design_at: new Date().toISOString() });
+            toast.success('Set as the final artwork');
+          }}
+        />
         <div className="space-y-5 animate-fade-in">
           {/* Header Action Banner */}
           <div className="neo-card bg-surface border border-shadow-darker/30 shadow-neo-surface space-y-4">
@@ -1071,7 +1094,7 @@ export default function LeadDetail() {
 
             {/* Visual Assets: Logo & References */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-              {/* 14. Customer Logo */}
+              {/* 14. Final artwork */}
               <div className="p-3 rounded-xl border border-shadow-darker/10 bg-slate-50 dark:bg-slate-900/40">
                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
                   14. Customer Logo
@@ -1080,7 +1103,7 @@ export default function LeadDetail() {
                   <div className="flex items-center gap-3">
                     <img
                       src={lead.artwork_url}
-                      alt="Logo"
+                      alt="Final artwork"
                       className="w-16 h-16 object-contain rounded-lg border border-shadow-darker/20 bg-white p-1"
                     />
                     <div className="space-y-1">
@@ -1091,12 +1114,12 @@ export default function LeadDetail() {
                         download
                         className="text-xs font-bold text-primary hover:underline flex items-center gap-1"
                       >
-                        <Download size={12} /> Download Original Logo
+                        <Download size={12} /> Download
                       </a>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400 italic">No logo uploaded yet.</p>
+                  <p className="text-xs text-slate-400 italic">No final artwork picked yet.</p>
                 )}
               </div>
 
@@ -1194,6 +1217,7 @@ export default function LeadDetail() {
               </div>
             </div>
           </div>
+        </div>
         </div>
       )}
 
@@ -1492,468 +1516,32 @@ export default function LeadDetail() {
 
       {/* TAB 1: SECTIONAL CUSTOMER & ORDER DETAILS FORM */}
       {activeTab === 'details' && (
-        <div className="space-y-5">
-          {/* Quick Contextual Sales Guide Banner */}
-          <ContextualSalesGuide
-            lead={lead}
-            onApplyReply={(text) => {
-              setComposerText(text);
-              setActiveTab('conversation');
-            }}
-          />
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Section 1: Contact & Organization */}
-            <div className="neo-card space-y-3.5">
-              <div className="flex items-center gap-2 border-b border-shadow-darker/10 pb-2">
-                <Building size={16} className="text-primary" />
-                <h3 className="text-xs font-bold text-primary-dark uppercase tracking-wider">
-                  Contact & Organization
-                </h3>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Customer Name</label>
-                  <input
-                    type="text"
-                    className="neo-input w-full"
-                    placeholder="Customer full name"
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Company / Organization</label>
-                  <input
-                    type="text"
-                    className="neo-input w-full"
-                    placeholder="e.g. Acme Corp / Rotary Club"
-                    value={form.company}
-                    onChange={(e) => setForm({ ...form, company: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Phone Number</label>
-                  <input
-                    type="text"
-                    className="neo-input w-full font-mono"
-                    placeholder="10-digit mobile number"
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Email Address</label>
-                  <input
-                    type="email"
-                    className="neo-input w-full"
-                    placeholder="customer@example.com"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Location / City</label>
-                  <input
-                    type="text"
-                    className="neo-input w-full"
-                    placeholder="City, State"
-                    value={form.location}
-                    onChange={(e) => setForm({ ...form, location: e.target.value })}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Section 2: Trophy & Requirement Specifications */}
-            <div className="neo-card space-y-3.5">
-              <div className="flex items-center gap-2 border-b border-shadow-darker/10 pb-2">
-                <Award size={16} className="text-primary" />
-                <h3 className="text-xs font-bold text-primary-dark uppercase tracking-wider">
-                  Trophy & Requirement Specifications
-                </h3>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="font-bold text-emerald-800 block mb-1">
-                    Required Quantity (Pieces)
-                  </label>
-                  <input
-                    type="number"
-                    className="neo-input w-full font-bold text-emerald-900 border-emerald-300"
-                    placeholder="e.g. 50"
-                    value={form.required_quantity}
-                    onChange={(e) => setForm({ ...form, required_quantity: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-emerald-800 block mb-1">
-                    Estimated Deal Value (₹)
-                  </label>
-                  <input
-                    type="number"
-                    className="neo-input w-full font-bold text-emerald-900 border-emerald-300"
-                    placeholder="e.g. 35000"
-                    value={form.value}
-                    onChange={(e) => setForm({ ...form, value: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">
-                    Trophy Size / Material
-                  </label>
-                  <input
-                    type="text"
-                    className="neo-input w-full"
-                    placeholder="e.g. 8 inch Wooden / Crystal Star"
-                    value={form.trophy_size}
-                    onChange={(e) => setForm({ ...form, trophy_size: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">
-                    Order Reason / Notes
-                  </label>
-                  <textarea
-                    className="neo-input w-full min-h-[70px] resize-y"
-                    placeholder="Additional customer specifications or notes..."
-                    value={form.reason}
-                    onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Section 3: Event & Delivery Logistics */}
-            <div className="neo-card space-y-3.5">
-              <div className="flex items-center gap-2 border-b border-shadow-darker/10 pb-2">
-                <Truck size={16} className="text-primary" />
-                <h3 className="text-xs font-bold text-primary-dark uppercase tracking-wider">
-                  Event & Delivery Logistics
-                </h3>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Event Name</label>
-                  <input
-                    type="text"
-                    className="neo-input w-full"
-                    placeholder="e.g. Annual Sports Meet 2026"
-                    value={form.event_name}
-                    onChange={(e) => setForm({ ...form, event_name: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Event Date</label>
-                  <input
-                    type="text"
-                    className="neo-input w-full"
-                    placeholder="e.g. 24 Oct 2026"
-                    value={form.event_date}
-                    onChange={(e) => setForm({ ...form, event_date: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-amber-900 block mb-1">
-                    Delivery Deadline
-                  </label>
-                  <input
-                    type="text"
-                    className="neo-input w-full font-semibold text-amber-950 border-amber-300"
-                    placeholder="e.g. 20 Oct 2026"
-                    value={form.delivery_date}
-                    onChange={(e) => setForm({ ...form, delivery_date: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">
-                    Shipment Tracking Number
-                  </label>
-                  <input
-                    type="text"
-                    className="neo-input w-full font-mono"
-                    placeholder="e.g. ST49201928 / Bluedart"
-                    value={form.tracking_number}
-                    onChange={(e) => setForm({ ...form, tracking_number: e.target.value })}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Section 4: Ownership, Follow-up & Source */}
-            <div className="neo-card space-y-3.5">
-              <div className="flex items-center gap-2 border-b border-shadow-darker/10 pb-2">
-                <User size={16} className="text-primary" />
-                <h3 className="text-xs font-bold text-primary-dark uppercase tracking-wider">
-                  Ownership, Follow-up & Source
-                </h3>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                {isAdmin && (
-                  <div>
-                    <label className="font-bold text-primary-dark block mb-1">
-                      Assigned Team Member (Admin Only)
-                    </label>
-                    <select
-                      className="neo-input w-full font-semibold"
-                      value={form.owner_id}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
-                        const matchedUser = users.find((u) => u.id === nextId);
-                        setForm({
-                          ...form,
-                          owner_id: nextId,
-                          sales_person: matchedUser ? matchedUser.name || matchedUser.email : '',
-                        });
-                      }}
-                    >
-                      <option value="">Unassigned</option>
-                      {users
-                        .filter((u) => u.is_active !== false)
-                        .map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name || u.email} ({u.role.toUpperCase()})
-                          </option>
-                        ))}
-                    </select>
-                    {form.sales_person && !users.some((u) => u.id === form.owner_id) && (
-                      <p className="text-[10px] text-secondary mt-1">Current label: {form.sales_person}</p>
-                    )}
-                  </div>
-                )}
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Assigned Design Person</label>
-                  <input
-                    type="text"
-                    className="neo-input w-full"
-                    placeholder="Designer name"
-                    value={form.design_person}
-                    onChange={(e) => setForm({ ...form, design_person: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-primary-dark block mb-1">Next Follow-up Date</label>
-                  <input
-                    type="date"
-                    className="neo-input w-full font-medium"
-                    value={form.next_follow_up_date}
-                    onChange={(e) => setForm({ ...form, next_follow_up_date: e.target.value })}
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="font-bold text-primary-dark block mb-1">Source</label>
-                    <input
-                      type="text"
-                      className="neo-input w-full"
-                      placeholder="e.g. WhatsApp, Meta"
-                      value={form.source}
-                      onChange={(e) => setForm({ ...form, source: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-primary-dark block mb-1">Campaign</label>
-                    <input
-                      type="text"
-                      className="neo-input w-full"
-                      placeholder="e.g. Diwali Promo"
-                      value={form.campaign}
-                      onChange={(e) => setForm({ ...form, campaign: e.target.value })}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleSaveDetails}
-              disabled={saving}
-              className="neo-btn-primary text-xs px-6 py-2.5 font-bold flex items-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md"
-            >
-              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              Save All Details
-            </button>
-          </div>
-        </div>
+        <LeadDetailsForm
+          values={form}
+          baseline={formBaseline}
+          onChange={(next) => setForm(next as LeadFormState)}
+          onDiscard={() => setForm(formBaseline)}
+          onSave={handleSaveDetails}
+          saving={saving}
+          canAssign={isAdmin}
+          users={users}
+        />
       )}
 
-      {/* TAB 2: INLINE LIVE NOTES & REMINDERS WORKSPACE */}
       {activeTab === 'notes' && (
-        <div className="space-y-5">
-          {/* Add Inline Note Form */}
-          <div className="neo-card space-y-3">
-            <div className="flex items-center justify-between border-b border-shadow-darker/10 pb-2.5">
-              <h2 className="text-xs font-bold text-primary-dark flex items-center gap-2 uppercase tracking-wider">
-                <StickyNote size={15} className="text-primary" />
-                Add Internal Note & Follow-up
-              </h2>
-              <button
-                type="button"
-                onClick={() => setNotesDrawerOpen(true)}
-                className="text-xs text-primary hover:underline font-bold flex items-center gap-1"
-              >
-                <span>Open Audio Dictation & Calendar Sync Drawer</span>
-                <ExternalLink size={12} />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddInlineNote} className="space-y-3">
-              <textarea
-                className="neo-input w-full text-xs min-h-[80px] resize-y"
-                placeholder={`Type notes regarding ${lead.name}'s requirements, stage updates, or call summaries...`}
-                value={newNoteContent}
-                onChange={(e) => setNewNoteContent(e.target.value)}
-                required
-              />
-
-              <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
-                <div className="flex items-center gap-3 flex-wrap">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-secondary font-bold">Category:</span>
-                    <select
-                      aria-label="Note Category"
-                      className="neo-input !py-1 !px-2 text-xs"
-                      value={newNoteCategory}
-                      onChange={(e) => setNewNoteCategory(e.target.value as NoteCategory)}
-                    >
-                      <option value="general">📝 General</option>
-                      <option value="call">📞 Call Log</option>
-                      <option value="whatsapp">💬 WhatsApp</option>
-                      <option value="requirement">🎯 Requirement</option>
-                      <option value="urgent">🚨 Urgent</option>
-                    </select>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-secondary font-bold">Priority:</span>
-                    <select
-                      aria-label="Note Priority"
-                      className="neo-input !py-1 !px-2 text-xs"
-                      value={newNotePriority}
-                      onChange={(e) => setNewNotePriority(e.target.value as NotePriority)}
-                    >
-                      <option value="low">🌱 Low</option>
-                      <option value="medium">⚡ Medium</option>
-                      <option value="high">🔥 High</option>
-                    </select>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={addingNote || !newNoteContent.trim()}
-                  className="neo-btn-primary text-xs px-4 py-2 font-bold flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md disabled:opacity-50"
-                >
-                  {addingNote ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-                  Add Note
-                </button>
-              </div>
-            </form>
-          </div>
-
-          {/* Notes Stream */}
-          <div className="neo-card space-y-3">
-            <div className="flex items-center justify-between border-b border-shadow-darker/10 pb-2.5">
-              <h2 className="text-xs font-bold text-primary-dark uppercase tracking-wider">
-                Note History ({leadNotes.length})
-              </h2>
-              <span className="text-xs text-secondary">
-                Most recent and pinned notes for {lead.name}
-              </span>
-            </div>
-
-            {leadNotes.length === 0 ? (
-              <div className="py-12 text-center text-xs text-secondary border border-dashed border-shadow-darker/15 rounded-xl">
-                No notes logged yet. Use the form above or the drawer to add call logs, customer requests, or follow-up reminders.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {leadNotes.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`p-3.5 rounded-2xl border text-xs space-y-2 transition-all ${n.is_pinned
-                      ? 'bg-amber-50/50 border-amber-200'
-                      : 'bg-transparent border-shadow-darker/10'
-                      }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-primary-dark">{n.author_name}</span>
-                        <span className="text-[10px] text-secondary">•</span>
-                        <span className="text-[10px] text-secondary">{formatDate(n.created_at)}</span>
-
-                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-transparent border border-shadow-darker/15 text-slate-700">
-                          {n.category || 'General'}
-                        </span>
-
-                        {n.priority === 'high' && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 border border-rose-200">
-                            High Priority
-                          </span>
-                        )}
-
-                        {n.stage_name && (
-                          <span className="text-[9px] text-secondary">Stage: {n.stage_name}</span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleTogglePin(n.id, !!n.is_pinned)}
-                          className={`p-1 rounded hover:bg-transparent text-secondary ${n.is_pinned ? 'text-amber-600' : 'hover:text-primary'
-                            }`}
-                          title={n.is_pinned ? 'Unpin note' : 'Pin note to top'}
-                        >
-                          <Pin size={13} className={n.is_pinned ? 'fill-amber-500' : ''} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteInlineNote(n.id)}
-                          className="p-1 rounded hover:bg-rose-50 text-secondary hover:text-rose-600"
-                          title="Delete note"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <p className="text-slate-800 leading-relaxed whitespace-pre-wrap">{n.content}</p>
-
-                    {n.has_reminder && n.reminder_datetime && (
-                      <div className="pt-1.5 border-t border-shadow-darker/5 flex items-center justify-between text-[10px] text-secondary">
-                        <span className="flex items-center gap-1 font-semibold text-emerald-800">
-                          <Bell size={11} /> Reminder: {formatDate(n.reminder_datetime)}
-                        </span>
-                        <span className="capitalize">{n.reminder_status || 'scheduled'}</span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <LeadNotesTab
+          notes={allNotes}
+          draft={newNoteContent}
+          onDraft={setNewNoteContent}
+          category={newNoteCategory}
+          onCategory={(v) => setNewNoteCategory(v as NoteCategory)}
+          onAdd={handleAddInlineNote}
+          adding={addingNote}
+          onTogglePin={handleTogglePin}
+          onDelete={handleDeleteInlineNote}
+          onOpenReminders={() => setNotesDrawerOpen(true)}
+          customerName={lead.name || ''}
+        />
       )}
 
       {/* TAB 3: LINKED QUOTATIONS & ESTIMATES */}
@@ -2201,99 +1789,7 @@ export default function LeadDetail() {
 
       {/* TAB 5: STAGE TRANSITION & NOTIFICATION HISTORY */}
       {activeTab === 'history' && (
-        <div className="space-y-6">
-          {/* Stage Move History */}
-          <div className="neo-card space-y-4">
-            <div className="flex items-center justify-between border-b border-shadow-darker/10 pb-3">
-              <h2 className="text-xs font-bold text-primary-dark uppercase tracking-wider flex items-center gap-2">
-                <History size={16} className="text-primary" />
-                Stage Transition Timeline (Manual Changes)
-              </h2>
-              <span className="text-xs text-secondary">{stageHistoryList.length} stage transitions</span>
-            </div>
-
-            {stageHistoryList.length === 0 ? (
-              <div className="py-8 text-center text-xs text-secondary">
-                No manual stage transitions recorded yet.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {stageHistoryList.map((entry, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-xl bg-transparent border border-shadow-darker/10 flex items-start justify-between gap-4 text-xs"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 font-bold text-primary-dark">
-                        <span className="text-slate-600">{entry.from_stage}</span>
-                        <ArrowRight size={12} className="text-emerald-600" />
-                        <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          {entry.to_stage}
-                        </span>
-                      </div>
-                      {entry.note && <div className="text-secondary italic">"{entry.note}"</div>}
-                    </div>
-
-                    <div className="text-right text-[11px] text-secondary shrink-0">
-                      <div>By: {entry.changed_by_name || 'CRM User'}</div>
-                      <div>{formatDate(entry.changed_at)}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Automated Notification History */}
-          <div className="neo-card space-y-4">
-            <div className="flex items-center justify-between border-b border-shadow-darker/10 pb-3">
-              <h2 className="text-xs font-bold text-primary-dark uppercase tracking-wider flex items-center gap-2">
-                <MessageSquare size={16} className="text-emerald-600" />
-                Automated Customer Notifications Log
-              </h2>
-              <span className="text-xs text-secondary">{notificationHistoryList.length} notifications</span>
-            </div>
-
-            {notificationHistoryList.length === 0 ? (
-              <div className="py-8 text-center text-xs text-secondary">
-                No automated stage notifications recorded yet.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {notificationHistoryList.map((n) => (
-                  <div
-                    key={n.id}
-                    className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200 text-xs space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-emerald-900 uppercase tracking-wider text-[10px] bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
-                          {n.channel}
-                        </span>
-                        <span className="font-semibold text-slate-800">Stage: {n.stage_name}</span>
-                      </div>
-                      <span className="text-[11px] text-secondary">{formatDate(n.sent_at)}</span>
-                    </div>
-
-                    <p className="text-slate-800 leading-relaxed font-sans bg-transparent p-2.5 rounded-lg border border-shadow-darker/5 whitespace-pre-wrap">
-                      {n.message}
-                    </p>
-
-                    <div className="flex items-center justify-between text-[11px] text-secondary pt-1">
-                      <span>Recipient: {n.recipient}</span>
-                      <span
-                        className={`font-semibold ${n.status === 'sent' ? 'text-emerald-700' : 'text-amber-700'
-                          }`}
-                      >
-                        Status: {n.status} {n.error ? `(${n.error})` : ''}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <LeadTimeline lead={lead} notes={allNotes} quotations={leadQuotations} activities={activities} />
       )}
 
       </div>
