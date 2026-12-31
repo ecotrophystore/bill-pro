@@ -84,6 +84,7 @@ import { isAdminUser, isLeadAssignedToUser } from '../utils/leadVisibility';
 import { StageChangeConfirmModal } from '../components/CRM/StageChangeConfirmModal';
 import { PipelineReassignBanner } from '../components/CRM/PipelineReassignBanner';
 import { LeadNotesDrawer } from '../components/CRM/LeadNotesDrawer';
+import { LeadConversationPanel } from '../components/CRM/LeadConversationPanel';
 import { classifyLeadPipeline } from '../utils/pipelineClassifier';
 import {
   executeManualStageMove,
@@ -160,7 +161,7 @@ export default function LeadDetail() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState('');
-  const [activeTab, setActiveTab] = useState<'details' | 'artwork' | 'production' | 'sales_guide' | 'notes' | 'quotation' | 'conversation' | 'history'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'artwork' | 'production' | 'sales_guide' | 'notes' | 'quotation' | 'conversation' | 'history'>('conversation');
   const [showEditBriefModal, setShowEditBriefModal] = useState(false);
   const [showProductionSpecsModal, setShowProductionSpecsModal] = useState(false);
   const [productionSpecsMode, setProductionSpecsMode] = useState<'view' | 'edit'>('view');
@@ -1120,6 +1121,16 @@ export default function LeadDetail() {
       {/* Tab Navigation Ribbon */}
       <div className="flex items-center gap-2 border-b border-shadow-darker/10 pb-2 flex-wrap">
         <button
+          onClick={() => setActiveTab('conversation')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'conversation'
+            ? 'bg-primary text-white shadow-sm'
+            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
+            }`}
+        >
+          <MessageSquare size={14} /> Chat
+        </button>
+
+        <button
           onClick={() => setActiveTab('artwork')}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'artwork'
             ? 'bg-primary text-white shadow-sm'
@@ -1179,15 +1190,6 @@ export default function LeadDetail() {
           <FileText size={14} /> Quotations ({leadQuotations.length})
         </button>
 
-        <button
-          onClick={() => setActiveTab('conversation')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'conversation'
-            ? 'bg-primary text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <MessageSquare size={14} /> Omnichannel Chat ({messages.length})
-        </button>
 
         <button
           onClick={() => setActiveTab('history')}
@@ -2432,93 +2434,19 @@ export default function LeadDetail() {
         </div>
       )}
 
-      {/* TAB 4: OMNICHANNEL CONVERSATION FEED */}
+      {/* TAB 4: CONVERSATION: the whole chat, customer's messages and ours */}
       {activeTab === 'conversation' && (
-        <div className="space-y-6">
-          <div className="neo-card space-y-4">
-            <div className="flex items-center justify-between border-b border-shadow-darker/10 pb-3 flex-wrap gap-2">
-              <div>
-                <h2 className="text-xs font-bold text-primary-dark flex items-center gap-2 uppercase tracking-wider">
-                  <MessageSquare size={16} className="text-primary" />
-                  Meta Omnichannel Conversation History
-                </h2>
-                <p className="text-xs text-secondary mt-0.5">
-                  Unified communication timeline across WhatsApp, Facebook Messenger, Lead Ads, and Instagram.
-                </p>
-              </div>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-transparent text-slate-700 border border-slate-200">
-                {messages.length} messages
-              </span>
-            </div>
-
-            {/* Message Stream */}
-            {messages.length === 0 ? (
-              <div className="py-12 text-center text-xs text-secondary space-y-2">
-                <MessageSquare size={32} className="mx-auto text-secondary/40 animate-pulse" />
-                <p className="font-semibold text-primary-dark">No Meta messages recorded for this lead yet.</p>
-                <p className="text-[11px] text-secondary max-w-sm mx-auto">
-                  Enquiries received through WhatsApp Webhooks, Facebook Messenger, Instagram, or Lead Ads will automatically appear here.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3.5 max-h-[450px] overflow-y-auto p-2 bg-transparent rounded-xl border border-shadow-darker/5">
-                {messages.map((m: any, idx: number) => {
-                  const isInbound = m.direction === 'inbound';
-                  const platformLabel =
-                    m.platform === 'whatsapp'
-                      ? 'WhatsApp'
-                      : m.platform === 'facebook_messenger'
-                        ? 'Messenger'
-                        : m.platform === 'facebook_lead_ad'
-                          ? 'Lead Ad'
-                          : m.platform === 'instagram'
-                            ? 'Instagram'
-                            : m.platform || 'Direct';
-
-                  const badgeColor = 'bg-primary/10 text-primary-dark border-primary/20';
-
-                  return (
-                    <div
-                      key={m.id || idx}
-                      className={`flex flex-col ${isInbound ? 'items-start' : 'items-end'} text-xs`}
-                    >
-                      <div className="flex items-center gap-2 mb-1 px-1 text-[10px] text-secondary">
-                        <span className={`px-1.5 py-0.2 rounded font-extrabold uppercase border ${badgeColor}`}>
-                          {platformLabel}
-                        </span>
-                        <span className="font-bold text-slate-700">
-                          {isInbound ? m.senderName || lead.name : 'EcoTrophy Team'}
-                        </span>
-                        <span>•</span>
-                        <span>{formatDate(m.created_at)}</span>
-                      </div>
-
-                      <div
-                        className={`max-w-lg p-3.5 rounded-2xl border shadow-xs whitespace-pre-wrap leading-relaxed ${isInbound
-                          ? 'bg-transparent text-slate-800 border-shadow-darker/10 rounded-tl-none'
-                          : 'bg-emerald-600 text-white border-emerald-700 rounded-tr-none'
-                          }`}
-                      >
-                        {m.content}
-                      </div>
-
-                      {m.campaignName && (
-                        <span className="text-[10px] text-secondary mt-0.5 px-1">
-                          Campaign: {m.campaignName} {m.adName ? `• Ad: ${m.adName}` : ''}
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Quick WhatsApp Web Composer */}
-            <div className="pt-4 border-t border-shadow-darker/10 space-y-3">
+        <LeadConversationPanel
+          leadId={lead.id}
+          leadName={lead.name || 'Customer'}
+          phone={lead.phone || (lead as any).whatsapp_number}
+          savedByLead={messages}
+          composer={
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-primary-dark flex items-center gap-1.5">
                   <Phone size={13} className="text-emerald-600" />
-                  Direct WhatsApp Response Composer
+                  Reply on WhatsApp
                 </label>
                 <span className="text-[10px] text-secondary">
                   Target: {lead.phone || 'No phone number'}
@@ -2598,8 +2526,8 @@ export default function LeadDetail() {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+          }
+        />
       )}
 
       {/* TAB 5: STAGE TRANSITION & NOTIFICATION HISTORY */}
