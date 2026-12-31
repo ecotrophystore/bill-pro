@@ -192,6 +192,18 @@ export interface DashboardMetrics {
   pendingFollowups: number;
 }
 
+// A lead is closed once it is won, lost, completed, delivered or parked as
+// "Not now". Pipelines have custom stages, so we read both the stage id and
+// its label (e.g. "Not Now", "Lost / Cancelled", "Completed").
+const CLOSED_STAGE_WORDS = /\b(completed?|lost|cancell?ed|cancel|not ?now|won|closed|delivered|rejected|junk|spam|dropped)\b/;
+
+export function isOpenLead(lead: Lead, stageLabels: Record<string, string> = {}): boolean {
+  if (lead.leadStatus === 'won' || lead.leadStatus === 'lost') return false;
+  const stage = String(lead.status || '');
+  const words = `${stage} ${stageLabels[stage] || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  return !CLOSED_STAGE_WORDS.test(words);
+}
+
 export function getDocAmount(item: any): number {
   if (!item) return 0;
   const amt = item.grand_total ?? item.total ?? item.amount ?? item.subtotal ?? 0;
@@ -203,11 +215,13 @@ export function calculateExecutiveMetrics(
   invoices: Invoice[],
   cashMemos: CashMemo[],
   proformaInvoices: ProformaInvoice[],
-  bounds: DateRangeBounds
+  bounds: DateRangeBounds,
+  stageLabels: Record<string, string> = {}
 ): DashboardMetrics {
-  // 1. Total Leads captured within timeframe
-  const filteredLeads = leads.filter(l => isWithinDateRange(l, bounds));
-  const totalLeads = filteredLeads.length > 0 ? filteredLeads.length : leads.length;
+  // 1. Total Leads: open leads only (not completed, lost, won or "not now")
+  const openLeads = leads.filter(l => isOpenLead(l, stageLabels));
+  const filteredLeads = openLeads.filter(l => isWithinDateRange(l, bounds));
+  const totalLeads = filteredLeads.length > 0 ? filteredLeads.length : openLeads.length;
 
   // 2. Active Orders currently on shop floor
   // Active leads in production stages + unfulfilled finalized/draft invoices

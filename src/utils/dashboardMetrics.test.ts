@@ -52,3 +52,18 @@ test('daily trend over 40 distinct days plots all of them', () => {
   const res = generatePurchaseExpenseTrends([], expenses, getDateRangeBounds('all'), 'daily');
   assert.equal(res.data.length, 40);
 });
+
+test('Total Leads counts only open leads (not completed, lost, not now)', async () => {
+  const { isOpenLead } = await import('./dashboardMetrics');
+  const labels = { stg_9: 'Not Now', stg_10: 'Lost', stg_11: 'Completed', stg_2: 'Quotation Sent' };
+  const lead = (status: string, leadStatus?: 'active' | 'won' | 'lost') => ({ status, leadStatus }) as any;
+  assert.equal(isOpenLead(lead('new_lead'), labels), true);
+  assert.equal(isOpenLead(lead('stg_2'), labels), true);
+  assert.equal(isOpenLead(lead('stg_9'), labels), false);
+  assert.equal(isOpenLead(lead('stg_10'), labels), false);
+  assert.equal(isOpenLead(lead('stg_11'), labels), false);
+  assert.equal(isOpenLead(lead('lost_cancelled'), labels), false);
+  assert.equal(isOpenLead(lead('completed'), labels), false);
+  assert.equal(isOpenLead(lead('not_now'), labels), false);
+  assert.equal(isOpenLead(lead('follow_up', 'won'), labels), false);
+});

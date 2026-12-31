@@ -55,6 +55,9 @@ export default function Dashboard() {
   const [purchases, setPurchases] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
+  // Stage id -> label across every pipeline, so "Not Now" / "Lost" custom
+  // stages are recognised as closed when counting Total Leads.
+  const [stageLabels, setStageLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date>(new Date());
@@ -67,6 +70,18 @@ export default function Dashboard() {
   // Drill-down Modal states
   const [drillDownType, setDrillDownType] = useState<DrillDownType | string | null>(null);
   const [isDrillDownOpen, setIsDrillDownOpen] = useState(false);
+
+  useEffect(() => {
+    if (!db) return;
+    return onSnapshot(collection(db, 'pipelines'), (snap) => {
+      const map: Record<string, string> = {};
+      snap.docs.forEach(d => {
+        const stages = (d.data().stages || []) as { id?: string; label?: string }[];
+        stages.forEach(st => { if (st?.id) map[st.id] = st.label || ''; });
+      });
+      setStageLabels(map);
+    }, (err) => console.warn('Pipelines sync notice:', err));
+  }, []);
 
   // 1. Real-time Multi-Collection Firestore Sync
   useEffect(() => {
@@ -277,9 +292,9 @@ export default function Dashboard() {
   );
 
   const metrics = useMemo(() => {
-    const base = calculateExecutiveMetrics(leads, invoices, cashMemos, proformaInvoices, bounds);
+    const base = calculateExecutiveMetrics(leads, invoices, cashMemos, proformaInvoices, bounds, stageLabels);
     return { ...base, paymentsReceived: cashReceived.total };
-  }, [leads, invoices, cashMemos, proformaInvoices, bounds, cashReceived]);
+  }, [leads, invoices, cashMemos, proformaInvoices, bounds, cashReceived, stageLabels]);
 
   // Every advance and payment, on the day the money came in (for the graphs' "Money received" line).
   const moneyIn = useMemo(
@@ -545,6 +560,7 @@ export default function Dashboard() {
         onClose={() => setIsDrillDownOpen(false)}
         type={drillDownType}
         leads={leads}
+        stageLabels={stageLabels}
         invoices={invoices}
         cashMemos={cashMemos}
         proformaInvoices={proformaInvoices}

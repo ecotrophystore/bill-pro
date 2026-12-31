@@ -45,11 +45,11 @@ export const ExecutiveSummaryCards: React.FC<ExecutiveSummaryCardsProps> = ({
     {
       type: 'total_leads' as DrillDownType,
       title: 'Total Leads',
-      description: 'Captured inquiries across channels',
+      description: 'Open leads (not completed, lost or not now)',
       value: metrics.totalLeads.toLocaleString('en-IN'),
       icon: Users,
       accent: 'border-primary/20 text-primary-dark bg-primary/10',
-      badge: 'All Channels',
+      badge: 'Open',
       badgeStyle: 'bg-primary/10 text-primary-dark border-primary/20',
       isHighlight: false,
       isCurrency: false
