@@ -1,5 +1,8 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  // Bill Pro has one (light) theme. Without this, the Mac's dark mode switched
+  // on stray `dark:` styles and turned parts of pages grey and unreadable.
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",

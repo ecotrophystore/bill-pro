@@ -7,6 +7,21 @@ import { LeadConversationPanel } from '../../components/CRM/LeadConversationPane
 import { LeadDetailsForm, type LeadDetailsValues } from '../../components/CRM/LeadDetailsForm';
 import { LeadNotesTab, collectLeadNotes } from '../../components/CRM/LeadNotesTab';
 import { LeadTimeline } from '../../components/CRM/LeadTimeline';
+import { LeadDesignBrief, LeadProductionPanel } from '../../components/CRM/LeadWorkTabs';
+import { ContextualSalesGuide } from '../../components/CRM/ContextualSalesGuide';
+
+const WORK_LEAD: any = {
+  ...{}, name: 'Thirumurugan', status: 'ready_for_dispatch', required_quantity: 100, trophy_size: '10 inch', material: 'Acrylic + wood base',
+  design_person: '', event_name: 'Sports Day', concept_notes: 'School crest on top, gold plate', production_overall_progress: 40,
+  production_batch_stages: [
+    { id: 's1', name: 'Cutting', target_quantity: 100, completed_quantity: 100 },
+    { id: 's2', name: 'UV printing', target_quantity: 100, completed_quantity: 40 },
+    { id: 's3', name: 'Base assembly', target_quantity: 100, completed_quantity: 0 }
+  ],
+  materials_stock_status: 'need_to_buy', materials_to_buy: '20 acrylic sheets 5mm', delivery_location: 'Sri Lanka', delivery_mode: 'standard_courier',
+  intent_tier: 'LOW', intent_score: 25, requirement: 'New order',
+  prosper_breakdown: { next_best_action: 'Collect balance and share tracking number', suggested_whatsapp_draft: 'Vanakkam sir, your trophies are packed and ready. Please share the balance so we can dispatch today.', coaching_tips: ['Send a packed-box photo first'] }
+};
 
 const FAKE_LEAD = {
   created_at: new Date(Date.now() - 6 * 24 * 3_600_000), source: 'WhatsApp',
@@ -33,14 +48,14 @@ const FAKE_FORM: LeadDetailsValues = {
 };
 
 function TabsPreview({ name }: { name: string }) {
-  const [tab, setTab] = useState<'details' | 'notes' | 'history'>('details');
+  const [tab, setTab] = useState<'details' | 'notes' | 'history' | 'artwork' | 'production' | 'guide'>('details');
   const [form, setForm] = useState(FAKE_FORM);
   const [draft, setDraft] = useState('');
   const [cat, setCat] = useState('general');
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
-        {(['details', 'notes', 'history'] as const).map((t) => (
+        {(['details', 'notes', 'history', 'artwork', 'production', 'guide'] as const).map((t) => (
           <button key={t} type="button" onClick={() => setTab(t)} className={`h-8 rounded-btn px-3 text-xs font-semibold ${tab === t ? 'bg-ink text-white' : 'bg-well'}`}>{t}</button>
         ))}
       </div>
@@ -50,6 +65,9 @@ function TabsPreview({ name }: { name: string }) {
       {tab === 'notes' && (
         <LeadNotesTab notes={collectLeadNotes(FAKE_LEAD, FAKE_NOTES)} draft={draft} onDraft={setDraft} category={cat} onCategory={setCat} onAdd={(e) => e.preventDefault()} adding={false} onTogglePin={() => {}} onDelete={() => {}} onOpenReminders={() => {}} customerName={name} />
       )}
+      {tab === 'artwork' && <LeadDesignBrief lead={WORK_LEAD} onEdit={() => {}} onPrint={() => {}} />}
+      {tab === 'production' && <LeadProductionPanel lead={WORK_LEAD} formatDate={(v) => String(v)} onRecordProgress={() => {}} onEditSpecs={() => {}} onPrint={() => {}} />}
+      {tab === 'guide' && <ContextualSalesGuide lead={WORK_LEAD} />}
       {tab === 'history' && (
         <LeadTimeline lead={FAKE_LEAD} notes={collectLeadNotes(FAKE_LEAD, FAKE_NOTES)} quotations={FAKE_QUOTES} activities={[]} />
       )}

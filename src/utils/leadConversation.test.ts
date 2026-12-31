@@ -107,3 +107,14 @@ test('our messages are labelled team, AI or automatic', async () => {
   assert.equal(lines.length, 1);
   assert.equal(lines[0].sentBy, 'ai');
 });
+
+test('custom pipeline stages get the right playbook', async () => {
+  const { playbookKeyFor } = await import('./salesIntelligenceEngine');
+  assert.equal(playbookKeyFor('ready_for_dispatch'), 'dispatch');
+  assert.equal(playbookKeyFor('stage_17', 'Ready for Dispatch'), 'dispatch');
+  assert.equal(playbookKeyFor('printing'), 'production');
+  assert.equal(playbookKeyFor('quotation_sent'), 'quotation_sent');
+  assert.equal(playbookKeyFor('not_now'), 'lost_cancelled');
+  assert.equal(playbookKeyFor('x', 'Delivered'), 'completed');
+  assert.equal(playbookKeyFor('mystery'), 'new_enquiry');
+});

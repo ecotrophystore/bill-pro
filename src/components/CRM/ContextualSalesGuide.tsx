@@ -1,24 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Sparkles,
-  BookOpen,
-  HelpCircle,
-  Copy,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  ShieldCheck,
-  Lightbulb,
-  AlertTriangle,
-  ArrowRight,
-  Flame,
-  Award,
-  Send,
-  MessageSquare,
-  CheckCircle2,
-  Clock,
-  RotateCcw,
-} from 'lucide-react';
+import { Copy, Check, ChevronDown, ChevronUp, CheckCircle2, RotateCcw } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import type { Lead, ProsperStepStatus } from '../../types';
@@ -40,7 +21,7 @@ export function ContextualSalesGuide({ lead, messages, onApplyReply, compact = f
   const currentStage = lead.status || 'new_enquiry';
   const playbook = getStagePlaybook(currentStage, lead);
 
-  const [expandedSection, setExpandedSection] = useState<'prosper' | 'questions' | 'objections' | 'pitch'>('prosper');
+  const [expandedSection, setExpandedSection] = useState<'prosper' | 'questions' | 'objections' | 'pitch'>('questions');
   const [copiedIndex, setCopiedIndex] = useState<string | null>(null);
 
   const isStale = isGenericPlaceholderQuestions(lead.contextual_probing_questions);
@@ -130,302 +111,163 @@ export function ContextualSalesGuide({ lead, messages, onApplyReply, compact = f
     { key: 'reserve_close', label: 'R – Reserve & Close', max: 6, score: prosper?.reserve_close ?? 2.5, status: prosper?.step_status?.reserve_close ?? 'missing', desc: 'Cutoff urgency & 50%' },
   ];
 
-  const getStatusBadge = (status: ProsperStepStatus) => {
-    switch (status) {
-      case 'completed':
-        return <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">✓ Done</span>;
-      case 'weak':
-        return <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-300">⚠️ Weak</span>;
-      case 'missing':
-        return <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 border border-rose-300">✗ Missing</span>;
-    }
+  const stepTone = (status: ProsperStepStatus) =>
+    status === 'completed' ? 'text-primary-dark' : status === 'weak' ? 'text-[#8A5300]' : 'text-red-700';
+  const stepWord = (status: ProsperStepStatus) => (status === 'completed' ? 'Done' : status === 'weak' ? 'Weak' : 'Not done');
+  const draft = prosper?.suggested_whatsapp_draft;
+  const nextAction = prosper?.next_best_action || playbook.objective;
+
+  const Section: React.FC<{ id: typeof expandedSection; title: string; count?: number; extra?: React.ReactNode; children: React.ReactNode }> = ({ id, title, count, extra, children }) => {
+    const open = expandedSection === id;
+    return (
+      <div className="border-t border-black/[0.06]">
+        <div className="flex items-center gap-2 px-5">
+          <button
+            type="button"
+            onClick={() => setExpandedSection(open ? ('' as any) : id)}
+            aria-expanded={open}
+            className="flex flex-1 items-center justify-between py-3 text-left text-sm font-semibold text-ink"
+          >
+            <span>
+              {title}
+              {typeof count === 'number' && <span className="ml-1.5 font-normal text-secondary">{count}</span>}
+            </span>
+            {open ? <ChevronUp size={16} className="text-secondary" aria-hidden /> : <ChevronDown size={16} className="text-secondary" aria-hidden />}
+          </button>
+          {extra}
+        </div>
+        {open && <div className="px-5 pb-4">{children}</div>}
+      </div>
+    );
   };
 
+  const CopyButton: React.FC<{ text: string; id: string; label?: string }> = ({ text, id, label = 'Use this reply' }) => (
+    <button
+      type="button"
+      onClick={() => handleCopy(text, id)}
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-btn px-3 text-xs font-semibold text-primary-dark hover:bg-primary/10"
+    >
+      {copiedIndex === id ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+      {copiedIndex === id ? 'Copied' : label}
+    </button>
+  );
+
   return (
-    <div className="bg-surface0 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center font-bold">
-            <BookOpen size={18} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                EcoTrophy Sales Guide
-              </h3>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {playbook.stageName}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500">
-              {playbook.objective}
-            </p>
-          </div>
-        </div>
-
-        {lead.intent_tier && (
-          <span
-            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border ${lead.intent_tier === 'HIGH'
-                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                : lead.intent_tier === 'MEDIUM'
-                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                  : 'bg-slate-50 text-slate-600 border-slate-200'
-              }`}
-          >
-            {lead.intent_tier === 'HIGH' && <Flame size={12} className="text-rose-500 fill-rose-500" />}
-            {lead.intent_tier} INTENT ({lead.intent_score ?? 50}/100)
-          </span>
-        )}
-      </div>
-
-      {/* NEXT BEST SALES ACTION & READY DRAFT BANNER */}
-      {prosper && (
-        <div className="p-3 rounded-xl bg-gradient-to-r from-emerald-50/80 to-teal-50/80 dark:from-slate-900/40 dark:to-slate-800/40 border border-emerald-200 dark:border-slate-700 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-extrabold text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5">
-              <Sparkles size={14} className="text-emerald-600" />
-              Next Best Sales Action
+    <div className="space-y-4">
+      {/* Do this now: one action and a reply ready to send. */}
+      <section className="rounded-card bg-paper shadow-card px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary">Do this now · {playbook.stageName}</p>
+          {lead.intent_tier && (
+            <span className="text-xs text-secondary">
+              {lead.intent_tier.charAt(0) + lead.intent_tier.slice(1).toLowerCase()} intent · {lead.intent_score ?? 50}/100
             </span>
-            <span className="text-[11px] font-bold text-slate-500">
-              PROSPER Score: <strong className="text-emerald-700 dark:text-emerald-300">{audit?.prosper_score ?? 28}</strong> / 40 M
-            </span>
-          </div>
-
-          <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-snug">
-            👉 {prosper.next_best_action || 'Execute consultative follow-up on design mockup.'}
-          </p>
-
-          {prosper.suggested_whatsapp_draft && (
-            <div className="bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-emerald-100 dark:border-slate-700 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] text-emerald-700 dark:text-emerald-400 font-bold uppercase tracking-wider">
-                <span>Ready-to-Use WhatsApp Draft</span>
-                <button
-                  onClick={() => handleCopy(prosper.suggested_whatsapp_draft!, 'suggested-draft')}
-                  className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-800 font-bold"
-                >
-                  {copiedIndex === 'suggested-draft' ? <Check size={11} /> : <Copy size={11} />}
-                  {copiedIndex === 'suggested-draft' ? 'Copied & Applied' : 'Copy Draft'}
-                </button>
-              </div>
-              <p className="text-xs text-slate-700 dark:text-slate-200 italic font-sans leading-relaxed">
-                "{prosper.suggested_whatsapp_draft}"
-              </p>
-            </div>
           )}
         </div>
-      )}
-
-      {/* 7-STEP PROSPER CONVERSATION TRACKER */}
-      <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-        <button
-          onClick={() => setExpandedSection(expandedSection === 'prosper' ? '' as any : 'prosper')}
-          className="w-full flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-slate-800/50 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          <span className="flex items-center gap-2">
-            <Award size={14} className="text-purple-600" />
-            7-Step PROSPER Conversation Status ({audit?.prosper_score ?? 28}/40 M)
-          </span>
-          {expandedSection === 'prosper' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
-
-        {expandedSection === 'prosper' && (
-          <div className="p-3 space-y-2.5 bg-surface0 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {prosperSteps.map((step) => (
-                <div
-                  key={step.key}
-                  className="p-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 flex items-center justify-between gap-2"
-                >
-                  <div className="truncate">
-                    <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 truncate">
-                      <span>{step.label}</span>
-                      <span className="text-[10px] text-slate-400 font-normal">({step.desc})</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                      {step.score}/{step.max}
-                    </span>
-                    {getStatusBadge(step.status)}
-                  </div>
-                </div>
-              ))}
+        <p className="mt-1.5 text-base font-semibold leading-snug text-ink [text-wrap:pretty]">{nextAction}</p>
+        {draft && (
+          <div className="mt-3 rounded-input bg-surface px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-secondary">Reply you can send</p>
+              <CopyButton text={draft} id="draft" />
             </div>
+            <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{draft}</p>
+          </div>
+        )}
+        {!compact && playbook.checklist.length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-semibold text-secondary">Before moving to the next stage</p>
+            <ul className="mt-1.5 space-y-1">
+              {playbook.checklist.map((item, idx) => (
+                <li key={idx} className="flex items-start gap-2 text-sm text-ink">
+                  <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-primary/60" aria-hidden />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
 
+      {/* Help, folded away until needed. */}
+      <section className="overflow-hidden rounded-card bg-paper shadow-card">
+        <Section
+          id="questions"
+          title="Questions to ask"
+          count={probingQuestions.length}
+          extra={
+            <button
+              type="button"
+              onClick={handleRegenerateQuestions}
+              disabled={isLoadingAiQuestions}
+              className="inline-flex h-8 items-center gap-1 rounded-btn px-2.5 text-xs font-semibold text-secondary hover:bg-well hover:text-ink disabled:opacity-50"
+              title="Make new questions from the chat"
+            >
+              <RotateCcw size={12} className={isLoadingAiQuestions ? 'animate-spin' : ''} aria-hidden /> New
+            </button>
+          }
+        >
+          <ul className="divide-y divide-black/[0.06]">
+            {probingQuestions.map((q, idx) => (
+              <li key={idx} className="flex items-start justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm text-ink">{q.tanglish || q.english}</p>
+                  {q.tanglish && q.english && <p className="mt-0.5 text-xs text-secondary">{q.english}</p>}
+                </div>
+                <CopyButton text={q.tanglish || q.english} id={`q-${idx}`} label="Use" />
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        {playbook.objections.length > 0 && <Section id="objections" title="If they say…" count={playbook.objections.length}>
+          <ul className="space-y-3">
+            {playbook.objections.map((obj, idx) => (
+              <li key={idx} className="rounded-input bg-surface px-3 py-2.5">
+                <p className="text-sm font-semibold text-ink">“{obj.objection}”</p>
+                <div className="mt-1 flex items-start justify-between gap-3">
+                  <p className="text-sm text-ink/90">{obj.tanglishScript || obj.handlingScript}</p>
+                  <CopyButton text={obj.tanglishScript || obj.handlingScript} id={`o-${idx}`} label="Use" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>}
+
+        {playbook.pitchTechniques.length > 0 && <Section id="pitch" title="What makes us different" count={playbook.pitchTechniques.length}>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
+            {playbook.pitchTechniques.map((pitch, idx) => (
+              <li key={idx}>{pitch}</li>
+            ))}
+          </ul>
+        </Section>}
+
+        {!compact && (
+          <Section id="prosper" title="How the conversation is going" extra={<span className="text-xs tabular-nums text-secondary">{audit?.prosper_score ?? '—'}/40</span>}>
+            <ul className="divide-y divide-black/[0.06]">
+              {prosperSteps.map((st) => (
+                <li key={st.key} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span className="text-ink">
+                    {st.label.replace(/^.\s–\s/, '')}
+                    <span className="ml-1.5 text-xs text-secondary">{st.desc}</span>
+                  </span>
+                  <span className={`shrink-0 text-xs font-semibold ${stepTone(st.status)}`}>{stepWord(st.status)}</span>
+                </li>
+              ))}
+            </ul>
             {prosper?.coaching_tips && prosper.coaching_tips.length > 0 && (
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-[10px] font-bold uppercase text-slate-500 block mb-1">
-                  AI Conversation Improvement Tips:
-                </span>
-                <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-amber-800 dark:text-amber-300">
+              <div className="mt-3 rounded-input bg-surface px-3 py-2.5">
+                <p className="text-xs font-semibold text-secondary">Tips</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-ink">
                   {prosper.coaching_tips.map((tip, idx) => (
                     <li key={idx}>{tip}</li>
                   ))}
                 </ul>
               </div>
             )}
-          </div>
+          </Section>
         )}
-      </div>
-
-      {/* Tabs / Sections */}
-      <div className="space-y-3">
-        {/* 1. Probing Questions */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <button
-            onClick={() => setExpandedSection(expandedSection === 'questions' ? '' as any : 'questions')}
-            className="w-full flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-slate-800/50 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            <div className="flex items-center gap-2 flex-wrap">
-              <HelpCircle size={14} className="text-sky-500" />
-              <span>Recommended Probing Questions ({probingQuestions.length})</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 border border-sky-300 dark:border-sky-800 flex items-center gap-1 font-semibold">
-                <Sparkles size={11} className="text-sky-600" />
-                AI Analyzed from Chat
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={isLoadingAiQuestions}
-                onClick={handleRegenerateQuestions}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-900 bg-sky-50 hover:bg-sky-100 dark:bg-sky-900/40 dark:hover:bg-sky-900/70 border border-sky-200 dark:border-sky-800 px-2 py-0.5 rounded transition-all disabled:opacity-50"
-                title="Re-analyze customer chat and generate fresh probing questions"
-              >
-                <RotateCcw size={11} className={isLoadingAiQuestions ? 'animate-spin' : ''} />
-                {isLoadingAiQuestions ? 'Analyzing...' : 'Regenerate'}
-              </button>
-              {expandedSection === 'questions' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </div>
-          </button>
-
-          {expandedSection === 'questions' && (
-            <div className="p-3 space-y-2.5 bg-surface0 text-xs">
-              {isLoadingAiQuestions && (
-                <div className="flex items-center gap-2 p-2.5 rounded-lg bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 animate-pulse text-[11px]">
-                  <Sparkles size={14} className="animate-spin text-sky-500 shrink-0" />
-                  <span>Gemini AI is analyzing customer chat, requirements & design updates to generate precision questions...</span>
-                </div>
-              )}
-              {probingQuestions.map((q, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">Purpose: {q.purpose}</span>
-                    <button
-                      onClick={() => handleCopy(q.english, `q-en-${idx}`)}
-                      className="inline-flex items-center gap-1 text-emerald-600 hover:text-emerald-700 font-semibold"
-                    >
-                      {copiedIndex === `q-en-${idx}` ? <Check size={11} /> : <Copy size={11} />}
-                      {copiedIndex === `q-en-${idx}` ? 'Copied' : 'Copy English'}
-                    </button>
-                  </div>
-                  <p className="text-slate-800 dark:text-slate-200 font-medium">
-                    🇬🇧 "{q.english}"
-                  </p>
-                  <p className="text-slate-600 dark:text-slate-400 italic font-sans text-[11px] flex items-center justify-between">
-                    <span>🇮🇳 "{q.tanglish}"</span>
-                    <button
-                      onClick={() => handleCopy(q.tanglish, `q-ta-${idx}`)}
-                      className="text-sky-600 hover:text-sky-700 text-[10px] font-semibold ml-2 shrink-0"
-                    >
-                      {copiedIndex === `q-ta-${idx}` ? 'Copied Tanglish' : 'Copy Tanglish'}
-                    </button>
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* 2. Objection Handling */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <button
-            onClick={() => setExpandedSection(expandedSection === 'objections' ? '' as any : 'objections')}
-            className="w-full flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-slate-800/50 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <span className="flex items-center gap-2">
-              <ShieldCheck size={14} className="text-indigo-500" />
-              Objection Handling Scripts ({playbook.objections.length})
-            </span>
-            {expandedSection === 'objections' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          </button>
-
-          {expandedSection === 'objections' && (
-            <div className="p-3 space-y-2.5 bg-surface0 text-xs">
-              {playbook.objections.map((obj, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-bold text-rose-600 text-[11px]">
-                    <AlertTriangle size={12} />
-                    Objection: "{obj.objection}"
-                  </div>
-                  <div className="text-[11px] text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 p-2 rounded border border-slate-200 dark:border-slate-700">
-                    <span className="font-semibold text-emerald-600">Response: </span>
-                    {obj.handlingScript}
-                  </div>
-                  {obj.tanglishScript && (
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400 italic">
-                      <span className="font-semibold text-sky-600">Tanglish: </span>
-                      {obj.tanglishScript}
-                    </div>
-                  )}
-                  <div className="flex justify-end pt-1">
-                    <button
-                      onClick={() => handleCopy(obj.handlingScript, `obj-${idx}`)}
-                      className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200"
-                    >
-                      {copiedIndex === `obj-${idx}` ? <Check size={10} /> : <Copy size={10} />}
-                      {copiedIndex === `obj-${idx}` ? 'Copied Response' : 'Copy Response'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* 3. Pitch Techniques */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <button
-            onClick={() => setExpandedSection(expandedSection === 'pitch' ? '' as any : 'pitch')}
-            className="w-full flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-slate-800/50 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <span className="flex items-center gap-2">
-              <Award size={14} className="text-amber-500" />
-              EcoTrophy Value Pitch Techniques ({playbook.pitchTechniques.length})
-            </span>
-            {expandedSection === 'pitch' ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          </button>
-
-          {expandedSection === 'pitch' && (
-            <div className="p-3 space-y-2 bg-surface0 text-xs">
-              {playbook.pitchTechniques.map((pitch, idx) => (
-                <div key={idx} className="flex items-start gap-2 text-[11px] text-slate-700 dark:text-slate-300">
-                  <ArrowRight size={12} className="text-emerald-500 shrink-0 mt-0.5" />
-                  <span>{pitch}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Stage Checklist */}
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-        <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-          Stage Advancement Checklist
-        </h4>
-        <div className="space-y-1.5">
-          {playbook.checklist.map((item, idx) => (
-            <div key={idx} className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-              <div className="w-3.5 h-3.5 rounded border border-slate-300 dark:border-slate-600 flex items-center justify-center shrink-0">
-                <Check size={10} className="text-emerald-600" />
-              </div>
-              <span>{item}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      </section>
     </div>
   );
 }
