@@ -2,6 +2,7 @@
 import React from 'react';
 import { ProductionStepper } from '../../components/Production/ProductionStepper';
 import { PhoneAppCard } from '../../components/Team/PhoneAppCard';
+import { GmailCard } from '../../components/Team/GmailCard';
 
 const lead = {
   id: 'demo', name: 'TEST – Vaiyapuri School', required_quantity: 132, status: 'production',
@@ -24,6 +25,7 @@ export default function TeamPreview() {
         <h1 className="text-xl font-bold text-ink">Team screens preview (dev only)</h1>
         <ProductionStepper lead={lead} />
         <ProductionStepper lead={{ id: 'new', name: 'New order', required_quantity: 1 }} />
+        <GmailCard uid="demo-user" />
         <PhoneAppCard uid="demo-user" />
       </div>
     </div>
