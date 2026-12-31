@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   FileText,
@@ -37,6 +37,9 @@ import {
   Palette,
   Factory,
   Trophy,
+  UserCircle2,
+  Truck,
+  Clock3,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../contexts/AuthContext';
@@ -109,8 +112,19 @@ const navCategories: NavCategory[] = [
       { path: '/cash-memos', label: 'Cash Memos', icon: Banknote },
       { path: '/payments', label: 'Payments Received', icon: Wallet },
       { path: '/purchases', label: 'Purchases', icon: ShoppingCart },
+      { path: '/vendors', label: 'Vendors', icon: Truck },
       { path: '/expense', label: 'Expense Tracking', icon: Wallet },
       { path: '/reconciliation', label: 'Reconciliation', icon: Building2 },
+    ],
+  },
+  {
+    id: 'team',
+    label: 'Team',
+    icon: UserCircle2,
+    items: [
+      { path: '/attendance', label: 'Attendance', icon: Clock3 },
+      { path: '/hr', label: 'Team & Roles', icon: Users },
+      { path: '/me', label: 'My Account', icon: UserCircle2 },
     ],
   },
   {
@@ -664,6 +678,11 @@ export function AppLayout() {
                 )}
               </div>
             )}
+
+            {/* My account: phone app, notifications, attendance */}
+            <Link to="/me" className="p-2 text-secondary hover:text-primary-dark hover:bg-primary/10 rounded-full transition-colors" title="My account" aria-label="My account">
+              <UserCircle2 size={20} />
+            </Link>
 
             {/* Logout */}
             <button onClick={logout} className="p-2 text-error hover:bg-error/10 rounded-full transition-colors hidden sm:block" title="Logout">

@@ -1,0 +1,71 @@
+// My account → Gmail: connect your own Gmail so emails you send from Bill Pro
+// go out from your address and replies come back to you.
+import React, { useEffect, useState } from 'react';
+import { Mail, CheckCircle2, AlertTriangle } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { useSearchParams } from 'react-router-dom';
+import { db } from '../../lib/firebase';
+import { Card, PrimaryButton, QuietButton } from '../CRM/LeadWorkTabs';
+import { disconnectGmail, startGmailConnect } from '../../services/gmailService';
+
+const RESULT: Record<string, [string, 'ok' | 'err']> = {
+  connected: ['Gmail connected. Emails you send from Bill Pro now go from your Gmail.', 'ok'],
+  cancelled: ['Gmail was not connected.', 'err'],
+  expired: ['That took too long. Try Connect Gmail again.', 'err'],
+  no_refresh: ['Google did not give lasting access. Try again and allow access.', 'err'],
+  no_send_permission: ['Tick "Send email on your behalf" on Google\'s screen, then try again.', 'err'],
+  error: ['Could not connect Gmail. Try again in a minute.', 'err'],
+};
+
+export const GmailCard: React.FC<{ uid: string }> = ({ uid }) => {
+  const [state, setState] = useState<{ connected?: boolean; email?: string; needs_reconnect?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [params, setParams] = useSearchParams();
+
+  useEffect(() => onSnapshot(doc(db, 'users', uid, 'private', 'gmail'), (s) => setState((s.data() as typeof state) || {})), [uid]);
+
+  useEffect(() => {
+    const r = params.get('gmail');
+    if (!r || !RESULT[r]) return;
+    const [msg, tone] = RESULT[r];
+    if (tone === 'ok') toast.success(msg); else toast.error(msg);
+    params.delete('gmail');
+    setParams(params, { replace: true });
+  }, [params, setParams]);
+
+  const connect = async () => {
+    setBusy(true);
+    try { await startGmailConnect(); }
+    catch (err: any) { toast.error(err?.message?.includes('secret') || err?.code === 'functions/internal' ? 'Gmail sending is not set up yet. Ask the admin.' : 'Could not start Gmail connect'); setBusy(false); }
+  };
+
+  const disconnect = async () => {
+    if (!window.confirm('Disconnect your Gmail? Bill Pro will stop sending emails from it.')) return;
+    setBusy(true);
+    try { await disconnectGmail(); toast.success('Gmail disconnected'); } finally { setBusy(false); }
+  };
+
+  const connected = !!state?.connected;
+  return (
+    <Card
+      title="Gmail"
+      subtitle="Quotations, invoices and follow-ups you email go from your own Gmail."
+      action={connected
+        ? <QuietButton disabled={busy} onClick={disconnect}>Disconnect</QuietButton>
+        : <PrimaryButton disabled={busy || state === null} onClick={connect}><Mail size={14} aria-hidden /> Connect Gmail</PrimaryButton>}
+    >
+      {connected ? (
+        <p className="flex items-center gap-2 text-sm text-ink"><CheckCircle2 size={16} className="shrink-0 text-primary" /> Sending as <b className="[overflow-wrap:anywhere]">{state?.email}</b></p>
+      ) : state?.needs_reconnect ? (
+        <p className="flex items-center gap-2 text-sm text-[#8A5300]"><AlertTriangle size={16} className="shrink-0" /> Your Gmail connection expired. Connect again.</p>
+      ) : (
+        <ul className="space-y-1 text-xs text-secondary">
+          <li>• Google asks you to allow <b className="text-ink">Send email on your behalf</b>. Bill Pro never reads your inbox.</li>
+          <li>• Every email is sent only when you press Send, and is noted on the lead's history.</li>
+          <li>• You can disconnect any time here or in your Google account.</li>
+        </ul>
+      )}
+    </Card>
+  );
+};

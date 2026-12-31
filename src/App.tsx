@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { AccessProvider } from './contexts/AccessContext';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { ReminderAlarmProvider } from './contexts/ReminderAlarmContext';
 import { AiProvider } from './contexts/AiContext';
@@ -17,6 +18,7 @@ const Leads = lazy(() => import('./pages/Leads'));
 const LeadDetail = lazy(() => import('./pages/LeadDetail'));
 // Dev-only preview; not part of the production build.
 const LeadLayoutPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/LeadLayoutPreview')) : null;
+const TeamPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/TeamPreview')) : null;
 const PipelineBoard = lazy(() => import('./pages/PipelineBoard'));
 const LeadIntake = lazy(() => import('./pages/LeadIntake'));
 const LeadReview = lazy(() => import('./pages/LeadReview'));
@@ -45,6 +47,10 @@ const WhatsAppAutomation = lazy(() => import('./pages/WhatsAppAutomation'));
 const PurchaseAnalytics = lazy(() => import('./pages/PurchaseAnalytics'));
 const CompanyIntelligence = lazy(() => import('./pages/CompanyIntelligence'));
 const TrophyCreator = lazy(() => import('./pages/TrophyCreator'));
+const MyAccount = lazy(() => import('./pages/MyAccount'));
+const Attendance = lazy(() => import('./pages/Attendance'));
+const Vendors = lazy(() => import('./pages/Vendors'));
+const VendorForm = lazy(() => import('./pages/VendorForm'));
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, dbUser, loading, logout } = useAuth();
@@ -91,6 +97,7 @@ function RouteFallback() {
 export default function App() {
   return (
     <AuthProvider>
+      <AccessProvider>
       <SettingsProvider>
         <ReminderAlarmProvider>
           <BrowserRouter>
@@ -98,7 +105,10 @@ export default function App() {
               <Suspense fallback={<RouteFallback />}>
               <Routes>
               <Route path="/login" element={<Login />} />
+              {/* Public: vendors fill this from a one-time link, no login */}
+              <Route path="/vendor-form/:id" element={<VendorForm />} />
               {LeadLayoutPreview && <Route path="/dev/lead-layout" element={<LeadLayoutPreview />} />}
+              {TeamPreview && <Route path="/dev/team" element={<TeamPreview />} />}
 
               <Route
                 path="/"
@@ -110,6 +120,9 @@ export default function App() {
               >
                 <Route index element={<RoleHomeRedirect />} />
                 <Route path="dashboard" element={<Dashboard />} />
+                <Route path="me" element={<MyAccount />} />
+                <Route path="attendance" element={<Attendance />} />
+                <Route path="vendors" element={<Vendors />} />
                 <Route path="hr" element={<Navigate to="/settings?tab=hr_team" replace />} />
                 <Route path="leads" element={<Leads />} />
                 <Route path="leads/new" element={<AddLead />} />
@@ -163,6 +176,7 @@ export default function App() {
         </BrowserRouter>
         </ReminderAlarmProvider>
       </SettingsProvider>
+      </AccessProvider>
     </AuthProvider>
   );
 }

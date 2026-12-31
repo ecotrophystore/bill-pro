@@ -90,6 +90,8 @@ import { LeadNotesTab, collectLeadNotes } from '../components/CRM/LeadNotesTab';
 import { LeadArtworkGallery } from '../components/CRM/LeadArtworkGallery';
 import { LeadTimeline } from '../components/CRM/LeadTimeline';
 import { LeadDesignBrief, LeadProductionPanel } from '../components/CRM/LeadWorkTabs';
+import { ProductionStepper } from '../components/Production/ProductionStepper';
+import { EmailComposeDialog } from '../components/Team/EmailComposeDialog';
 import { LeadDetailsForm } from '../components/CRM/LeadDetailsForm';
 import { LeadRecordHeader, LeadStagePath, LeadSidebar } from '../components/CRM/LeadRecordLayout';
 import { STAGE_PLAYBOOKS, playbookKeyFor } from '../utils/salesIntelligenceEngine';
@@ -179,6 +181,7 @@ export default function LeadDetail() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [showEmailCompose, setShowEmailCompose] = useState(false);
   const [activeTab, setActiveTab] = useState<'details' | 'artwork' | 'production' | 'sales_guide' | 'notes' | 'quotation' | 'conversation' | 'history'>('conversation');
   const [showEditBriefModal, setShowEditBriefModal] = useState(false);
   const [showProductionSpecsModal, setShowProductionSpecsModal] = useState(false);
@@ -796,6 +799,15 @@ export default function LeadDetail() {
         onDismiss={() => setDismissedReassign(true)}
       />
 
+      {showEmailCompose && (
+        <EmailComposeDialog
+          leadId={lead.id}
+          to={lead.email || ''}
+          subject={`EcoTrophy | ${lead.company || lead.name || 'Your order'}`}
+          onClose={() => setShowEmailCompose(false)}
+        />
+      )}
+
       {/* RECORD HEADER: who, the key facts, and the main actions */}
       <LeadRecordHeader
         name={lead.name}
@@ -820,6 +832,13 @@ export default function LeadDetail() {
               className="inline-flex h-9 items-center gap-1.5 rounded-btn bg-surface px-3.5 text-xs font-bold text-ink shadow-card hover:bg-well transition-colors"
             >
               <Building size={14} aria-hidden /> Save as customer
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowEmailCompose(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-btn bg-surface px-3.5 text-xs font-bold text-ink shadow-card hover:bg-well transition-colors"
+            >
+              <Mail size={14} aria-hidden /> Email
             </button>
             <Link
               to={`/quotations/new?lead_id=${lead.id}&name=${encodeURIComponent(lead.name)}&phone=${encodeURIComponent(lead.phone || '')}&company=${encodeURIComponent(lead.company || '')}`}
@@ -926,6 +945,8 @@ export default function LeadDetail() {
 
       {/* DEDICATED PRODUCTION TEAM WORKSPACE TAB */}
       {activeTab === 'production' && (
+        <div className="space-y-4">
+        <ProductionStepper lead={lead} />
         <LeadProductionPanel
           lead={lead}
           formatDate={formatDate}
@@ -936,6 +957,7 @@ export default function LeadDetail() {
           }}
           onPrint={() => printProductionTeamChecklist(lead)}
         />
+        </div>
       )}
 
       {activeTab === 'details' && (

@@ -55,7 +55,7 @@ service cloud.firestore {
     match /user_invites/{inviteEmail} {
       allow read: if isAuthenticated();
       allow create, update: if isAdmin() || (isHR() && request.resource.data.role != 'admin');
-      allow delete: if isAdmin() || (isHR() && resource.data.role != 'admin') || (isAuthenticated() && request.auth.token.email == inviteEmail);
+      allow delete: if isAdmin() || (isHR() && resource.data.role != 'admin') || (isAuthenticated() && (request.auth.token.email == inviteEmail || request.auth.token.phone_number == inviteEmail));
     }
 
     // USERS COLLECTION
@@ -71,11 +71,27 @@ service cloud.firestore {
                 && exists(/databases/$(database)/documents/user_invites/$(request.auth.token.email))
                 && get(/databases/$(database)/documents/user_invites/$(request.auth.token.email)).data.role == request.resource.data.role
               )
+              || (
+                request.auth.token.phone_number != null
+                && exists(/databases/$(database)/documents/user_invites/$(request.auth.token.phone_number))
+                && get(/databases/$(database)/documents/user_invites/$(request.auth.token.phone_number)).data.role == request.resource.data.role
+              )
            ));
       allow update: if isAdmin() || (isHR() && resource.data.role != 'admin' && request.resource.data.role != 'admin');
       allow delete: if isAdmin();
 
       match /ai_conversations/{sessionId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
+      // This person's phone app devices (push tokens). Only they manage them;
+      // the push Cloud Function reads them with admin access.
+      match /push_tokens/{tokenId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
+      // Personal settings such as which notifications to get.
+      match /private/{docId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
       }
     }
@@ -219,7 +235,9 @@ service cloud.firestore {
     match /reports/{reportId} { allow read: if isAuthenticated(); }
     match /notifications/{notifId} { 
       allow read: if isAuthenticated();
-      allow create: if isAdmin() || isAccounts();
+      // Any active teammate can notify another (mentions, stage changes);
+      // the sender can't pretend to be "system".
+      allow create: if getUserRole() != null && request.resource.data.user_id is string && request.resource.data.user_id != 'system';
       allow update: if isAuthenticated(); // for marking read
       allow delete: if isAuthenticated();
     }
@@ -261,6 +279,93 @@ service cloud.firestore {
     match /lead_assignment/{docId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
+    }
+
+    // ATTENDANCE: one doc per person per day, id "{uid}_{yyyy-mm-dd}".
+    function isManagerOf(uid) {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(uid)).data.get('manager_id', '') == request.auth.uid;
+    }
+    function canSeeAttendance() {
+      return isAdmin() || isHR();
+    }
+    match /attendance/{dayId} {
+      allow read: if isAuthenticated() && (resource.data.uid == request.auth.uid || canSeeAttendance() || isManagerOf(resource.data.uid));
+      // Check in: only for yourself, only today's doc id, status set by the app rules.
+      allow create: if getUserRole() != null
+        && request.resource.data.uid == request.auth.uid
+        && dayId == request.auth.uid + '_' + request.resource.data.date
+        && request.resource.data.status in ['present', 'late', 'outside_pending']
+        && !('check_out' in request.resource.data);
+      // Check out: you add check_out once; managers/HR decide outside check-ins.
+      allow update: if (
+          resource.data.uid == request.auth.uid
+          && !('check_out' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['check_out', 'updated_at'])
+        ) || (
+          (canSeeAttendance() || isManagerOf(resource.data.uid))
+          && resource.data.uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decided_by', 'decided_note', 'decided_at'])
+          && request.resource.data.status in ['outside_approved', 'outside_rejected']
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /leave_requests/{leaveId} {
+      allow read: if isAuthenticated() && (resource.data.uid == request.auth.uid || canSeeAttendance() || isManagerOf(resource.data.uid));
+      allow create: if getUserRole() != null && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending';
+      allow update: if (canSeeAttendance() || isManagerOf(resource.data.uid))
+        && resource.data.uid != request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decided_by', 'decided_note', 'decided_at'])
+        && request.resource.data.status in ['approved', 'rejected'];
+      allow delete: if isAdmin() || (resource.data.uid == request.auth.uid && resource.data.status == 'pending');
+    }
+
+    match /attendance_settings/{docId} {
+      allow read: if getUserRole() != null;
+      allow write: if isAdmin() || isHR();
+    }
+
+    // VENDORS. The public onboarding form writes through Cloud Functions only.
+    match /vendors/{vendorId} {
+      allow read: if getUserRole() != null;
+      allow create: if (isAdmin() || isAccounts()) && request.resource.data.status == 'basic';
+      allow update: if isAdmin() || isAccounts();
+      allow delete: if isAdmin();
+      // Bank details typed by the vendor: accounts and admin only.
+      match /private/{docId} {
+        allow read: if isAdmin() || isAccounts();
+        allow write: if false;
+      }
+    }
+    match /counters/{counterId} {
+      allow read, write: if isAdmin() || isAccounts();
+    }
+    match /vendor_settings/{docId} {
+      allow read: if getUserRole() != null;
+      allow write: if isAdmin();
+    }
+
+    // Encrypted Gmail tokens: only Cloud Functions (admin access) touch these.
+    match /gmail_tokens/{uid} {
+      allow read, write: if false;
+    }
+
+    // Record of emails sent from team members' Gmail.
+    match /email_log/{logId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.sent_by == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Who can do what: one table edited by the admin (Settings → Access).
+    match /access_policy/{docId} {
+      allow read: if getUserRole() != null;
+      allow write: if isAdmin();
+    }
+
+    // Reusable production step lists ("Acrylic trophy", "Medal"...).
+    match /production_templates/{templateId} {
+      allow read: if getUserRole() != null;
+      allow write: if isAdmin() || isProduction();
     }
 
     match /pipelines/{pipelineId} {

@@ -90,6 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                       department: invData.department || '',
                       designation: invData.designation || '',
                       phone: invData.phone || firebaseUser.phoneNumber || '',
+                      manager_id: invData.manager_id || '',
+                      joined_date: invData.joined_date || '',
                       is_active: invData.is_active !== false,
                     };
                     inviteRefToDelete = inviteRef;
@@ -113,6 +115,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                       department: invData.department || '',
                       designation: invData.designation || '',
                       phone: cleanPhone,
+                      email: (invData.email || '').toLowerCase(),
+                      manager_id: invData.manager_id || '',
+                      joined_date: invData.joined_date || '',
                       is_active: invData.is_active !== false,
                     };
                     inviteRefToDelete = inviteRef;

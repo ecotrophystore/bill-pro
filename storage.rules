@@ -22,6 +22,24 @@ service firebase.storage {
     match /chat_media/{allPaths=**} {
       allow read, write: if request.auth != null;
     }
+    // Attendance selfies: you upload your own; you, HR and admin can view.
+    // Deleted after 90 days by the cleanAttendanceSelfies Cloud Function.
+    match /attendance_selfies/{userId}/{fileName} {
+      allow write: if request.auth != null && request.auth.uid == userId
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow read: if request.auth != null && (
+        request.auth.uid == userId
+        || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['admin', 'hr']
+        || firestore.get(/databases/(default)/documents/users/$(userId)).data.get('manager_id', '') == request.auth.uid
+      );
+    }
+    // Vendor documents: uploaded through Cloud Functions; accounts and admin view.
+    match /vendor_docs/{vendorId}/{fileName} {
+      allow read: if request.auth != null
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role in ['admin', 'accounts'];
+      allow write: if false;
+    }
     match /whatsapp_welcome_kit/{allPaths=**} {
       allow read, write: if request.auth != null;
     }

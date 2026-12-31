@@ -43,6 +43,9 @@ export interface User {
   designation?: string;
   phone?: string;
   joined_date?: string;
+  manager_id?: string;
+  access_overrides?: Partial<Record<string, 'none' | 'view' | 'edit' | 'approve'>>;
+  offboarded_at?: unknown;
   invited?: boolean;
   created_at: Timestamp;
 }

@@ -19,6 +19,11 @@ export * from './enrichment.js';
 export * from './ai/gateway.js';
 export * from './ai/agent.js';
 export * from './ai/voice.js';
+export * from './team/push.js';
+export * from './team/productionNotify.js';
+export * from './team/gmail.js';
+export * from './team/attendanceCleanup.js';
+export * from './team/vendors.js';
 function getAI() {
     const apiKey = process.env.GOOGLE_GENAI_API_KEY || '';
     return new GoogleGenAI({ apiKey });
@@ -466,6 +471,21 @@ export const convertProformaToInvoice = onCall(async (request) => {
  * 1. Invoice Numbering & 2. Immutability
  * Creates a direct invoice with atomicity.
  */
+/** Balance to save on a new bill: the form's balance (0 = fully paid as advance is real), else total − advance. */
+function savedBalance(rawData, grandTotal) {
+    const raw = rawData?.balance_amount;
+    const bal = raw !== undefined && raw !== null && raw !== "" && !isNaN(Number(raw))
+        ? Number(raw)
+        : grandTotal - (Number(rawData?.advance_amount) || 0);
+    return exactRound(Math.min(grandTotal, Math.max(0, bal)));
+}
+function billStatus(grandTotal, balance) {
+    if (balance <= 0.004)
+        return "paid";
+    if (balance < grandTotal - 0.004)
+        return "partial";
+    return "unpaid";
+}
 export const createInvoice = onCall(async (request) => {
     if (!request.auth)
         throw new HttpsError("unauthenticated", "Must log in");
@@ -517,7 +537,7 @@ export const createInvoice = onCall(async (request) => {
             number: invoiceNumber,
             is_locked: true,
             status: "finalized", // Updated from 'issued'
-            payment_status: "unpaid", // New required field
+            payment_status: billStatus(finalGrandTotal, savedBalance(rawData, finalGrandTotal)),
             items: validatedItems,
             subtotal: exactRound(subtotal),
             tax_total: exactRound(totalTax), // New field
@@ -526,7 +546,7 @@ export const createInvoice = onCall(async (request) => {
             round_off: roundOff,
             grand_total: finalGrandTotal,
             advance_amount: rawData.advance_amount || 0,
-            balance_amount: rawData.balance_amount || finalGrandTotal,
+            balance_amount: savedBalance(rawData, finalGrandTotal),
             payment_history: [],
             created_by: uid,
             created_at: FieldValue.serverTimestamp(),
@@ -612,7 +632,7 @@ export const createProformaInvoice = onCall(async (request) => {
             round_off: roundOff,
             grand_total: finalGrandTotal,
             advance_amount: rawData.advance_amount || 0,
-            balance_amount: rawData.balance_amount || finalGrandTotal,
+            balance_amount: savedBalance(rawData, finalGrandTotal),
             payment_history: [],
             created_by: uid,
             created_at: FieldValue.serverTimestamp(),
@@ -699,7 +719,7 @@ export const createCashMemo = onCall(async (request) => {
             round_off: roundOff,
             grand_total: finalGrandTotal,
             advance_amount: rawData.advance_amount || 0,
-            balance_amount: rawData.balance_amount || finalGrandTotal,
+            balance_amount: savedBalance(rawData, finalGrandTotal),
             payment_history: [],
             created_by: uid,
             created_at: FieldValue.serverTimestamp(),
@@ -3772,7 +3792,7 @@ export const dailyMorningFollowupDispatch = onSchedule({
                 continue;
             let name = "";
             if (lead.name && !/^\+?[0-9\s-]+$/.test(String(lead.name).trim())) {
-                name = String(lead.name).trim().split(" ")[0];
+                name = String(lead.name).trim().split(" ")[0] ?? "";
             }
             let messageText = config.messageTemplate || "Hi {{name}}!";
             if (name) {

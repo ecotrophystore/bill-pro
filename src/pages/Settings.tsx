@@ -39,6 +39,7 @@ import { getDocumentPreview, getFinancialYearInfo, syncExistingDocumentNumbers }
 const MetaIntegrationPanel = lazy(() => import('../components/settings/MetaIntegrationPanel'));
 const PipelineSettingsTab = lazy(() => import('../components/settings/PipelineSettingsTab'));
 const HRManagement = lazy(() => import('./HRManagement'));
+const AccessSettingsTab = lazy(() => import('../components/settings/AccessSettingsTab'));
 import { LeadAssignmentManager } from '../components/CRM/LeadAssignmentManager';
 
 export default function Settings() {
@@ -334,6 +335,10 @@ export default function Settings() {
           </button>
           {isAdminUser && (
             <>
+              <button onClick={() => setActiveTab('access')} className={clsx("w-full text-left p-4 neo-card flex items-center gap-3 transition-all", activeTab === 'access' ? "bg-primary/5 border-l-4 border-primary shadow-neo-pressed" : "hover:bg-shadow-darker/5")}>
+                 <ShieldIcon size={18} className={activeTab === 'access' ? "text-primary" : "text-secondary"} />
+                 <span className={clsx("font-bold", activeTab === 'access' ? "text-primary-dark" : "text-secondary")}>Who can do what</span>
+              </button>
               <button onClick={() => setActiveTab('pipeline_automation')} className={clsx("w-full text-left p-4 neo-card flex items-center gap-3 transition-all", activeTab === 'pipeline_automation' ? "bg-primary/5 border-l-4 border-primary shadow-neo-pressed" : "hover:bg-shadow-darker/5")}>
                  <MessageSquare size={18} className={activeTab === 'pipeline_automation' ? "text-primary" : "text-secondary"} />
                  <span className={clsx("font-bold", activeTab === 'pipeline_automation' ? "text-primary-dark" : "text-secondary")}>Pipeline Automation / Stage Messages</span>
@@ -1039,6 +1044,12 @@ export default function Settings() {
                  </div>
               </section>
             </>
+          )}
+
+          {activeTab === 'access' && (
+            <Suspense fallback={<div className="p-6 text-sm text-secondary">Loading…</div>}>
+              <AccessSettingsTab />
+            </Suspense>
           )}
 
           {activeTab === 'security' && (

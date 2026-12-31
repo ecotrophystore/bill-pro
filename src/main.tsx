@@ -2,8 +2,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { listenForInstallPrompt, registerServiceWorker } from './services/pushService'
 
-console.log("EcoBill rendering...");
+listenForInstallPrompt();
+void registerServiceWorker();
 
 const root = document.getElementById('root');
 if (root) {

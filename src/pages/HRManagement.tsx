@@ -31,6 +31,9 @@ import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import type { User, UserRole } from '../types';
 import { ROLE_META, normalizeRole } from '../config/roleAccess';
+import type { AccessOverrides } from '../config/accessModules';
+import { OffboardDialog } from '../components/Team/OffboardDialog';
+import { ExtraAccessEditor } from '../components/Team/ExtraAccessEditor';
 
 const ASSIGNABLE_ROLES_BY_ADMIN: UserRole[] = ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'];
 const ASSIGNABLE_ROLES_BY_HR: UserRole[] = ['hr', 'sales', 'user', 'accounts', 'design', 'production'];
@@ -64,6 +67,10 @@ export default function HRManagement() {
   const [formDepartment, setFormDepartment] = useState('');
   const [formDesignation, setFormDesignation] = useState('');
   const [formPhone, setFormPhone] = useState('');
+  const [formManager, setFormManager] = useState('');
+  const [formJoined, setFormJoined] = useState('');
+  const [formExtra, setFormExtra] = useState<AccessOverrides>({});
+  const [offboarding, setOffboarding] = useState<User | null>(null);
   const [savingForm, setSavingForm] = useState(false);
 
   useEffect(() => {
@@ -206,6 +213,9 @@ export default function HRManagement() {
     setFormDepartment('');
     setFormDesignation('');
     setFormPhone('');
+    setFormManager('');
+    setFormJoined('');
+    setFormExtra({});
     setIsModalOpen(true);
   };
 
@@ -217,6 +227,9 @@ export default function HRManagement() {
     setFormDepartment(u.department || '');
     setFormDesignation(u.designation || '');
     setFormPhone(u.phone || '');
+    setFormManager(u.manager_id || '');
+    setFormJoined(u.joined_date || '');
+    setFormExtra((u.access_overrides as AccessOverrides) || {});
     setIsModalOpen(true);
   };
 
@@ -237,7 +250,10 @@ export default function HRManagement() {
           department: formDepartment.trim(),
           designation: formDesignation.trim(),
           phone: formPhone.trim(),
+          manager_id: formManager,
+          joined_date: formJoined,
         };
+        if (isAdmin && !editingUser.invited) updatePayload.access_overrides = formExtra;
         if (editingUser.id !== dbUser?.id && (isAdmin || editingUser.role !== 'admin')) {
           updatePayload.role = formRole;
         }
@@ -247,32 +263,38 @@ export default function HRManagement() {
         toast.success('Staff profile updated');
       } else {
         const cleanEmail = formEmail.trim().toLowerCase();
-        if (!cleanEmail) {
-          toast.error('Email is required');
+        // No email? Invite by mobile number; they sign in with the phone OTP.
+        const digits = formPhone.replace(/[^\d+]/g, '');
+        const phoneKey = digits ? (digits.startsWith('+') ? digits : digits.length === 10 ? `+91${digits}` : `+${digits}`) : '';
+        const inviteKey = cleanEmail || phoneKey;
+        if (!inviteKey) {
+          toast.error('Add a work email or a mobile number');
           setSavingForm(false);
           return;
         }
-        const existing = users.find((u) => (u.email || '').toLowerCase() === cleanEmail);
+        const existing = users.find((u) => (cleanEmail && (u.email || '').toLowerCase() === cleanEmail) || (!cleanEmail && u.phone === phoneKey));
         if (existing) {
           toast.error('A user with this email already exists in the directory.');
           setSavingForm(false);
           return;
         }
 
-        await setDoc(doc(db, 'user_invites', cleanEmail), {
-          id: cleanEmail,
-          name: formName.trim() || cleanEmail.split('@')[0],
+        await setDoc(doc(db, 'user_invites', inviteKey), {
+          id: inviteKey,
+          name: formName.trim() || cleanEmail.split('@')[0] || phoneKey,
           email: cleanEmail,
           role: formRole,
           department: formDepartment.trim(),
           designation: formDesignation.trim(),
-          phone: formPhone.trim(),
+          phone: phoneKey || formPhone.trim(),
+          manager_id: formManager,
+          joined_date: formJoined,
           is_active: true,
           invited: true,
           created_at: serverTimestamp()
         });
-        await logPermissionAudit(`Pre-registered ${cleanEmail} with role ${formRole}`);
-        toast.success(`Pre-assigned ${ROLE_META[formRole].label} access for ${cleanEmail}`);
+        await logPermissionAudit(`Pre-registered ${inviteKey} with role ${formRole}`);
+        toast.success(`${ROLE_META[formRole].label} access ready for ${inviteKey}. They get it when they sign in.`);
       }
       setIsModalOpen(false);
     } catch (err: any) {
@@ -297,6 +319,15 @@ export default function HRManagement() {
 
   return (
     <div className="space-y-6 animate-fade-in">
+      {offboarding && (
+        <OffboardDialog
+          person={offboarding}
+          teammates={registeredUsers}
+          byName={dbUser?.name || dbUser?.email || 'Admin'}
+          byId={dbUser?.id || ''}
+          onClose={() => setOffboarding(null)}
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -448,6 +479,15 @@ export default function HRManagement() {
                       >
                         <Edit2 size={15} />
                       </button>
+                      {isAdmin && !isSelf && !u.invited && isActive && (
+                        <button
+                          onClick={() => setOffboarding(u)}
+                          className="px-2 py-1 rounded-lg text-[11px] font-bold text-secondary hover:text-error transition-colors"
+                          title="Turn off sign-in and hand over their open leads"
+                        >
+                          Offboard
+                        </button>
+                      )}
                       {canManage && !isSelf && u.invited && (isAdmin || u.role !== 'admin') && (
                         <button
                           onClick={() => handleDeleteInvite(u)}
@@ -563,10 +603,10 @@ export default function HRManagement() {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-primary-dark block mb-1">Work Email</label>
+                <label className="text-xs font-bold text-primary-dark block mb-1">Work Email <span className="font-normal text-secondary">(or leave empty and add a mobile number below)</span></label>
                 <input
                   type="email"
-                  required
+                  required={false}
                   disabled={Boolean(editingUser)}
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
@@ -627,6 +667,26 @@ export default function HRManagement() {
                   />
                 </div>
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-primary-dark block mb-1">Reports to</label>
+                  <select value={formManager} onChange={(e) => setFormManager(e.target.value)} className="neo-input w-full text-xs">
+                    <option value="">No manager</option>
+                    {registeredUsers.filter((r) => r.id !== editingUser?.id && r.is_active !== false).map((r) => (
+                      <option key={r.id} value={r.id}>{r.name || r.email}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-primary-dark block mb-1">Joining date</label>
+                  <input type="date" value={formJoined} onChange={(e) => setFormJoined(e.target.value)} className="neo-input w-full text-xs" />
+                </div>
+              </div>
+
+              {isAdmin && editingUser && !editingUser.invited && (
+                <ExtraAccessEditor value={formExtra} onChange={setFormExtra} />
+              )}
 
               <div className="pt-2 flex justify-end gap-2.5">
                 <button type="button" onClick={() => setIsModalOpen(false)} className="neo-btn text-xs">

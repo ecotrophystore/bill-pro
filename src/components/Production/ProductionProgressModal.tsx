@@ -21,6 +21,7 @@ import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import type { Lead, ProductionBatchStage, ProductionProgressLog } from '../../types';
 import toast from 'react-hot-toast';
+import { stepsForLead } from '../../utils/productionSteps';
 
 interface ProductionProgressModalProps {
   isOpen: boolean;
@@ -109,11 +110,10 @@ export function ProductionProgressModal({
 
   // Active stages list
   const currentStages: ProductionBatchStage[] = useMemo(() => {
-    if (lead?.production_batch_stages && lead.production_batch_stages.length > 0) {
-      return [...lead.production_batch_stages].sort((a, b) => a.order - b.order);
-    }
-    return getDefaultProductionBatchStages(orderQuantity);
-  }, [lead?.production_batch_stages, orderQuantity]);
+    // Same step list as the lead page and production board.
+    if (!lead) return getDefaultProductionBatchStages(orderQuantity);
+    return stepsForLead({ ...lead, required_quantity: orderQuantity }) as ProductionBatchStage[];
+  }, [lead, orderQuantity]);
 
   // Active logs list
   const currentLogs: ProductionProgressLog[] = useMemo(() => {

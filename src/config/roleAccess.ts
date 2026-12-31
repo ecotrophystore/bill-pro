@@ -1,4 +1,5 @@
 import type { UserRole } from '../types';
+import { atLeast, getCurrentAccess, levelFor, moduleForPath } from './accessModules';
 
 export interface RoleMeta {
   id: UserRole;
@@ -68,6 +69,10 @@ export interface RouteRule {
 export const ROUTE_ACCESS_RULES: RouteRule[] = [
   { prefix: '/dashboard', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'] },
   { prefix: '/hr', roles: ['admin', 'hr'] },
+  { prefix: '/vendors', roles: ['admin', 'accounts', 'production'] },
+  { prefix: '/team', roles: ['admin', 'hr'] },
+  { prefix: '/attendance', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'] },
+  { prefix: '/me', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'] },
 
   // CRM & WhatsApp
   { prefix: '/pipeline', roles: ['admin', 'sales', 'accounts', 'design', 'production'] },
@@ -152,6 +157,14 @@ export function canAccessRoute(role: UserRole | string | null | undefined, pathn
     if (effectiveRole === 'design' || effectiveRole === 'production') {
       return true;
     }
+  }
+
+  // Once the admin has saved the access table, it decides; before that the
+  // built-in rules below apply exactly as they always did.
+  const { matrix, overrides } = getCurrentAccess();
+  const mod = moduleForPath(cleanPath);
+  if (mod && (matrix || overrides)) {
+    return atLeast(levelFor(mod, effectiveRole, matrix, overrides), 'view');
   }
 
   // Match longest prefix first

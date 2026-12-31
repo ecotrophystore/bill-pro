@@ -21,6 +21,11 @@ export * from './enrichment.js';
 export * from './ai/gateway.js';
 export * from './ai/agent.js';
 export * from './ai/voice.js';
+export * from './team/push.js';
+export * from './team/productionNotify.js';
+export * from './team/gmail.js';
+export * from './team/attendanceCleanup.js';
+export * from './team/vendors.js';
 
 
 function getAI() {
@@ -4084,7 +4089,7 @@ export const dailyMorningFollowupDispatch = onSchedule({
 
       let name = "";
       if (lead.name && !/^\+?[0-9\s-]+$/.test(String(lead.name).trim())) {
-        name = String(lead.name).trim().split(" ")[0];
+        name = String(lead.name).trim().split(" ")[0] ?? "";
       }
 
       let messageText = config.messageTemplate || "Hi {{name}}!";

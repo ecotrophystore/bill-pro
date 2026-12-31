@@ -120,8 +120,6 @@ export const LeadDesignBrief: React.FC<{
 
 /* ---------- Production ---------- */
 
-type Stage = { id: string; name: string; target_quantity: number; completed_quantity: number };
-
 export const LeadProductionPanel: React.FC<{
   lead: any;
   formatDate: (v: any) => string;
@@ -130,7 +128,6 @@ export const LeadProductionPanel: React.FC<{
   onPrint: () => void;
 }> = ({ lead, formatDate, onRecordProgress, onEditSpecs, onPrint }) => {
   const pct = Math.max(0, Math.min(100, Number(lead.production_overall_progress) || 0));
-  const stages: Stage[] = Array.isArray(lead.production_batch_stages) ? lead.production_batch_stages : [];
   const qty = Number(lead.required_quantity) || 0;
   const stock = lead.materials_stock_status as string | undefined;
   const proto = lead.prototype_status as string | undefined;
@@ -139,7 +136,7 @@ export const LeadProductionPanel: React.FC<{
   return (
     <div className="space-y-4">
       <Card
-        title="Progress"
+        title="Pieces made"
         subtitle={qty ? `${qty} pcs to make` : 'Quantity not set yet'}
         action={
           <PrimaryButton onClick={onRecordProgress}>
@@ -156,26 +153,7 @@ export const LeadProductionPanel: React.FC<{
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-well" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />
         </div>
-        {stages.length > 0 ? (
-          <ul className="mt-4 divide-y divide-black/[0.06]">
-            {stages.map((s) => {
-              const sp = s.target_quantity > 0 ? Math.min(100, Math.round((s.completed_quantity / s.target_quantity) * 100)) : 0;
-              return (
-                <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_160px_auto]">
-                  <span className="truncate text-sm text-ink" title={s.name}>{s.name}</span>
-                  <span className="order-3 col-span-2 h-1.5 overflow-hidden rounded-full bg-well sm:order-none sm:col-span-1">
-                    <span className="block h-full rounded-full bg-primary" style={{ width: `${sp}%` }} />
-                  </span>
-                  <span className="text-xs tabular-nums text-secondary">
-                    {s.completed_quantity}/{s.target_quantity}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="mt-3 text-xs text-secondary">No steps logged yet. Use “Record pieces done” after each day’s work.</p>
-        )}
+        <p className="mt-3 text-xs text-secondary">Pieces per step show in Production stage above. Use “Record pieces done” after each day’s work.</p>
       </Card>
 
       <Card
