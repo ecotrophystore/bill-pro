@@ -15,6 +15,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const AddLead = lazy(() => import('./pages/AddLead'));
 const Leads = lazy(() => import('./pages/Leads'));
 const LeadDetail = lazy(() => import('./pages/LeadDetail'));
+const LeadLayoutPreview = lazy(() => import('./pages/dev/LeadLayoutPreview'));
 const PipelineBoard = lazy(() => import('./pages/PipelineBoard'));
 const LeadIntake = lazy(() => import('./pages/LeadIntake'));
 const LeadReview = lazy(() => import('./pages/LeadReview'));
@@ -96,6 +97,7 @@ export default function App() {
               <Suspense fallback={<RouteFallback />}>
               <Routes>
               <Route path="/login" element={<Login />} />
+              {import.meta.env.DEV && <Route path="/dev/lead-layout" element={<LeadLayoutPreview />} />}
 
               <Route
                 path="/"

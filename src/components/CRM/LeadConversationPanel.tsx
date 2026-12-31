@@ -19,7 +19,6 @@ import {
 } from '../../utils/leadConversation';
 
 interface Props {
-  leadId: string;
   leadName: string;
   phone?: string;
   /** Messages already loaded by the page (messages where leadId == this lead). */
@@ -185,7 +184,7 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadName, phone, savedB
   const firstName = callName(leadName);
 
   return (
-    <section className="neo-card p-0 overflow-hidden" aria-label={`Conversation with ${leadName}`}>
+    <section className="rounded-card bg-paper shadow-card overflow-hidden" aria-label={`Conversation with ${leadName}`}>
       {/* Whose move it is: the one thing a salesperson needs first. */}
       <header className="flex items-center justify-between gap-3 px-5 py-4 flex-wrap">
         <div className="min-w-0">

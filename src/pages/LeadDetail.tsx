@@ -85,6 +85,8 @@ import { StageChangeConfirmModal } from '../components/CRM/StageChangeConfirmMod
 import { PipelineReassignBanner } from '../components/CRM/PipelineReassignBanner';
 import { LeadNotesDrawer } from '../components/CRM/LeadNotesDrawer';
 import { LeadConversationPanel } from '../components/CRM/LeadConversationPanel';
+import { LeadRecordHeader, LeadStagePath, LeadSidebar } from '../components/CRM/LeadRecordLayout';
+import { STAGE_PLAYBOOKS } from '../utils/salesIntelligenceEngine';
 import { isOpenLead } from '../utils/dashboardMetrics';
 
 /** Firestore timestamp / date / number -> epoch ms (0 when missing). */
@@ -762,7 +764,7 @@ export default function LeadDetail() {
   const notificationHistoryList = lead.notification_history || [];
 
   return (
-    <div className="space-y-5 animate-fade-in max-w-6xl mx-auto">
+    <div className="space-y-4 animate-fade-in max-w-7xl mx-auto">
       {/* Top Breadcrumb & Quick Action Buttons */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <Link
@@ -772,34 +774,6 @@ export default function LeadDetail() {
           <ArrowLeft size={14} /> Back to Pipeline Board
         </Link>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setNotesDrawerOpen(true)}
-            className="neo-btn text-xs px-3.5 py-1.5 font-bold flex items-center gap-1.5 text-primary-dark hover:bg-primary/10"
-            title="Open Notes, Team Mentions & Reminder Alarms Drawer"
-          >
-            <StickyNote size={14} className={leadNotes.length || lead.notes_count ? 'text-primary' : 'text-secondary'} />
-            <span>Notes & Reminders ({leadNotes.length || lead.notes_count || 0})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleConvertToCustomer}
-            className="neo-btn text-xs px-3.5 py-1.5 font-bold flex items-center gap-1.5 text-secondary hover:text-primary-dark"
-          >
-            <Building size={14} /> Save to Customer Library
-          </button>
-
-          <Link
-            to={`/quotations/new?lead_id=${lead.id}&name=${encodeURIComponent(lead.name)}&phone=${encodeURIComponent(
-              lead.phone || ''
-            )}&company=${encodeURIComponent(lead.company || '')}`}
-            className="neo-btn-primary text-xs px-4 py-1.5 font-bold bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center gap-1.5 shadow-md"
-          >
-            <FileText size={14} /> Create Quotation
-          </Link>
-        </div>
       </div>
 
       {/* Pipeline Reassignment Recommendation Banner (Rule 1) */}
@@ -810,410 +784,90 @@ export default function LeadDetail() {
         onDismiss={() => setDismissedReassign(true)}
       />
 
-      {/* Profile Header Card */}
-      <div className="neo-card space-y-4 border border-shadow-darker/10">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-primary tracking-wide uppercase">
-                {activePipeline.name}
-              </span>
-              <span>•</span>
-              <span className="text-xs text-secondary">Created {formatDate(lead.created_at)}</span>
-
-              {/* Customer Lifecycle Badge */}
-              {lead.is_repeat_customer || lead.customer_lifecycle === 'repeat_customer' ? (
-                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-primary/10 text-primary-dark border border-primary/20 shadow-xs">
-                  Repeat Customer
-                </span>
-              ) : lead.customer_lifecycle === 'existing_customer' ? (
-                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-primary/10 text-primary-dark border border-primary/20 shadow-xs">
-                  Existing Customer
-                </span>
-              ) : (
-                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shadow-xs">
-                  New Customer
-                </span>
-              )}
-
-              {/* Lead Source Badge */}
-              {lead.source && (
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-transparent text-slate-700 border border-slate-200">
-                  {lead.source}
-                </span>
-              )}
-
-              {lead.campaign_name && (
-                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
-                  Campaign: {lead.campaign_name}
-                </span>
-              )}
-
-              {/* EcoTrophy Intent Badge */}
-              {lead.intent_tier && (
-                <span
-                  className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 shadow-xs ${lead.intent_tier === 'HIGH'
-                    ? 'bg-rose-50 text-rose-700 border-rose-300'
-                    : lead.intent_tier === 'MEDIUM'
-                      ? 'bg-amber-50 text-amber-700 border-amber-300'
-                      : 'bg-slate-50 text-slate-700 border-slate-300'
-                    }`}
-                  title={`Intent Score: ${lead.intent_score ?? 50}/100. ${lead.intent_reasons?.join(', ') || ''}`}
-                >
-                  {lead.intent_tier === 'HIGH' && <Flame size={12} className="text-rose-500 fill-rose-500" />}
-                  {lead.intent_tier} INTENT ({lead.intent_score ?? 50}/100)
-                </span>
-              )}
-
-              {/* 100-Mark Quality Audit Button */}
-              <button
-                type="button"
-                onClick={() => setShowAuditModal(true)}
-                className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-primary/10 hover:bg-primary/20 text-primary-dark border border-primary/20 shadow-xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
-                title="View 100-Mark Sales Quality Audit Scorecard"
-              >
-                <Award size={12} className="text-primary" />
-                <span>Audit: {lead.sales_audit?.total_score ?? 78}/100 M</span>
-              </button>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-primary-dark">{lead.name}</h1>
-
-            {lead.company && (
-              <div className="text-sm font-semibold text-secondary flex items-center gap-1.5">
-                <Building size={14} /> {lead.company}
-              </div>
-            )}
-          </div>
-
-          {/* Quick Stage Move Dropdown */}
-          <div className="flex flex-col items-end gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-secondary">
-              Stage Selector
-            </span>
-            <select
-              aria-label="Select pipeline stage"
-              className="neo-btn-primary text-xs font-bold py-2 px-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-md cursor-pointer"
-              value={lead.status || 'new_enquiry'}
-              onChange={(e) => handleStageSelectChange(e.target.value)}
+      {/* RECORD HEADER: who, the key facts, and the main actions */}
+      <LeadRecordHeader
+        name={lead.name}
+        company={lead.company}
+        pipelineName={activePipeline.name}
+        createdLabel={formatDate(lead.created_at)}
+        phone={lead.phone}
+        onOpenChat={() => setActiveTab('conversation')}
+        highlights={[
+          { label: 'Stage', value: currentStageLabel },
+          { label: 'Order value', value: lead.value ? `₹${Number(lead.value).toLocaleString('en-IN')}` : '—' },
+          { label: 'Quantity', value: lead.required_quantity ? `${lead.required_quantity} pcs` : '—' },
+          { label: 'Delivery', value: lead.delivery_date || '—' },
+          { label: 'Owner', value: users.find((u) => u.id === lead.owner_id)?.name || 'Unassigned' },
+          { label: 'Phone', value: lead.phone || '—' }
+        ]}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleConvertToCustomer}
+              className="inline-flex h-9 items-center gap-1.5 rounded-btn bg-surface px-3.5 text-xs font-bold text-ink shadow-card hover:bg-well transition-colors"
             >
-              {activeStages.map((s, idx) => (
-                <option key={s.id} value={s.id} className="bg-transparent text-primary-dark font-medium">
-                  {idx + 1}. {s.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+              <Building size={14} aria-hidden /> Save as customer
+            </button>
+            <Link
+              to={`/quotations/new?lead_id=${lead.id}&name=${encodeURIComponent(lead.name)}&phone=${encodeURIComponent(lead.phone || '')}&company=${encodeURIComponent(lead.company || '')}`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-btn bg-primary px-4 text-xs font-bold text-white hover:bg-primary-dark transition-colors"
+            >
+              <FileText size={14} aria-hidden /> Create quotation
+            </Link>
+          </>
+        }
+      />
 
-        {/* Quick Contact & Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-shadow-darker/10 text-xs">
-          {/* Phone with 1-click WhatsApp web button */}
-          <div className="p-2.5 rounded-xl bg-transparent border border-shadow-darker/5 flex items-center justify-between">
-            <div>
-              <span className="text-secondary font-medium block">Phone</span>
-              <span className="font-bold text-primary-dark font-mono">{lead.phone || 'No phone'}</span>
-            </div>
-            {lead.phone && (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      `/whatsapp-automation?leadId=${lead.id}&phone=${lead.phone}`
-                    )
-                  }
-                  className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition-colors flex items-center gap-1 text-xs font-semibold"
-                  title="Chat in WhatsApp Live Chat"
-                >
-                  <MessageSquare size={14} />
-                  <span>Chat</span>
-                </button>
-                <a
-                  href={`tel:${lead.phone}`}
-                  className="p-1.5 rounded-lg text-slate-700 hover:bg-slate-200 border border-slate-300 transition-colors"
-                  title="Call Customer"
-                >
-                  <Phone size={14} />
-                </a>
-              </div>
-            )}
-          </div>
+      {/* STAGE PATH: where the deal is and what to do now */}
+      <LeadStagePath
+        stages={activeStages}
+        currentId={lead.status || activeStages[0]?.id || 'new_enquiry'}
+        onSelect={handleStageSelectChange}
+        guidance={
+          STAGE_PLAYBOOKS[lead.status || 'new_enquiry']
+            ? {
+                objective: STAGE_PLAYBOOKS[lead.status || 'new_enquiry'].objective,
+                next: STAGE_PLAYBOOKS[lead.status || 'new_enquiry'].nextActions?.[0]
+              }
+            : undefined
+        }
+      />
 
-          <div className="p-2.5 rounded-xl bg-transparent border border-shadow-darker/5">
-            <span className="text-secondary font-medium block">Quantity</span>
-            <span className="font-bold text-primary-dark">
-              {lead.required_quantity ? `🎯 ${lead.required_quantity} pieces` : 'Not specified'}
-            </span>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
-            <span className="text-emerald-800 font-medium block">Order Value</span>
-            <span className="font-bold text-emerald-900">
-              {lead.value ? `₹${Number(lead.value).toLocaleString('en-IN')}` : '₹0'}
-            </span>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-transparent border border-shadow-darker/5">
-            <span className="text-secondary font-medium block">Delivery Deadline</span>
-            <span className="font-bold text-primary-dark">
-              {lead.delivery_date ? `🚚 ${lead.delivery_date}` : 'TBD'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* VISUAL STAGE PROGRESS STEPPER (5 PHASES & 16 STAGES) */}
-      <div className="neo-card space-y-3.5 bg-gradient-to-br from-slate-50/80 to-white border border-shadow-darker/10">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Layers size={16} className="text-primary" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-primary-dark">
-              Order Milestone Stepper
-            </h2>
-            <span className="text-xs text-secondary">
-              (Stage {currentStageIndex + 1} of {activeStages.length}: <strong className="text-primary-dark">{currentStageLabel}</strong>)
-            </span>
-          </div>
-          <span className="text-[11px] text-secondary">
-            Click any milestone stage below to initiate manual transition & notification preview
-          </span>
-        </div>
-
-        {/* 5 Phase Track */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-          {STAGE_PHASES.map((phase, pIdx) => {
-            const hasCurrentStage = phase.stageIds.includes(lead.status || 'new_enquiry');
-            const phaseFirstStageIndex = activeStages.findIndex((s) => phase.stageIds.includes(s.id));
-            const isPhasePassed = currentStageIndex > phaseFirstStageIndex && !hasCurrentStage;
-
-            return (
-              <div
-                key={phase.id}
-                className={`p-2.5 rounded-xl border text-xs transition-all ${hasCurrentStage
-                  ? 'bg-primary/10 border-primary shadow-xs ring-1 ring-primary/20'
-                  : isPhasePassed
-                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                    : 'bg-transparent border-slate-200 text-slate-500 opacity-80'
-                  }`}
-              >
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="font-extrabold text-[11px] truncate">{phase.shortLabel}</span>
-                  {isPhasePassed ? (
-                    <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
-                  ) : hasCurrentStage ? (
-                    <span className="w-2 h-2 rounded-full bg-primary animate-ping shrink-0" />
-                  ) : (
-                    <span className="text-[10px] text-slate-400">P{pIdx + 1}</span>
-                  )}
-                </div>
-
-                {/* Sub-stages chips */}
-                <div className="flex items-center gap-1 flex-wrap">
-                  {phase.stageIds.map((sId) => {
-                    const stg = activeStages.find((s) => s.id === sId);
-                    if (!stg) return null;
-                    const stgIdx = activeStages.findIndex((s) => s.id === sId);
-                    const isPassed = currentStageIndex > stgIdx;
-                    const isCurrent = lead.status === sId || (stgIdx === 0 && !lead.status);
-
-                    return (
-                      <button
-                        key={sId}
-                        type="button"
-                        onClick={() => handleStageSelectChange(sId)}
-                        className={`text-[9px] px-1.5 py-0.5 rounded transition-all font-semibold truncate max-w-[85px] ${isCurrent
-                          ? 'bg-primary text-white shadow-xs font-bold'
-                          : isPassed
-                            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                            : 'bg-transparent text-slate-600 hover:bg-slate-200 border border-shadow-darker/5'
-                          }`}
-                        title={`Click to set stage to: ${stg.label}`}
-                      >
-                        {stg.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* AI Intelligence Card (if available) */}
-      {(lead.qualification_status || lead.requirement || lead.suggested_reply) && (
-        <div className="neo-card space-y-3 bg-gradient-to-br from-emerald-500/5 via-teal-500/5 to-surface border border-emerald-500/20">
-          <div className="flex items-center justify-between gap-3 border-b border-shadow-darker/10 pb-2.5">
-            <div className="flex items-center gap-2">
-              <Sparkles size={16} className="text-emerald-600" />
-              <h2 className="text-sm font-bold text-primary-dark">AI Sales Intelligence</h2>
-            </div>
-            {lead.qualification_status && (
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                {lead.qualification_status}
-              </span>
-            )}
-          </div>
-
-          {lead.requirement && (
-            <div className="text-xs leading-relaxed text-slate-800">
-              <strong>Requirement:</strong> {lead.requirement}
-            </div>
-          )}
-
-          {lead.suggested_reply && (
-            <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-slate-800">
-              <span className="font-bold text-emerald-900 block mb-1">AI Drafted Reply Context:</span>
-              <p className="whitespace-pre-wrap">{lead.suggested_reply}</p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Company Intelligence Widget */}
-      {((lead as any).company_intelligence || lead.company || lead.organization) && (
-        <div className="neo-card space-y-3 bg-surface border border-shadow-darker/20 shadow-neo-surface">
-          <div className="flex items-center justify-between gap-3 border-b border-shadow-darker/10 pb-2.5">
-            <div className="flex items-center gap-2">
-              <Building size={16} className="text-primary" />
-              <h2 className="text-sm font-bold text-primary-dark">Company Intelligence</h2>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {(lead as any).company_intelligence?.status === 'success' ? (
-                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary-dark border border-primary/20 flex items-center gap-1">
-                  <CheckCircle2 size={12} /> Enriched
-                </span>
-              ) : (lead as any).company_intelligence?.status === 'not_found' ? (
-                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                  Not Found
-                </span>
-              ) : null}
-
-              <button
-                onClick={handleEnrichCompany}
-                disabled={isEnriching}
-                className="text-[10px] font-bold px-2 py-1 rounded bg-primary text-white hover:bg-primary-dark flex items-center gap-1 disabled:opacity-50"
-              >
-                {isEnriching ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={10} />}
-                {(lead as any).company_intelligence ? 'Re-enrich' : 'Enrich Data'}
-              </button>
-            </div>
-          </div>
-
-          {(lead as any).company_intelligence?.status === 'success' && (lead as any).company_intelligence?.data && (
-            <div className="space-y-3">
-              <div className="flex gap-4">
-                {(lead as any).company_intelligence.data.logo_url && (
-                  <div className="w-12 h-12 rounded-xl bg-white border border-shadow-darker/10 flex items-center justify-center shrink-0 p-1">
-                    <img src={(lead as any).company_intelligence.data.logo_url} alt="Logo" className="w-full h-full object-contain" />
-                  </div>
-                )}
-                <div className="flex-1">
-                  <h3 className="font-bold text-primary-dark">{(lead as any).company_intelligence.data.name}</h3>
-                  <p className="text-xs text-secondary mt-1 line-clamp-3">
-                    {(lead as any).company_intelligence.data.description}
-                  </p>
-                </div>
-              </div>
-
-              {(lead as any).company_intelligence.data.website && (
-                <div className="pt-2 border-t border-shadow-darker/5">
-                  <a href={(lead as any).company_intelligence.data.website} target="_blank" rel="noreferrer" className="text-xs font-bold text-primary hover:underline flex items-center gap-1">
-                    <ExternalLink size={12} /> Visit Website
-                  </a>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-
-      {/* Tab Navigation Ribbon */}
-      <div className="flex items-center gap-2 border-b border-shadow-darker/10 pb-2 flex-wrap">
-        <button
-          onClick={() => setActiveTab('conversation')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'conversation'
-            ? 'bg-primary text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <MessageSquare size={14} /> Chat
-        </button>
-
-        <button
-          onClick={() => setActiveTab('artwork')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'artwork'
-            ? 'bg-primary text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <Palette size={14} /> Creative Brief &amp; Artwork
-        </button>
-
-        <button
-          onClick={() => setActiveTab('details')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'details'
-            ? 'bg-primary text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <Award size={14} /> Customer &amp; Order Specs
-        </button>
-
-        <button
-          onClick={() => setActiveTab('production')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'production'
-            ? 'bg-primary text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <Factory size={14} /> Production Specs &amp; Logistics
-        </button>
-
-        <button
-          onClick={() => setActiveTab('sales_guide')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'sales_guide'
-            ? 'bg-gradient-to-r from-emerald-600 to-teal-700 text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <BookOpen size={14} /> AI Sales Guide & Playbook
-        </button>
-
-        <button
-          onClick={() => setActiveTab('notes')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'notes'
-            ? 'bg-primary text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <StickyNote size={14} /> Notes & Reminders ({leadNotes.length || lead.notes_count || 0})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('quotation')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'quotation'
-            ? 'bg-primary text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <FileText size={14} /> Quotations ({leadQuotations.length})
-        </button>
-
-
-        <button
-          onClick={() => setActiveTab('history')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${activeTab === 'history'
-            ? 'bg-primary text-white shadow-sm'
-            : 'text-secondary hover:text-primary-dark hover:bg-transparent'
-            }`}
-        >
-          <History size={14} /> Stage History ({stageHistoryList.length + notificationHistoryList.length})
-        </button>
-      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
+      <div className="min-w-0 space-y-4">
+      {/* Tabs: sales work first; other teams' pages after the divider */}
+      <nav className="flex items-center gap-1 overflow-x-auto border-b border-black/[0.08] [scrollbar-width:thin]" aria-label="Lead sections">
+        {([
+          ['conversation', 'Chat', MessageSquare],
+          ['details', 'Details', Award],
+          ['notes', `Notes${leadNotes.length || lead.notes_count ? ` (${leadNotes.length || lead.notes_count})` : ''}`, StickyNote],
+          ['quotation', `Quotations${leadQuotations.length ? ` (${leadQuotations.length})` : ''}`, FileText],
+          ['history', 'History', History],
+          ['divider', '', null],
+          ['artwork', 'Artwork', Palette],
+          ['production', 'Production', Factory],
+          ['sales_guide', 'Sales guide', BookOpen]
+        ] as const).map(([key, label, Icon]) =>
+          key === 'divider' ? (
+            <span key="divider" className="mx-2 h-5 w-px shrink-0 bg-black/[0.1]" aria-hidden />
+          ) : (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveTab(key)}
+              aria-current={activeTab === key ? 'page' : undefined}
+              className={`-mb-px shrink-0 inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                activeTab === key
+                  ? 'border-primary text-ink'
+                  : 'border-transparent text-secondary hover:text-ink'
+              }`}
+            >
+              {Icon && <Icon size={14} aria-hidden />} {label}
+            </button>
+          )
+        )}
+      </nav>
 
       {feedback && (
         <div className="p-3 rounded-xl bg-primary/10 border border-primary/20 text-xs text-primary-dark flex items-center justify-between gap-2 animate-fade-in">
@@ -2450,7 +2104,6 @@ export default function LeadDetail() {
       {/* TAB 4: CONVERSATION: the whole chat, customer's messages and ours */}
       {activeTab === 'conversation' && (
         <LeadConversationPanel
-          leadId={lead.id}
           leadName={lead.name || 'Customer'}
           phone={lead.phone || (lead as any).whatsapp_number}
           savedByLead={messages}
@@ -2642,6 +2295,68 @@ export default function LeadDetail() {
           </div>
         </div>
       )}
+
+      </div>
+
+      <LeadSidebar
+        followUp={{
+          date: lead.next_follow_up_date ? String(lead.next_follow_up_date) : undefined,
+          reason: lead.followup_reason,
+          overdue: Boolean(lead.next_follow_up_date) && toMs(lead.next_follow_up_date) > 0 && toMs(lead.next_follow_up_date) < new Date(new Date().setHours(0, 0, 0, 0)).getTime()
+        }}
+        onOpenNotes={() => setNotesDrawerOpen(true)}
+        onEditDetails={() => setActiveTab('details')}
+        requirement={lead.requirement}
+        qualification={lead.qualification_status}
+        suggestedReply={lead.suggested_reply}
+        facts={[
+          { label: 'Event', value: (lead as any).event_name || lead.event_type },
+          { label: 'Trophy type', value: lead.trophy_type },
+          { label: 'Budget', value: lead.budget ? String(lead.budget) : undefined },
+          { label: 'Source', value: lead.source },
+          { label: 'Campaign', value: lead.campaign_name },
+          { label: 'Customer', value: lead.is_repeat_customer || lead.customer_lifecycle === 'repeat_customer' ? 'Repeat customer' : lead.customer_lifecycle === 'existing_customer' ? 'Existing customer' : 'New customer' }
+        ]}
+        badges={
+          lead.intent_tier
+            ? [
+                <span
+                  key="intent"
+                  title={lead.intent_reasons?.join(', ') || ''}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${lead.intent_tier === 'HIGH' ? 'bg-warning/15 text-[#8A5300]' : 'bg-surface text-secondary'}`}
+                >
+                  {lead.intent_tier === 'HIGH' && <Flame size={12} aria-hidden />}
+                  {lead.intent_tier.charAt(0) + lead.intent_tier.slice(1).toLowerCase()} intent
+                </span>
+              ]
+            : []
+        }
+        auditScore={lead.sales_audit?.total_score}
+        onOpenAudit={() => setShowAuditModal(true)}
+        company={
+          (lead as any).company_intelligence?.status === 'success' && (lead as any).company_intelligence?.data
+            ? {
+                name: (lead as any).company_intelligence.data.name || lead.company || '',
+                description: (lead as any).company_intelligence.data.description,
+                website: (lead as any).company_intelligence.data.website,
+                logo: (lead as any).company_intelligence.data.logo_url,
+                enriched: true
+              }
+            : lead.company || lead.organization
+              ? { name: lead.company || lead.organization || '', enriched: false }
+              : undefined
+        }
+        onEnrich={handleEnrichCompany}
+        enriching={isEnriching}
+        quotations={leadQuotations.map((q: any) => ({
+          id: q.id,
+          label: q.number || 'Draft quote',
+          amount: `₹${Number(q.grand_total || q.total_amount || q.total || 0).toLocaleString('en-IN')}`,
+          href: `/quotations/edit/${q.id}`
+        }))}
+        newQuotationHref={`/quotations/new?lead_id=${lead.id}&name=${encodeURIComponent(lead.name)}&phone=${encodeURIComponent(lead.phone || '')}&company=${encodeURIComponent(lead.company || '')}`}
+      />
+      </div>
 
       {/* Confirmation & Notification Dispatch Modal */}
       <StageChangeConfirmModal
