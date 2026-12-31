@@ -25,6 +25,18 @@ export function resolveApiUrl(path: string): string {
     }
   }
 
+  // The WhatsApp Web service runs on this computer, not on the website's
+  // server. On the hosted site in a normal browser, talk to it directly, so
+  // the lead chat gets our replies too (not only the customer's messages).
+  if (
+    path.startsWith('/api/whatsapp') &&
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return `${LOCAL_BACKEND_BASE}${path}`;
+  }
+
   return path;
 }
 
