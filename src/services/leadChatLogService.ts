@@ -1,10 +1,36 @@
 // Saves every live WhatsApp Web message (customer's and ours) to Firestore
 // `messages` against the lead it belongs to, so the lead page shows the whole
 // conversation on any computer, not only the first enquiry.
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { findLeadForWhatsAppContact } from './whatsappCrmSyncService';
 import type { ChatMessage, ConversationSummary } from './whatsappMultiSessionService';
+import type { Lead } from '../types';
+import { isOpenLead } from '../utils/dashboardMetrics';
+import { phoneVariants } from '../utils/leadConversation';
+
+// Stage id -> label, so custom "Not Now" / "Lost" stages count as closed.
+let stageLabelCache: { map: Record<string, string>; at: number } | null = null;
+async function stageLabels(): Promise<Record<string, string>> {
+  if (stageLabelCache && Date.now() - stageLabelCache.at < 10 * 60 * 1000) return stageLabelCache.map;
+  const map: Record<string, string> = {};
+  const snap = await getDocs(collection(db, 'pipelines')).catch(() => null);
+  snap?.docs.forEach((d) => {
+    ((d.data().stages || []) as { id?: string; label?: string }[]).forEach((st) => {
+      if (st?.id) map[st.id] = st.label || '';
+    });
+  });
+  stageLabelCache = { map, at: Date.now() };
+  return map;
+}
+
+function createdMs(lead: Lead): number {
+  const c: any = (lead as any).created_at;
+  if (!c) return 0;
+  if (typeof c.toMillis === 'function') return c.toMillis();
+  if (typeof c.seconds === 'number') return c.seconds * 1000;
+  return new Date(c).getTime() || 0;
+}
 
 const LEAD_CACHE_MS = 5 * 60 * 1000;
 // A "no lead yet" answer is kept briefly: the lead may be created a moment later.
@@ -26,12 +52,36 @@ export function isLeadChat(remoteJid: string, conversation?: ConversationSummary
   return true;
 }
 
+/**
+ * The OPEN lead for this contact. A repeat customer can have old leads that
+ * are completed, lost or "not now"; new messages never go to those. With no
+ * open lead we save nothing (the lead sync decides whether to open a new one).
+ */
 async function leadIdForPhone(phone: string, remoteJid: string, name?: string): Promise<string | null> {
   const key = phone.replace(/\D/g, '').slice(-10) || remoteJid;
   const cached = leadByPhone.get(key);
   if (cached && Date.now() - cached.at < (cached.leadId ? LEAD_CACHE_MS : NO_LEAD_CACHE_MS)) return cached.leadId;
-  const found = await findLeadForWhatsAppContact({ phone, remoteJid, name }).catch(() => null);
-  const leadId = found?.id || null;
+
+  const labels = await stageLabels();
+  const variants = phoneVariants(phone);
+  const found = new Map<string, Lead>();
+  if (variants.length > 0) {
+    const snaps = await Promise.all(
+      ['phone', 'normalized_phone', 'whatsapp_number'].map((field) =>
+        getDocs(query(collection(db, 'leads'), where(field, 'in', variants), limit(25))).catch(() => null)
+      )
+    );
+    snaps.forEach((snap) => snap?.docs.forEach((d) => found.set(d.id, { ...(d.data() as Lead), id: d.id })));
+  }
+  if (found.size === 0) {
+    // Numbers saved in odd formats: fall back to the sync's own matcher.
+    const match = await findLeadForWhatsAppContact({ phone, remoteJid, name }).catch(() => null);
+    if (match) found.set(match.id, { ...match.data, id: match.id });
+  }
+  const open = [...found.values()]
+    .filter((l) => isOpenLead(l, labels))
+    .sort((a, b) => createdMs(b) - createdMs(a));
+  const leadId = open[0]?.id || null;
   leadByPhone.set(key, { leadId, at: Date.now() });
   return leadId;
 }

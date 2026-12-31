@@ -85,6 +85,16 @@ import { StageChangeConfirmModal } from '../components/CRM/StageChangeConfirmMod
 import { PipelineReassignBanner } from '../components/CRM/PipelineReassignBanner';
 import { LeadNotesDrawer } from '../components/CRM/LeadNotesDrawer';
 import { LeadConversationPanel } from '../components/CRM/LeadConversationPanel';
+import { isOpenLead } from '../utils/dashboardMetrics';
+
+/** Firestore timestamp / date / number -> epoch ms (0 when missing). */
+function toMs(value: any): number {
+  if (!value) return 0;
+  if (typeof value.toMillis === 'function') return value.toMillis();
+  if (typeof value.seconds === 'number') return value.seconds * 1000;
+  const t = new Date(value).getTime();
+  return Number.isFinite(t) ? t : 0;
+}
 import { classifyLeadPipeline } from '../utils/pipelineClassifier';
 import {
   executeManualStageMove,
@@ -473,6 +483,9 @@ export default function LeadDetail() {
   }, [lead?.status, activeStages]);
 
   const currentStageLabel = activeStages[currentStageIndex]?.label || lead?.status || 'New Enquiry';
+  // Stage id -> label across pipelines, to tell open leads from closed ones.
+  const stageLabelMap: Record<string, string> = {};
+  pipelines.forEach((p) => (p.stages || []).forEach((st) => { stageLabelMap[st.id] = st.label; }));
 
   // Check if quantity/value qualifies for a different pipeline
   const recommendedPipeline = useMemo(() => {
@@ -2441,6 +2454,9 @@ export default function LeadDetail() {
           leadName={lead.name || 'Customer'}
           phone={lead.phone || (lead as any).whatsapp_number}
           savedByLead={messages}
+          createdAt={toMs(lead.created_at)}
+          closedAt={toMs((lead as any).stageEnteredAt) || toMs((lead as any).updated_at)}
+          open={isOpenLead(lead, stageLabelMap)}
           composer={
             <div className="space-y-3">
               <div className="flex items-center justify-between">

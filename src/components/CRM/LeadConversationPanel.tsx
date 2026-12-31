@@ -13,6 +13,8 @@ import {
   mergeLeadConversation,
   phoneVariants,
   whoseTurn,
+  leadChatWindow,
+  splitByWindow,
   type LeadChatLine
 } from '../../utils/leadConversation';
 
@@ -24,6 +26,10 @@ interface Props {
   savedByLead: any[];
   /** The reply box, rendered under the thread. */
   composer?: React.ReactNode;
+  /** When the lead was opened, and whether / when it closed (ms). */
+  createdAt?: number;
+  closedAt?: number;
+  open?: boolean;
 }
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -81,12 +87,13 @@ function ago(ms: number) {
  * replied, from saved messages and (when it is running on this computer) the
  * WhatsApp Web service, merged into one thread.
  */
-export const LeadConversationPanel: React.FC<Props> = ({ leadId, leadName, phone, savedByLead, composer }) => {
+export const LeadConversationPanel: React.FC<Props> = ({ leadName, phone, savedByLead, composer, createdAt, closedAt, open = true }) => {
   const [savedByPhone, setSavedByPhone] = useState<any[]>([]);
   const [webMessages, setWebMessages] = useState<ChatMessage[]>([]);
   const [webState, setWebState] = useState<'checking' | 'on' | 'off'>('checking');
   const [refreshing, setRefreshing] = useState(false);
   const [shown, setShown] = useState(PAGE);
+  const [showOtherOrders, setShowOtherOrders] = useState(false);
   const threadRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const variantsKey = phoneVariants(phone).join('|');
@@ -142,7 +149,7 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadId, leadName, phone
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phone]);
 
-  const lines = useMemo(
+  const allLines = useMemo(
     () =>
       mergeLeadConversation(
         savedByLead.map(fromSavedMessage),
@@ -151,6 +158,13 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadId, leadName, phone
       ),
     [savedByLead, savedByPhone, webMessages]
   );
+  // Only this lead's period: a repeat customer's other orders stay out unless asked for.
+  const period = useMemo(
+    () => splitByWindow(allLines, leadChatWindow({ createdAt, closedAt, open })),
+    [allLines, createdAt, closedAt, open]
+  );
+  const lines = showOtherOrders ? allLines : period.inside;
+  const otherCount = period.before + period.after;
   const turn = whoseTurn(lines);
   const counts = useMemo(
     () => ({
@@ -183,13 +197,18 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadId, leadName, phone
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {turn.waitingOn === 'us' && (
+          {!open && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-well text-secondary px-3 py-1.5 text-xs font-bold">
+              Closed lead · chat until it closed
+            </span>
+          )}
+          {open && turn.waitingOn === 'us' && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/15 text-[#8A5300] px-3 py-1.5 text-xs font-bold">
               <span className="h-2 w-2 rounded-full bg-warning" aria-hidden />
               {firstName} is waiting for our reply{turn.sinceMs ? ` · ${ago(turn.sinceMs)}` : ''}
             </span>
           )}
-          {turn.waitingOn === 'customer' && (
+          {open && turn.waitingOn === 'customer' && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary-dark px-3 py-1.5 text-xs font-bold">
               <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />
               We replied · waiting for {firstName}{turn.sinceMs ? ` · ${ago(turn.sinceMs)}` : ''}
@@ -251,6 +270,20 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadId, leadName, phone
           </>
         )}
       </div>
+
+      {otherCount > 0 && (
+        <div className="px-5 pt-3">
+          <button
+            type="button"
+            onClick={() => setShowOtherOrders((v) => !v)}
+            className="text-xs font-semibold text-primary-dark hover:underline tabular-nums"
+          >
+            {showOtherOrders
+              ? 'Show only this lead\'s chat'
+              : `${otherCount} message${otherCount === 1 ? '' : 's'} from other orders hidden · show`}
+          </button>
+        </div>
+      )}
 
       {webState === 'off' && lines.length > 0 && (
         <p className="px-5 pt-3 text-[11px] text-secondary">

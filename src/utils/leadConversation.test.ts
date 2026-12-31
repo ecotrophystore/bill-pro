@@ -69,3 +69,22 @@ test('empty messages are dropped, attachments are kept', () => {
   assert.equal(lines[0].mediaType, 'image');
   assert.equal(whoseTurn([]).waitingOn, 'nobody');
 });
+
+test("a closed lead shows only its own period, not the customer's later messages", async () => {
+  const { leadChatWindow, splitByWindow } = await import('./leadConversation');
+  const DAY = 86_400_000;
+  const created = T;
+  const closed = T + 10 * DAY;
+  const at = (d: number, id: string, fromMe = false) =>
+    fromWhatsAppWebMessage({ id, fromMe, text: `m${id}`, timestamp: T + d * DAY });
+  const lines = mergeLeadConversation([at(-30, 'old'), at(0, 'a'), at(5, 'b', true), at(40, 'new')]);
+
+  const closedLead = splitByWindow(lines, leadChatWindow({ createdAt: created, closedAt: closed, open: false }));
+  assert.deepEqual(closedLead.inside.map((l) => l.text), ['ma', 'mb']);
+  assert.equal(closedLead.before, 1);
+  assert.equal(closedLead.after, 1);
+
+  const openLead = splitByWindow(lines, leadChatWindow({ createdAt: T + 39 * DAY, open: true }));
+  assert.deepEqual(openLead.inside.map((l) => l.text), ['mnew']);
+  assert.equal(openLead.before, 3);
+});

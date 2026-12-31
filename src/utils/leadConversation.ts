@@ -128,3 +128,30 @@ export function whoseTurn(lines: LeadChatLine[], now = Date.now()): Conversation
     sinceMs: last.at ? Math.max(0, now - last.at) : 0
   };
 }
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * The stretch of chat that belongs to one lead. A repeat customer's phone has
+ * the chat of every order; a lead shows from just before it was opened and,
+ * once closed (completed / lost / not now), up to shortly after it closed.
+ */
+export function leadChatWindow(opts: { createdAt?: number; closedAt?: number; open: boolean }): { from: number; to: number } {
+  return {
+    from: opts.createdAt ? opts.createdAt - 2 * DAY : 0,
+    to: !opts.open && opts.closedAt ? opts.closedAt + DAY : Number.MAX_SAFE_INTEGER
+  };
+}
+
+/** Split lines into this lead's period and the rest (earlier or later orders). */
+export function splitByWindow(lines: LeadChatLine[], window: { from: number; to: number }) {
+  const inside: LeadChatLine[] = [];
+  let before = 0;
+  let after = 0;
+  for (const l of lines) {
+    if (!l.at || (l.at >= window.from && l.at <= window.to)) inside.push(l);
+    else if (l.at < window.from) before += 1;
+    else after += 1;
+  }
+  return { inside, before, after };
+}
