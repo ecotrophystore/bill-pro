@@ -88,3 +88,22 @@ test("a closed lead shows only its own period, not the customer's later messages
   assert.deepEqual(openLead.inside.map((l) => l.text), ['mnew']);
   assert.equal(openLead.before, 3);
 });
+
+test('our messages are labelled team, AI or automatic', async () => {
+  const { classifySender } = await import('./leadConversation');
+  assert.equal(classifySender({ sentBy: 'ai' }), 'ai');
+  assert.equal(classifySender({ triggeredBy: 'stage_change_auto' }), 'automation');
+  assert.equal(classifySender({ triggeredBy: 'daily_730am_followup_cloud_function' }), 'automation');
+  assert.equal(classifySender({ triggeredBy: 'welcome_kit_automation' }), 'automation');
+  assert.equal(classifySender({ triggeredBy: 'live_chat' }), 'team');
+  assert.equal(classifySender({ triggeredBy: 'manual' }), 'team');
+  assert.equal(classifySender({}), 'team');
+
+  // WhatsApp Web copy wins the merge, but keeps the "AI" label from the saved copy.
+  const lines = mergeLeadConversation(
+    [fromWhatsAppWebMessage({ id: 'w', fromMe: true, text: 'Here is the price', timestamp: T })],
+    [fromSavedMessage({ id: 's', direction: 'outbound', sentBy: 'ai', content: 'Here is the price', created_at: T + 1000 })]
+  );
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].sentBy, 'ai');
+});

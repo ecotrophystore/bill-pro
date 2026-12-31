@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { MessageSquare, RefreshCw, Paperclip } from 'lucide-react';
+import { MessageSquare, RefreshCw, Paperclip, User, Sparkles, Bot } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import {
   fetchAllSessions,
@@ -168,6 +168,7 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadName, phone, savedB
   const counts = useMemo(
     () => ({
       theirs: lines.filter((l) => l.direction === 'inbound').length,
+      ai: lines.filter((l) => l.direction === 'outbound' && l.sentBy === 'ai').length,
       ours: lines.filter((l) => l.direction === 'outbound').length
     }),
     [lines]
@@ -192,7 +193,7 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadName, phone, savedB
           <p className="text-xs text-secondary mt-0.5 tabular-nums">
             {lines.length === 0
               ? 'No messages yet'
-              : `${counts.theirs} from ${firstName} · ${counts.ours} from us`}
+              : `${counts.theirs} from ${firstName} · ${counts.ours} from us${counts.ai ? ` (${counts.ai} by AI)` : ''}`}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -225,6 +226,7 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadName, phone, savedB
           </button>
         </div>
       </header>
+      {lines.length > 0 && <SenderLegend />}
 
       {/* The thread sits in a slightly deeper "well", like the pipeline board. */}
       <div
@@ -263,7 +265,7 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadName, phone, savedB
             )}
             <ol className="flex flex-col">
               {visible.map((line, i) => (
-                <ChatRow key={line.id} line={line} prev={visible[i - 1]} />
+                <ChatRow key={line.id} line={line} prev={visible[i - 1]} customerName={leadName || 'Customer'} />
               ))}
             </ol>
           </>
@@ -295,11 +297,27 @@ export const LeadConversationPanel: React.FC<Props> = ({ leadName, phone, savedB
   );
 };
 
-const ChatRow: React.FC<{ line: LeadChatLine; prev?: LeadChatLine }> = ({ line, prev }) => {
-  const ours = line.direction === 'outbound';
+// Who wrote a message, shown on every group of bubbles.
+const SENDER_STYLE = {
+  customer: { label: 'Customer', bubble: 'bg-paper rounded-bl-md', tag: 'text-tertiary', Icon: User },
+  team: { label: 'Our team', bubble: 'bg-[#DDEBE3] rounded-br-md', tag: 'text-primary-dark', Icon: User },
+  ai: { label: 'AI reply', bubble: 'bg-[#E4ECF0] rounded-br-md ring-1 ring-inset ring-[#5B7F95]/30', tag: 'text-[#3D6178]', Icon: Sparkles },
+  automation: { label: 'Automatic message', bubble: 'bg-[#EFE6D8] rounded-br-md ring-1 ring-inset ring-black/[0.06]', tag: 'text-secondary', Icon: Bot }
+} as const;
+
+function senderKind(line: LeadChatLine): keyof typeof SENDER_STYLE {
+  if (line.direction === 'inbound') return 'customer';
+  return line.sentBy === 'ai' ? 'ai' : line.sentBy === 'automation' ? 'automation' : 'team';
+}
+
+const ChatRow: React.FC<{ line: LeadChatLine; prev?: LeadChatLine; customerName: string }> = ({ line, prev, customerName }) => {
+  const kind = senderKind(line);
+  const style = SENDER_STYLE[kind];
+  const ours = kind !== 'customer';
   const newDay = line.at && (!prev?.at || new Date(prev.at).toDateString() !== new Date(line.at).toDateString());
-  const senderChanged = !prev || prev.direction !== line.direction || Boolean(newDay);
+  const senderChanged = !prev || senderKind(prev) !== kind || Boolean(newDay);
   const platform = PLATFORM_LABEL[line.platform] || line.platform;
+  const Icon = style.Icon;
 
   return (
     <>
@@ -311,14 +329,13 @@ const ChatRow: React.FC<{ line: LeadChatLine; prev?: LeadChatLine }> = ({ line, 
         </li>
       )}
       <li className={`flex ${ours ? 'justify-end' : 'justify-start'} ${senderChanged ? 'mt-4' : 'mt-1'} first:mt-0`}>
-        <div
-          className={`max-w-[78%] rounded-2xl px-3.5 py-2 shadow-card ${
-            ours ? 'bg-[#DDEBE3] text-ink rounded-br-md' : 'bg-paper text-ink rounded-bl-md'
-          }`}
-        >
+        <div className={`max-w-[78%] rounded-2xl px-3.5 py-2 shadow-card text-ink ${style.bubble}`}>
           {senderChanged && (
-            <p className={`text-[11px] font-bold mb-0.5 ${ours ? 'text-primary-dark' : 'text-tertiary'}`}>
-              {ours ? 'EcoTrophy' : line.senderName || 'Customer'}
+            <p className={`flex items-center gap-1 text-[11px] font-bold mb-0.5 ${style.tag}`}>
+              <Icon size={11} aria-hidden className="shrink-0" />
+              <span className="[overflow-wrap:anywhere]">
+                {kind === 'customer' ? `${line.senderName || customerName} · Customer` : style.label}
+              </span>
               {platform !== 'WhatsApp' && <span className="font-semibold text-secondary"> · {platform}</span>}
             </p>
           )}
@@ -334,3 +351,15 @@ const ChatRow: React.FC<{ line: LeadChatLine; prev?: LeadChatLine }> = ({ line, 
     </>
   );
 };
+
+/** Key to the bubble colours, so nobody has to guess who wrote what. */
+const SenderLegend: React.FC = () => (
+  <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 pb-3 text-[11px] font-semibold text-secondary" aria-label="Who wrote each message">
+    {(['customer', 'team', 'ai', 'automation'] as const).map((k) => (
+      <li key={k} className="inline-flex items-center gap-1.5">
+        <span className={`h-3 w-3 rounded-[4px] outline outline-1 -outline-offset-1 outline-black/15 ${SENDER_STYLE[k].bubble.split(' ').filter((c) => c.startsWith('bg-') || c.startsWith('ring')).join(' ')}`} aria-hidden />
+        {k === 'customer' ? 'Customer (left)' : `${SENDER_STYLE[k].label} (right)`}
+      </li>
+    ))}
+  </ul>
+);

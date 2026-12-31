@@ -23,7 +23,9 @@ const DATA = {
     messages: [
       { id: '1', direction: 'inbound', content: 'Hi, need 200 trophies for annual day', created_at: now - 30 * H },
       { id: '2', direction: 'outbound', content: 'Sure sir, sharing our catalogue now.', created_at: now - 29 * H },
-      { id: '3', direction: 'inbound', content: 'Price for 150 big and 50 small?', created_at: now - 3 * H }
+      { id: '2b', direction: 'outbound', triggeredBy: 'stage_change', content: 'Hi Praveen, your enquiry is now in "Requirement" stage. – EcoTrophy', created_at: now - 28 * H },
+      { id: '3', direction: 'inbound', senderName: 'Praveen Kumar', content: 'Price for 150 big and 50 small?', created_at: now - 3 * H },
+      { id: '4', direction: 'outbound', sentBy: 'ai', content: 'Sir, 150 large at ₹900 and 50 small at ₹1,200. Shall I send the quotation?', created_at: now - 2 * H }
     ],
     quotes: [{ id: 'q1', label: 'QT/26-27/0112', amount: '₹2,05,000', href: '#' }]
   },

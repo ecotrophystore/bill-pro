@@ -131,3 +131,14 @@ export async function recordWhatsAppChatMessage(params: {
   );
   return 'saved';
 }
+
+/**
+ * Mark a message we sent through WhatsApp Web as written by the AI (or an
+ * automation), so the lead chat labels it. Same document id as the chat log,
+ * so whichever write lands first, both fields end up on one record.
+ */
+export async function markWhatsAppMessageSender(sessionId: string, messageId: string | undefined, sentBy: 'ai' | 'automation' | 'team') {
+  if (!db || !sessionId || !messageId) return;
+  const docId = `wa_${sessionId}_${messageId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  await setDoc(doc(db, 'messages', docId), { sentBy, direction: 'outbound' }, { merge: true }).catch(() => {});
+}

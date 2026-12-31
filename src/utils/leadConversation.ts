@@ -13,6 +13,23 @@ export interface LeadChatLine {
   source: 'saved' | 'whatsapp_web';
   senderName?: string;
   mediaType?: string;
+  /** For our messages: a person on the team, the AI, or an automatic message. */
+  sentBy?: SentBy;
+}
+
+export type SentBy = 'team' | 'ai' | 'automation';
+
+const AUTOMATION_TRIGGER = /stage_change|^auto|welcome|follow_?up|testimonial|730am|daily|reminder|campaign|broadcast/i;
+
+/** Who sent one of our saved messages, from the fields each sender writes. */
+export function classifySender(doc: any): SentBy {
+  const explicit = String(doc?.sentBy || '').toLowerCase();
+  if (explicit === 'ai' || explicit === 'automation' || explicit === 'team') return explicit as SentBy;
+  if (doc?.ai_generated || doc?.aiReply || doc?.sent_by_ai) return 'ai';
+  const trigger = String(doc?.triggeredBy || '');
+  if (/(^|_)ai(_|$)|agent/i.test(trigger)) return 'ai';
+  if (AUTOMATION_TRIGGER.test(trigger)) return 'automation';
+  return 'team';
 }
 
 /** Phone spellings a lead's number may be stored under (max 10, for Firestore `in`). */
@@ -57,7 +74,8 @@ export function fromSavedMessage(doc: any): LeadChatLine | null {
     platform: doc.platform || 'whatsapp',
     source: 'saved',
     senderName: doc.senderName,
-    mediaType
+    mediaType,
+    sentBy: doc.direction === 'outbound' || doc.fromMe === true ? classifySender(doc) : undefined
   };
 }
 
@@ -106,6 +124,9 @@ export function mergeLeadConversation(...groups: (LeadChatLine | null)[][]): Lea
       : undefined;
     if (dupe) {
       if (!dupe.at && line.at) dupe.at = line.at;
+      // The saved copy knows who sent it (AI / automatic); WhatsApp Web does not.
+      if (line.sentBy && line.sentBy !== 'team') dupe.sentBy = line.sentBy;
+      else if (!dupe.sentBy && line.sentBy) dupe.sentBy = line.sentBy;
       continue;
     }
     kept.push({ ...line });
