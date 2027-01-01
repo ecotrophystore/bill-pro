@@ -69,6 +69,7 @@ export interface RouteRule {
 export const ROUTE_ACCESS_RULES: RouteRule[] = [
   { prefix: '/dashboard', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'] },
   { prefix: '/hr', roles: ['admin', 'hr'] },
+  { prefix: '/salary-sheet', roles: ['admin', 'hr'] },
   { prefix: '/vendors', roles: ['admin', 'accounts', 'production'] },
   { prefix: '/team', roles: ['admin', 'hr'] },
   { prefix: '/attendance', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'] },

@@ -21,6 +21,7 @@ const LeadLayoutPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/L
 const TeamPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/TeamPreview')) : null;
 const PricingPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PricingPreview')) : null;
 const PayPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PayPreview')) : null;
+const SalarySheetPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/SalarySheetPreview')) : null;
 const PipelineBoard = lazy(() => import('./pages/PipelineBoard'));
 const LeadIntake = lazy(() => import('./pages/LeadIntake'));
 const LeadReview = lazy(() => import('./pages/LeadReview'));
@@ -53,6 +54,7 @@ const MyAccount = lazy(() => import('./pages/MyAccount'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Vendors = lazy(() => import('./pages/Vendors'));
 const Pricing = lazy(() => import('./pages/Pricing'));
+const SalarySheet = lazy(() => import('./pages/SalarySheet'));
 const VendorForm = lazy(() => import('./pages/VendorForm'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 
@@ -116,6 +118,7 @@ export default function App() {
               {TeamPreview && <Route path="/dev/team" element={<TeamPreview />} />}
               {PricingPreview && <Route path="/dev/pricing" element={<PricingPreview />} />}
               {PayPreview && <Route path="/dev/pay" element={<PayPreview />} />}
+              {SalarySheetPreview && <Route path="/dev/salary-sheet" element={<SalarySheetPreview />} />}
 
               <Route
                 path="/"
@@ -131,6 +134,7 @@ export default function App() {
                 <Route path="attendance" element={<Attendance />} />
                 <Route path="vendors" element={<Vendors />} />
                 <Route path="pricing" element={<Pricing />} />
+                <Route path="salary-sheet" element={<SalarySheet />} />
                 <Route path="hr" element={<Navigate to="/settings?tab=hr_team" replace />} />
                 <Route path="leads" element={<Leads />} />
                 <Route path="leads/new" element={<AddLead />} />

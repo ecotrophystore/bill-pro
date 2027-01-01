@@ -16,7 +16,7 @@ export type ModuleId =
   | 'leads' | 'pipeline' | 'whatsapp' | 'design' | 'production'
   | 'quotations' | 'cash_memos' | 'invoices' | 'payments'
   | 'purchases' | 'vendors' | 'expenses' | 'finance' | 'reports' | 'products' | 'customers'
-  | 'team' | 'attendance' | 'audit' | 'settings';
+  | 'team' | 'payroll' | 'attendance' | 'audit' | 'settings';
 
 export type ModuleDef = { id: ModuleId; label: string; group: string; hint: string; routes: string[]; defaults: Partial<Record<UserRole, AccessLevel>> };
 
@@ -38,6 +38,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'products', label: 'Product library', group: 'Libraries', hint: 'Products and prices', routes: ['/library/products'], defaults: { sales: 'view', accounts: 'edit', design: 'view', production: 'view', user: 'view' } },
   { id: 'customers', label: 'Customer library', group: 'Libraries', hint: 'Customers', routes: ['/library/customers'], defaults: { sales: 'edit', accounts: 'edit' } },
   { id: 'team', label: 'Team & roles', group: 'People', hint: 'Add members, roles, departments', routes: ['/team', '/hr'], defaults: { hr: 'approve' } },
+  { id: 'payroll', label: 'Salary sheet', group: 'People', hint: 'Monthly pay from attendance; HR approves and downloads', routes: ['/salary-sheet'], defaults: { hr: 'approve' } },
   { id: 'attendance', label: 'Attendance & leave', group: 'People', hint: 'Everyone checks in; HR sees all and approves', routes: [], defaults: { hr: 'approve', sales: 'edit', design: 'edit', production: 'edit', accounts: 'edit', user: 'edit' } },
   { id: 'audit', label: 'Audit log', group: 'People', hint: 'Who changed what', routes: ['/audit-logs'], defaults: { hr: 'view', accounts: 'view' } },
   { id: 'settings', label: 'Settings', group: 'People', hint: 'Company settings and integrations', routes: ['/settings'], defaults: { hr: 'view' } },

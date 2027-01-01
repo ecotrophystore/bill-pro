@@ -363,6 +363,14 @@ service cloud.firestore {
       }
     }
 
+    // Monthly salary sheet (non-admin staff). HR and admin prepare and approve;
+    // an approved sheet is locked and only admin can reopen it.
+    match /salary_sheets/{month} {
+      allow read, create: if isAdmin() || isHR();
+      allow update: if isAdmin() || (isHR() && resource.data.status == 'draft');
+      allow delete: if isAdmin();
+    }
+
     // Pricing calculator. The rate card (selling prices, slabs, limits) is
     // readable by everyone; costs are admin-only. Approval requests are
     // created only by the priceQuote function; admin decides.

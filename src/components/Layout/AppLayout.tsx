@@ -126,6 +126,7 @@ const navCategories: NavCategory[] = [
     items: [
       { path: '/attendance', label: 'Attendance', icon: Clock3 },
       { path: '/hr', label: 'Team & Roles', icon: Users },
+      { path: '/salary-sheet', label: 'Salary Sheet', icon: Banknote },
       { path: '/me', label: 'My Account', icon: UserCircle2 },
     ],
   },
