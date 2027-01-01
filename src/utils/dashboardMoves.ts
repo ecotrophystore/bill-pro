@@ -140,7 +140,7 @@ export function billedIn(invoices: Bill[], cashMemos: Bill[], b: DateRangeBounds
 }
 
 export type Pulse = {
-  id: 'sales' | 'received' | 'spent' | 'left';
+  id: 'sales' | 'received' | 'spent' | 'left' | 'leads';
   label: string; value: number; change: number | null; // % vs previous period
   before: number | null; // same span just before
   note: string; actionLabel: string; action: MoveAction; tone: 'good' | 'bad' | 'plain';
@@ -184,4 +184,111 @@ export function buildPulse(p: {
     );
   }
   return cards;
+}
+
+// ---------------------------------------------------------------------------
+// Moves per team. Each team sees the decisions that are theirs to make;
+// admin sees the most urgent from every team.
+
+export type TeamRole = 'admin' | 'sales' | 'marketing' | 'accounts' | 'hr' | 'design' | 'production' | 'user';
+export type TeamFacts = { pendingLeaves: number; notCheckedIn: string[]; afterStartTime: boolean };
+type WorkLead = LeadLike & {
+  id?: string; source?: string; created_at?: unknown; event_date?: string; delivery_date?: string; design_deadline?: string;
+  design_status?: string; production_status?: string; materials_stock_status?: string;
+};
+export type TeamMove = Omit<Move, 'id'> & { id: string };
+
+const dateOf = (v: unknown) => parseDate(v);
+const daysUntil = (v: unknown, today: Date) => { const d = dateOf(v); return d ? Math.floor((startOfDay(d).getTime() - today.getTime()) / DAY) : null; };
+const shortDate = (v: unknown) => dateOf(v)?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) ?? '';
+const dueTitle = (verb: string, n: number, noun: string, late: number, days: number) =>
+  late === n ? `${verb} ${plural(n, `late ${noun}`)}` : late ? `${verb} ${plural(n, noun)}, ${late} late` : `${verb} ${plural(n, noun)} due in ${days} days`;
+
+export function designMoves(leads: WorkLead[], now: Date, stageLabels: Record<string, string> = {}): TeamMove[] {
+  const today = startOfDay(now);
+  const open = leads.filter((l) => isOpenLead(l as Lead, stageLabels));
+  const go: MoveAction = { kind: 'go', to: '/pipeline?pipeline=design_pipeline' };
+  const out: TeamMove[] = [];
+  const revisions = open.filter((l) => l.design_status === 'revisions_requested');
+  if (revisions.length) out.push({ id: 'd_rev', title: `Make changes on ${plural(revisions.length, 'design')}`, detail: 'The customer asked for revisions', amount: null, count: revisions.length, urgent: true, actionLabel: 'Open designs', action: go });
+  const dueSoon = open.filter((l) => l.design_status !== 'approved' && l.design_deadline && (daysUntil(l.design_deadline, today) ?? 99) <= 2);
+  if (dueSoon.length) out.push({ id: 'd_due', title: dueTitle('Finish', dueSoon.length, 'design', dueSoon.filter((l) => (daysUntil(l.design_deadline, today) ?? 0) < 0).length, 2), detail: dueSoon.slice(0, 2).map((l) => `${l.name || 'Lead'} (${shortDate(l.design_deadline)})`).join(', '), amount: null, count: dueSoon.length, urgent: true, actionLabel: 'Open designs', action: go });
+  const briefs = open.filter((l) => l.design_status === 'pending_brief');
+  if (briefs.length) out.push({ id: 'd_new', title: `Start ${plural(briefs.length, 'new design')}`, detail: 'Brief received, not started', amount: null, count: briefs.length, urgent: false, actionLabel: 'Open designs', action: go });
+  const proofs = open.filter((l) => l.design_status === 'proof_sent');
+  if (proofs.length) out.push({ id: 'd_proof', title: `Get approval on ${plural(proofs.length, 'proof')}`, detail: 'Sent to the customer, no answer yet', amount: null, count: proofs.length, urgent: false, actionLabel: 'Open designs', action: go });
+  return out;
+}
+
+export function productionMoves(leads: WorkLead[], now: Date, stageLabels: Record<string, string> = {}): TeamMove[] {
+  const today = startOfDay(now);
+  const open = leads.filter((l) => isOpenLead(l as Lead, stageLabels) && l.production_status && l.production_status !== 'dispatched');
+  const go: MoveAction = { kind: 'go', to: '/pipeline?pipeline=production_pipeline' };
+  const out: TeamMove[] = [];
+  const failed = open.filter((l) => l.production_status === 'qc_failed');
+  if (failed.length) out.push({ id: 'p_qc', title: `Redo ${plural(failed.length, 'order')} that failed checking`, detail: failed.slice(0, 2).map((l) => l.name || 'Order').join(', '), amount: null, count: failed.length, urgent: true, actionLabel: 'Open orders', action: go });
+  const due = open.filter((l) => { const d = daysUntil(l.delivery_date || l.event_date, today); return d !== null && d <= 3; });
+  if (due.length) out.push({ id: 'p_due', title: dueTitle('Finish', due.length, 'order', due.filter((l) => (daysUntil(l.delivery_date || l.event_date, today) ?? 0) < 0).length, 3), detail: due.slice(0, 2).map((l) => `${l.name || 'Order'} (${shortDate(l.delivery_date || l.event_date)})`).join(', '), amount: null, count: due.length, urgent: true, actionLabel: 'Open orders', action: go });
+  const buy = open.filter((l) => l.materials_stock_status === 'need_to_buy');
+  if (buy.length) out.push({ id: 'p_buy', title: `Buy materials for ${plural(buy.length, 'order')}`, detail: 'Marked "need to buy"', amount: null, count: buy.length, urgent: true, actionLabel: 'Open orders', action: go });
+  const packed = open.filter((l) => l.production_status === 'packed');
+  if (packed.length) out.push({ id: 'p_ship', title: `Dispatch ${plural(packed.length, 'packed order')}`, detail: 'Packed and waiting', amount: null, count: packed.length, urgent: false, actionLabel: 'Open orders', action: go });
+  const noDate = open.filter((l) => !l.delivery_date && !l.event_date);
+  if (noDate.length) out.push({ id: 'p_date', title: `Get a delivery date for ${plural(noDate.length, 'order')}`, detail: 'No delivery or event date saved', amount: null, count: noDate.length, urgent: false, actionLabel: 'Open orders', action: go });
+  return out;
+}
+
+function newLeadMoves(leads: WorkLead[], now: Date, stageLabels: Record<string, string>): TeamMove[] {
+  const today = startOfDay(now);
+  const open = leads.filter((l) => isOpenLead(l as Lead, stageLabels));
+  const untouched = open.filter((l) => !l.next_follow_up_date && (() => { const c = dateOf(l.created_at); return c && today.getTime() - startOfDay(c).getTime() >= DAY; })());
+  return untouched.length ? [{ id: 'l_new', title: `Contact ${plural(untouched.length, 'lead')} with no next step`, detail: 'No follow-up date set, a day or more old', amount: null, count: untouched.length, urgent: untouched.length >= 3, actionLabel: 'See leads', action: { kind: 'go', to: '/leads' } }] : [];
+}
+
+export function hrMoves(f: TeamFacts): TeamMove[] {
+  const out: TeamMove[] = [];
+  if (f.pendingLeaves) out.push({ id: 'h_leave', title: `Answer ${plural(f.pendingLeaves, 'leave request')}`, detail: 'Waiting for approve or no', amount: null, count: f.pendingLeaves, urgent: true, actionLabel: 'Open attendance', action: { kind: 'go', to: '/attendance' } });
+  if (f.afterStartTime && f.notCheckedIn.length) out.push({ id: 'h_absent', title: `Check on ${plural(f.notCheckedIn.length, 'person', 'people')} not checked in`, detail: f.notCheckedIn.slice(0, 3).join(', ') + (f.notCheckedIn.length > 3 ? ` and ${f.notCheckedIn.length - 3} more` : ''), amount: null, count: f.notCheckedIn.length, urgent: false, actionLabel: 'Open attendance', action: { kind: 'go', to: '/attendance' } });
+  return out;
+}
+
+/** The moves one person should see, by team. */
+export function movesForRole(role: TeamRole, p: {
+  base: Move[]; leads: WorkLead[]; now: Date; stageLabels?: Record<string, string>; team?: TeamFacts | null;
+}): TeamMove[] {
+  const labels = p.stageLabels ?? {};
+  const pick = (...ids: Move['id'][]) => p.base.filter((m) => ids.includes(m.id));
+  const urgentFirst = (list: TeamMove[]) => list.map((m, i) => ({ m, i })).sort((a, b) => Number(b.m.urgent) - Number(a.m.urgent) || a.i - b.i).map((x) => x.m);
+  switch (role) {
+    case 'sales': return urgentFirst([...newLeadMoves(p.leads, p.now, labels), ...pick('followups', 'waiting', 'accepted', 'collect')]);
+    case 'user': return urgentFirst(pick('followups', 'waiting', 'collect'));
+    case 'marketing': return urgentFirst([...newLeadMoves(p.leads, p.now, labels), ...pick('followups')]);
+    case 'accounts': return urgentFirst(pick('collect', 'accepted', 'advances'));
+    case 'design': return designMoves(p.leads, p.now, labels);
+    case 'production': return productionMoves(p.leads, p.now, labels);
+    case 'hr': return p.team ? hrMoves(p.team) : [];
+    default: {
+      // Admin: the business moves, plus anything urgent from the teams.
+      const teamUrgent = [...designMoves(p.leads, p.now, labels), ...productionMoves(p.leads, p.now, labels), ...(p.team ? hrMoves(p.team) : [])].filter((m) => m.urgent);
+      return urgentFirst([...p.base, ...teamUrgent]).slice(0, 7);
+    }
+  }
+}
+
+/** New leads in a period, and where most came from (for the marketing card). */
+export function leadsIn(leads: WorkLead[], b: DateRangeBounds): { count: number; topSource: string | null; topCount: number } {
+  const inRange = leads.filter((l) => { const c = dateOf(l.created_at); return c && (b.isAllTime || (c >= b.start && c <= b.end)); });
+  const bySource = new Map<string, number>();
+  inRange.forEach((l) => { const s = String(l.source || 'Other').trim() || 'Other'; bySource.set(s, (bySource.get(s) || 0) + 1); });
+  const top = [...bySource.entries()].sort((a, b) => b[1] - a[1])[0];
+  return { count: inRange.length, topSource: top?.[0] ?? null, topCount: top?.[1] ?? 0 };
+}
+
+export function leadsPulse(now: { count: number; topSource: string | null; topCount: number }, before: number | null): Pulse {
+  const ch = pct(now.count, before);
+  return {
+    id: 'leads', label: 'New leads', value: now.count, change: ch, before: before && before > 0 ? before : null,
+    note: now.count === 0 ? 'No new leads yet in this period.' : now.topSource ? `Most from ${now.topSource} (${now.topCount}). Put more effort there.` : 'See where they came from.',
+    actionLabel: 'See leads', action: { kind: 'go', to: '/leads' }, tone: ch === null ? 'plain' : ch <= -10 ? 'bad' : ch >= 10 ? 'good' : 'plain',
+  };
 }

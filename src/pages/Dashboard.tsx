@@ -8,7 +8,9 @@ import autoTable from 'jspdf-autotable';
 import type { Invoice, CashMemo, ProformaInvoice, Quotation, Lead } from '../types';
 import { type DrillDownType } from '../components/Dashboard/ExecutiveSummaryCards';
 import { NextMoves, PulseCards } from '../components/Dashboard/NextMoves';
-import { balanceDue, billedIn, buildMoves, buildPulse, previousBounds, type MoveAction } from '../utils/dashboardMoves';
+import { balanceDue, billedIn, buildMoves, buildPulse, leadsIn, leadsPulse, movesForRole, previousBounds, type MoveAction, type TeamFacts, type TeamRole } from '../utils/dashboardMoves';
+import { loadTeamFacts } from '../services/teamFactsService';
+import { normalizeRole } from '../config/roleAccess';
 import { CoreVisualAnalytics } from '../components/Dashboard/CoreVisualAnalytics';
 import { ActionableOperationalTables } from '../components/Dashboard/ActionableOperationalTables';
 import { DrillDownModal } from '../components/Dashboard/DrillDownModal';
@@ -26,6 +28,13 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { computeAdvancesHeld, computeCashReceived, moneyInEvents, normalizeReceipt, type Receipt } from '../utils/receipts';
 import { subscribeScopedLeads } from '../utils/leadVisibility';
+
+const EMPTY_TEXT: Partial<Record<TeamRole, string>> = {
+  design: 'All caught up: no designs waiting on you.',
+  production: 'All caught up: every order is on track.',
+  hr: 'All caught up: no leave requests and everyone is in.',
+  accounts: 'All caught up: nothing to collect or bill right now.',
+};
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -262,16 +271,29 @@ export default function Dashboard() {
   }, [purchases, expenses, bounds]);
 
   // Next moves and money cards (see src/utils/dashboardMoves.ts)
-  const role = dbUser?.role;
+  const role = normalizeRole(dbUser?.role) as TeamRole;
   const seesSpending = role === 'admin' || role === 'accounts';
-  const moves = useMemo(() => buildMoves({
+  const seesMoney = role === 'admin' || role === 'accounts' || role === 'sales';
+  const [teamFacts, setTeamFacts] = useState<TeamFacts | null>(null);
+  useEffect(() => {
+    if (role !== 'admin' && role !== 'hr') return;
+    let live = true;
+    loadTeamFacts().then((f) => { if (live) setTeamFacts(f); }).catch(() => { /* no access or offline: HR moves stay hidden */ });
+    return () => { live = false; };
+  }, [role]);
+  const baseMoves = useMemo(() => buildMoves({
     invoices, cashMemos, leads, quotations, advancesHeld, activeOrders: metrics.activeOrders, now: new Date(), stageLabels,
   }), [invoices, cashMemos, leads, quotations, advancesHeld, metrics.activeOrders, stageLabels]);
+  const moves = useMemo(() => movesForRole(role, { base: baseMoves, leads, now: new Date(), stageLabels, team: teamFacts }),
+    [role, baseMoves, leads, stageLabels, teamFacts]);
   const pulse = useMemo(() => {
     const prev = previousBounds(bounds);
     const owed = [...invoices, ...cashMemos].reduce((t, b) => t + balanceDue(b), 0);
-    const waitingQuotes = moves.find((m) => m.id === 'waiting')?.count ?? 0;
-    return buildPulse({
+    const waitingQuotes = baseMoves.find((m) => m.id === 'waiting')?.count ?? 0;
+    const leadCard = leadsPulse(leadsIn(leads, bounds), prev ? leadsIn(leads, prev).count : null);
+    if (role === 'marketing') return [leadCard];
+    if (!seesMoney) return [];
+    const money = buildPulse({
       sales: billedIn(invoices, cashMemos, bounds),
       salesBefore: prev ? billedIn(invoices, cashMemos, prev) : null,
       received: cashReceived.total,
@@ -279,7 +301,8 @@ export default function Dashboard() {
       spent: seesSpending ? purchaseExpenseResult.totalOutflow : null,
       owed, waitingQuotes,
     });
-  }, [bounds, invoices, cashMemos, cashReceived, receipts, proformaInvoices, seesSpending, purchaseExpenseResult, moves]);
+    return role === 'sales' ? [leadCard, ...money.slice(0, 2)] : money;
+  }, [bounds, invoices, cashMemos, cashReceived, receipts, proformaInvoices, seesSpending, seesMoney, purchaseExpenseResult, baseMoves, leads, role]);
 
   const runAction = (a: MoveAction) => { if (a.kind === 'go') navigate(a.to); else handleDrillDown(a.type); };
   const toggleTrends = () => setShowTrends((v) => { localStorage.setItem('dash_trends', v ? '0' : '1'); return !v; });
@@ -387,7 +410,7 @@ export default function Dashboard() {
           <h1 className="text-2xl font-semibold text-ink">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
           <p className="mt-0.5 text-sm text-secondary">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
-        <div className="flex items-center gap-2">
+        {pulse.length > 0 && <div className="flex items-center gap-2">
           <div role="radiogroup" aria-label="Period" className="inline-flex rounded-btn bg-paper p-1 shadow-card">
             {PERIODS.map((p) => (
               <button key={p.id} type="button" role="radio" aria-checked={dateFilter === p.id} onClick={() => setDateFilter(p.id)}
@@ -396,30 +419,30 @@ export default function Dashboard() {
               </button>
             ))}
           </div>
-          <button type="button" onClick={handleGenerateReport} aria-label="Download report (PDF)" title="Download report (PDF)"
+          {seesMoney && <button type="button" onClick={handleGenerateReport} aria-label="Download report (PDF)" title="Download report (PDF)"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper text-secondary shadow-card transition-colors hover:text-ink">
             <Download size={16} aria-hidden />
-          </button>
-        </div>
+          </button>}
+        </div>}
       </header>
 
-      <NextMoves moves={moves} onAction={runAction} />
+      <NextMoves moves={moves} onAction={runAction} emptyText={EMPTY_TEXT[role]} />
 
-      <PulseCards cards={pulse} periodLabel={period.heading} onAction={runAction} />
+      {pulse.length > 0 && <PulseCards cards={pulse} periodLabel={period.heading} onAction={runAction} />}
 
-      <section aria-label="Working lists">
+      {role !== 'hr' && role !== 'marketing' && <section aria-label="Working lists">
         <ActionableOperationalTables leads={leads} invoices={invoices} cashMemos={cashMemos} proformaInvoices={proformaInvoices} />
-      </section>
+      </section>}
 
-      <div>
+      {seesMoney && <div>
         <button type="button" onClick={toggleTrends} aria-expanded={showTrends}
           className="inline-flex h-10 items-center gap-1.5 rounded-btn bg-paper px-4 text-sm font-semibold text-ink shadow-card">
           {showTrends ? 'Hide trends' : 'Show trends and charts'} <ChevronDown size={15} className={`transition-transform ${showTrends ? 'rotate-180' : ''}`} aria-hidden />
         </button>
-      </div>
+      </div>}
 
       {/* 3. Core Visual Analytics & Charts (Including Purchases & Expenses Graph) */}
-      {showTrends && <section aria-label="Trends and charts">
+      {seesMoney && showTrends && <section aria-label="Trends and charts">
         <CoreVisualAnalytics 
           salesTrends={salesTrends}
           monthlyComparison={monthlyComparison}

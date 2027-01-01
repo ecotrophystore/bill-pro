@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { balanceDue, buildMoves, buildPulse, previousBounds } from './dashboardMoves';
+import { balanceDue, buildMoves, buildPulse, leadsIn, leadsPulse, movesForRole, productionMoves, previousBounds, type TeamFacts } from './dashboardMoves';
 
 const now = new Date(2027, 0, 20, 10);
 const d = (day: number, month = 0) => new Date(2027, month, day).toISOString();
@@ -51,4 +51,38 @@ test('pulse: a drop in sales points at waiting quotations; spending hidden when 
   assert.equal(buildPulse({ sales: 0, salesBefore: 5000, received: 0, receivedBefore: 0, spent: null, owed: 0, waitingQuotes: 2 })[0].note, 'No bills yet in this period. 2 quotations waiting for a reply.');
   assert.equal(withSpend[0].note, 'No earlier figures to compare with.'); assert.equal(withSpend[0].before, null);
   assert.equal(withSpend[3].label, 'Short by'); assert.equal(withSpend[3].value, 15000); assert.equal(withSpend[3].tone, 'bad');
+});
+
+test('each team gets its own moves', () => {
+  const now = new Date('2027-01-10T10:00:00+05:30');
+  const leads = [
+    { id: 'a', name: 'Rev', status: 'design_stage', design_status: 'revisions_requested' },
+    { id: 'b', name: 'Brief', status: 'design_stage', design_status: 'pending_brief' },
+    { id: 'c', name: 'Late', status: 'production', production_status: 'in_production', delivery_date: '2027-01-11' },
+    { id: 'd', name: 'Buy', status: 'production', production_status: 'pending', materials_stock_status: 'need_to_buy', event_date: '2027-02-01' },
+    { id: 'e', name: 'Gone', status: 'production', production_status: 'dispatched' },
+    { id: 'f', name: 'New', status: 'new', created_at: new Date('2027-01-05') },
+  ];
+  const base = buildMoves({ invoices: [], cashMemos: [], leads, quotations: [], advancesHeld: { total: 5000, count: 1 }, activeOrders: 2, now });
+  const ids = (r: Parameters<typeof movesForRole>[0], team: TeamFacts | null = null) => movesForRole(r, { base, leads, now, team }).map((m) => m.id);
+  assert.deepEqual(ids('design'), ['d_rev', 'd_new']);
+  assert.deepEqual(ids('production'), ['p_due', 'p_buy']);
+  assert.equal(productionMoves([{ status: 'production', production_status: 'pending', delivery_date: '2027-01-02' }], now)[0].title, 'Finish 1 late order');
+  assert.deepEqual(ids('accounts'), ['advances']);
+  assert.ok(ids('sales').includes('l_new'));
+  assert.ok(!ids('sales').includes('advances'));
+  assert.deepEqual(ids('hr', { pendingLeaves: 2, notCheckedIn: ['Ravi'], afterStartTime: true }), ['h_leave', 'h_absent']);
+  assert.deepEqual(ids('hr', { pendingLeaves: 0, notCheckedIn: ['Ravi'], afterStartTime: false }), []);
+  const admin = ids('admin', { pendingLeaves: 1, notCheckedIn: [], afterStartTime: true });
+  assert.ok(admin.includes('advances') && admin.includes('d_rev') && admin.includes('h_leave'));
+  assert.ok(admin.length <= 7);
+});
+
+test('new leads card names the best source', () => {
+  const b = { start: new Date('2027-01-01'), end: new Date('2027-01-31'), isAllTime: false } as Parameters<typeof leadsIn>[1];
+  const l = [{ source: 'Instagram', created_at: new Date('2027-01-03') }, { source: 'Instagram', created_at: new Date('2027-01-04') }, { source: 'Walk-in', created_at: new Date('2027-01-05') }, { source: 'Walk-in', created_at: new Date('2026-12-05') }];
+  const card = leadsPulse(leadsIn(l, b), 1);
+  assert.equal(card.value, 3);
+  assert.equal(card.note, 'Most from Instagram (2). Put more effort there.');
+  assert.equal(card.change, 200);
 });

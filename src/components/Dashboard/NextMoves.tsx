@@ -1,9 +1,9 @@
 // Dashboard blocks: the ranked "next moves" list and the money cards. Every
 // row and card ends in one action that opens the records behind it.
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
-import { inr, type Move, type MoveAction, type Pulse } from '../../utils/dashboardMoves';
+import { inr, type MoveAction, type Pulse, type TeamMove } from '../../utils/dashboardMoves';
 
-export function NextMoves({ moves, onAction }: { moves: Move[]; onAction: (a: MoveAction) => void }) {
+export function NextMoves({ moves, onAction, emptyText }: { moves: TeamMove[]; onAction: (a: MoveAction) => void; emptyText?: string }) {
   return (
     <section aria-labelledby="moves-title" className="rounded-card bg-paper shadow-card">
       <div className="flex items-baseline justify-between gap-3 px-4 pt-4 sm:px-5">
@@ -12,7 +12,7 @@ export function NextMoves({ moves, onAction }: { moves: Move[]; onAction: (a: Mo
       </div>
       {moves.length === 0 ? (
         <p className="flex items-center gap-2 px-4 pb-5 pt-3 text-sm text-secondary sm:px-5">
-          <CheckCircle2 size={16} className="text-primary" aria-hidden /> All caught up: nothing to collect, chase or bill right now.
+          <CheckCircle2 size={16} className="text-primary" aria-hidden /> {emptyText || 'All caught up: nothing waiting on you right now.'}
         </p>
       ) : (
         <ol className="mt-2 divide-y divide-ink/[0.06]">
@@ -47,14 +47,14 @@ export function PulseCards({ cards, periodLabel, onAction }: { cards: Pulse[]; p
           <article key={c.id} className="flex min-w-0 flex-col rounded-card bg-paper p-3.5 shadow-card sm:p-4">
             <p className="text-xs font-medium text-secondary">{c.label}</p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-              <p className={`text-xl font-bold tabular-nums sm:text-2xl ${c.id === 'left' && c.tone === 'bad' ? 'text-error' : 'text-ink'}`}>{inr(c.value)}</p>
+              <p className={`text-xl font-bold tabular-nums sm:text-2xl ${c.id === 'left' && c.tone === 'bad' ? 'text-error' : 'text-ink'}`}>{c.id === 'leads' ? c.value.toLocaleString('en-IN') : inr(c.value)}</p>
               {c.change !== null && (
                 <span className={`text-xs font-semibold tabular-nums ${c.tone === 'bad' ? 'text-error' : c.tone === 'good' ? 'text-primary' : 'text-secondary'}`}>
                   {c.change > 0 ? '↑' : c.change < 0 ? '↓' : ''}{Math.abs(c.change)}% vs last period
                 </span>
               )}
             </div>
-            {c.before !== null && <p className="mt-0.5 text-xs tabular-nums text-secondary">Last period: {inr(c.before)}</p>}
+            {c.before !== null && <p className="mt-0.5 text-xs tabular-nums text-secondary">Last period: {c.id === 'leads' ? c.before.toLocaleString('en-IN') : inr(c.before)}</p>}
             <p className="mt-2 flex-1 text-xs text-secondary sm:text-sm">{c.note}</p>
             <button type="button" onClick={() => onAction(c.action)}
               className="group mt-3 inline-flex min-h-10 items-center gap-1 self-start text-sm font-semibold text-primary hover:text-primary-dark">
