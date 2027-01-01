@@ -7,7 +7,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { Invoice, CashMemo, ProformaInvoice, Quotation, Lead } from '../types';
 import { type DrillDownType } from '../components/Dashboard/ExecutiveSummaryCards';
-import { NextMoves, PulseCards } from '../components/Dashboard/NextMoves';
+import { MoneyLedger, TodayBrief } from '../components/Dashboard/NextMoves';
 import { balanceDue, billedIn, buildMoves, buildPulse, leadsIn, leadsPulse, movesForRole, previousBounds, type MoveAction, type TeamFacts, type TeamRole } from '../utils/dashboardMoves';
 import { loadTeamFacts } from '../services/teamFactsService';
 import { normalizeRole } from '../config/roleAccess';
@@ -312,9 +312,9 @@ export default function Dashboard() {
   const firstName = rawFirst ? rawFirst[0].toUpperCase() + rawFirst.slice(1) : '';
   const PERIODS: { id: DashboardDateFilter; label: string; heading: string }[] = [
     { id: 'today', label: 'Today', heading: 'Today so far' },
-    { id: 'month', label: 'This month', heading: 'This month so far' },
-    { id: 'fy', label: 'This FY', heading: 'This financial year' },
-    { id: 'all', label: 'All time', heading: 'All time' },
+    { id: 'month', label: 'Month', heading: 'This month so far' },
+    { id: 'fy', label: 'FY', heading: 'This financial year' },
+    { id: 'all', label: 'All', heading: 'All time' },
   ];
   const period = PERIODS.find((p) => p.id === dateFilter) ?? PERIODS[1];
 
@@ -405,30 +405,32 @@ export default function Dashboard() {
   return (
     <div className="mx-auto max-w-6xl space-y-5 pb-24">
       
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-ink">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
-          <p className="mt-0.5 text-sm text-secondary">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      <header className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm text-secondary">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink [overflow-wrap:anywhere] sm:text-3xl">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
         </div>
-        {pulse.length > 0 && <div className="flex items-center gap-2">
-          <div role="radiogroup" aria-label="Period" className="inline-flex rounded-btn bg-paper p-1 shadow-card">
-            {PERIODS.map((p) => (
-              <button key={p.id} type="button" role="radio" aria-checked={dateFilter === p.id} onClick={() => setDateFilter(p.id)}
-                className={`h-8 whitespace-nowrap rounded-btn px-3 text-xs font-semibold transition-colors ${dateFilter === p.id ? 'bg-primary text-white' : 'text-secondary hover:text-ink'}`}>
-                {p.label}
-              </button>
-            ))}
-          </div>
-          {seesMoney && <button type="button" onClick={handleGenerateReport} aria-label="Download report (PDF)" title="Download report (PDF)"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper text-secondary shadow-card transition-colors hover:text-ink">
-            <Download size={16} aria-hidden />
-          </button>}
-        </div>}
+        {seesMoney && <button type="button" onClick={handleGenerateReport}
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-btn bg-paper px-3 text-sm font-semibold text-secondary shadow-card transition-colors hover:text-ink sm:px-4">
+          <Download size={16} aria-hidden /><span className="hidden sm:inline">Report</span><span className="sr-only sm:hidden">Download report (PDF)</span>
+        </button>}
       </header>
 
-      <NextMoves moves={moves} onAction={runAction} emptyText={EMPTY_TEXT[role]} />
-
-      {pulse.length > 0 && <PulseCards cards={pulse} periodLabel={period.heading} onAction={runAction} />}
+      <div className={pulse.length > 0 ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : ''}>
+        <TodayBrief moves={moves} onAction={runAction} emptyText={EMPTY_TEXT[role]} />
+        {pulse.length > 0 && (
+          <MoneyLedger cards={pulse} title={period.heading} onAction={runAction} onWiden={dateFilter === 'fy' || dateFilter === 'all' ? undefined : () => setDateFilter('fy')} controls={
+            <div role="radiogroup" aria-label="Period" className="grid grid-cols-4 rounded-btn bg-well p-1">
+              {PERIODS.map((p) => (
+                <button key={p.id} type="button" role="radio" aria-checked={dateFilter === p.id} onClick={() => setDateFilter(p.id)}
+                  className={`h-8 whitespace-nowrap rounded-btn px-1 text-xs font-semibold transition-colors ${dateFilter === p.id ? 'bg-paper text-ink shadow-card' : 'text-secondary hover:text-ink'}`}>
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          } />
+        )}
+      </div>
 
       {role !== 'hr' && role !== 'marketing' && <section aria-label="Working lists">
         <ActionableOperationalTables leads={leads} invoices={invoices} cashMemos={cashMemos} proformaInvoices={proformaInvoices} />
