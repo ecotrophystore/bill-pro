@@ -1,28 +1,14 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../lib/firebase';
-import { collection, onSnapshot, getDocs, query, orderBy } from 'firebase/firestore';
-import { 
-  Calendar, 
-  FileText, 
-  Loader2, 
-  Plus, 
-  IndianRupee, 
-  Activity, 
-  Layers, 
-  RefreshCw,
-  Download,
-  Filter,
-  CheckCircle2,
-  Cloud
-} from 'lucide-react';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { ChevronDown, Download } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { Invoice, CashMemo, ProformaInvoice, Quotation, Lead } from '../types';
-import { 
-  ExecutiveSummaryCards, 
-  type DrillDownType 
-} from '../components/Dashboard/ExecutiveSummaryCards';
+import { type DrillDownType } from '../components/Dashboard/ExecutiveSummaryCards';
+import { NextMoves, PulseCards } from '../components/Dashboard/NextMoves';
+import { balanceDue, billedIn, buildMoves, buildPulse, previousBounds, type MoveAction } from '../utils/dashboardMoves';
 import { CoreVisualAnalytics } from '../components/Dashboard/CoreVisualAnalytics';
 import { ActionableOperationalTables } from '../components/Dashboard/ActionableOperationalTables';
 import { DrillDownModal } from '../components/Dashboard/DrillDownModal';
@@ -35,12 +21,11 @@ import {
   generateLeadsByPipeline,
   generatePurchaseExpenseTrends,
   getDocAmount,
-  getItemDate,
   defaultGranularityFor
 } from '../utils/dashboardMetrics';
 import { useAuth } from '../contexts/AuthContext';
 import { computeAdvancesHeld, computeCashReceived, moneyInEvents, normalizeReceipt, type Receipt } from '../utils/receipts';
-import { fetchScopedLeads, subscribeScopedLeads } from '../utils/leadVisibility';
+import { subscribeScopedLeads } from '../utils/leadVisibility';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -59,13 +44,12 @@ export default function Dashboard() {
   // stages are recognised as closed when counting Total Leads.
   const [stageLabels, setStageLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState<Date>(new Date());
 
   // Global Date Filter states (defaulting to 'all' so all real historical records appear immediately)
-  const [dateFilter, setDateFilter] = useState<DashboardDateFilter>('all');
-  const [customStart, setCustomStart] = useState<string>('');
-  const [customEnd, setCustomEnd] = useState<string>('');
+  const [dateFilter, setDateFilter] = useState<DashboardDateFilter>('month');
+  const [showTrends, setShowTrends] = useState(() => localStorage.getItem('dash_trends') === '1');
+  const customStart = '';
+  const customEnd = '';
 
   // Drill-down Modal states
   const [drillDownType, setDrillDownType] = useState<DrillDownType | string | null>(null);
@@ -96,7 +80,6 @@ export default function Dashboard() {
       loadedCount++;
       if (loadedCount >= totalCollections) {
         setLoading(false);
-        setLastSyncedAt(new Date());
       }
     };
 
@@ -234,47 +217,6 @@ export default function Dashboard() {
     };
   }, []);
 
-  // Manual Triggered Refresh
-  const handleManualRefresh = async () => {
-    if (!db) return;
-    setIsRefreshing(true);
-    try {
-      const [invSnap, memoSnap, piSnap, qtnSnap, scopedLeads, purchSnap, expSnap] = await Promise.all([
-        getDocs(collection(db, 'invoices')).catch(() => null),
-        getDocs(collection(db, 'cash_memos')).catch(() => null),
-        getDocs(collection(db, 'proforma_invoices')).catch(() => null),
-        getDocs(collection(db, 'quotations')).catch(() => null),
-        fetchScopedLeads(db, dbUser).catch(() => null),
-        getDocs(collection(db, 'purchases')).catch(() => null),
-        getDocs(collection(db, 'expenses')).catch(() => null)
-      ]);
-
-      if (invSnap) setInvoices(invSnap.docs.map(d => ({ id: d.id, ...d.data() } as Invoice)));
-      if (memoSnap) setCashMemos(memoSnap.docs.map(d => ({ id: d.id, ...d.data() } as CashMemo)));
-      if (piSnap) setProformaInvoices(piSnap.docs.map(d => ({ id: d.id, ...d.data() } as ProformaInvoice)));
-      if (qtnSnap) setQuotations(qtnSnap.docs.map(d => ({ id: d.id, ...d.data() } as Quotation)));
-      if (scopedLeads) setLeads(scopedLeads);
-      if (purchSnap) setPurchases(purchSnap.docs.map(d => ({ id: d.id, ...d.data() })));
-      if (expSnap && expSnap.docs.length > 0) {
-        setExpenses(expSnap.docs.map(d => ({ id: d.id, ...d.data() })));
-      } else {
-        try {
-          const raw = localStorage.getItem('ecobill_saved_expenses');
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) setExpenses(parsed);
-          }
-        } catch (e) {}
-      }
-
-      setLastSyncedAt(new Date());
-    } catch (e) {
-      console.error("Manual refresh error:", e);
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
-
   // 2. Computed Financial & Operational Metrics (Guaranteed strict financial accuracy)
   const bounds = useMemo(() => {
     return getDateRangeBounds(dateFilter, customStart, customEnd);
@@ -318,6 +260,40 @@ export default function Dashboard() {
   const purchaseExpenseResult = useMemo(() => {
     return generatePurchaseExpenseTrends(purchases, expenses, bounds, defaultGranularityFor(bounds));
   }, [purchases, expenses, bounds]);
+
+  // Next moves and money cards (see src/utils/dashboardMoves.ts)
+  const role = dbUser?.role;
+  const seesSpending = role === 'admin' || role === 'accounts';
+  const moves = useMemo(() => buildMoves({
+    invoices, cashMemos, leads, quotations, advancesHeld, activeOrders: metrics.activeOrders, now: new Date(), stageLabels,
+  }), [invoices, cashMemos, leads, quotations, advancesHeld, metrics.activeOrders, stageLabels]);
+  const pulse = useMemo(() => {
+    const prev = previousBounds(bounds);
+    const owed = [...invoices, ...cashMemos].reduce((t, b) => t + balanceDue(b), 0);
+    const waitingQuotes = moves.find((m) => m.id === 'waiting')?.count ?? 0;
+    return buildPulse({
+      sales: billedIn(invoices, cashMemos, bounds),
+      salesBefore: prev ? billedIn(invoices, cashMemos, prev) : null,
+      received: cashReceived.total,
+      receivedBefore: prev ? computeCashReceived({ receipts, invoices, cashMemos, proformas: proformaInvoices, bounds: prev }).total : null,
+      spent: seesSpending ? purchaseExpenseResult.totalOutflow : null,
+      owed, waitingQuotes,
+    });
+  }, [bounds, invoices, cashMemos, cashReceived, receipts, proformaInvoices, seesSpending, purchaseExpenseResult, moves]);
+
+  const runAction = (a: MoveAction) => { if (a.kind === 'go') navigate(a.to); else handleDrillDown(a.type); };
+  const toggleTrends = () => setShowTrends((v) => { localStorage.setItem('dash_trends', v ? '0' : '1'); return !v; });
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const rawFirst = String(dbUser?.name || '').trim().split(/\s+/)[0];
+  const firstName = rawFirst ? rawFirst[0].toUpperCase() + rawFirst.slice(1) : '';
+  const PERIODS: { id: DashboardDateFilter; label: string; heading: string }[] = [
+    { id: 'today', label: 'Today', heading: 'Today so far' },
+    { id: 'month', label: 'This month', heading: 'This month so far' },
+    { id: 'fy', label: 'This FY', heading: 'This financial year' },
+    { id: 'all', label: 'All time', heading: 'All time' },
+  ];
+  const period = PERIODS.find((p) => p.id === dateFilter) ?? PERIODS[1];
 
   // Handle Card & Chart Drill-downs
   const handleDrillDown = (type: DrillDownType | string) => {
@@ -388,140 +364,62 @@ export default function Dashboard() {
     doc.save(`EcoBill_Executive_Summary_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
-  const totalRecordCount = invoices.length + cashMemos.length + proformaInvoices.length + leads.length + quotations.length + purchases.length + expenses.length;
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse p-2">
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <div className="h-8 w-56 bg-shadow-darker/10 rounded-xl mb-2"></div>
-            <div className="h-4 w-72 bg-shadow-darker/10 rounded-lg"></div>
-          </div>
-          <div className="h-10 w-44 bg-shadow-darker/10 rounded-xl"></div>
+      <div className="mx-auto max-w-6xl space-y-5 pb-24" aria-busy="true" aria-label="Loading dashboard">
+        <div className="space-y-2"><div className="h-7 w-56 rounded-input bg-well" /><div className="h-4 w-32 rounded-input bg-well" /></div>
+        <div className="space-y-3 rounded-card bg-paper p-5 shadow-card">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="h-10 animate-pulse rounded-input bg-well" />)}
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-6 gap-4">
-          {[1, 2, 3, 4, 5, 6].map(i => (
-            <div key={i} className="neo-card h-28 bg-shadow-darker/5 rounded-2xl border border-shadow-darker/10"></div>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-          <div className="neo-card h-80 bg-shadow-darker/5 rounded-2xl border border-shadow-darker/10"></div>
-          <div className="neo-card h-80 bg-shadow-darker/5 rounded-2xl border border-shadow-darker/10"></div>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="h-36 animate-pulse rounded-card bg-paper shadow-card" />)}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8 animate-fade-in pb-12">
+    <div className="mx-auto max-w-6xl space-y-5 pb-24">
       
-      {/* 1. Header & Live Sync Banner */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-3xl font-semibold tracking-tight text-primary-dark">
-              Executive Command Dashboard
-            </h1>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-800 text-xs font-bold border border-emerald-500/20">
-              <Cloud size={13} className="text-emerald-600" />
-              Live Firestore Synced
-            </span>
-          </div>
-          <p className="text-secondary text-sm mt-1">
-            Real-time business performance from {totalRecordCount} records ({invoices.length} Invoices, {purchases.length} Purchases, {expenses.length} Expenses, {leads.length} Leads).
-          </p>
+          <h1 className="text-2xl font-semibold text-ink">{greeting}{firstName ? `, ${firstName}` : ''}</h1>
+          <p className="mt-0.5 text-sm text-secondary">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
-
-        {/* Global Date Filter Selector & Sync Actions */}
-        <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
-          {/* Quick Date Pills */}
-          <div className="inline-flex rounded-xl bg-surface p-1 border border-shadow-darker/10 shadow-sm overflow-x-auto max-w-full">
-            {(['all', 'today', 'week', 'month', 'fy', 'custom'] as DashboardDateFilter[]).map((f) => {
-              const labels: Record<DashboardDateFilter, string> = {
-                all: 'All Time',
-                today: 'Today',
-                week: 'This Week',
-                month: 'This Month',
-                fy: 'This FY',
-                year: 'This Year',
-                custom: 'Custom'
-              };
-              const isActive = dateFilter === f;
-              return (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setDateFilter(f)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-                    isActive
-                      ? 'bg-primary text-white shadow-xs'
-                      : 'text-secondary hover:text-primary-dark'
-                  }`}
-                >
-                  {labels[f]}
-                </button>
-              );
-            })}
+        <div className="flex items-center gap-2">
+          <div role="radiogroup" aria-label="Period" className="inline-flex rounded-btn bg-paper p-1 shadow-card">
+            {PERIODS.map((p) => (
+              <button key={p.id} type="button" role="radio" aria-checked={dateFilter === p.id} onClick={() => setDateFilter(p.id)}
+                className={`h-8 whitespace-nowrap rounded-btn px-3 text-xs font-semibold transition-colors ${dateFilter === p.id ? 'bg-primary text-white' : 'text-secondary hover:text-ink'}`}>
+                {p.label}
+              </button>
+            ))}
           </div>
-
-          {/* Custom Date Pickers */}
-          {dateFilter === 'custom' && (
-            <div className="flex items-center gap-2 animate-fade-in">
-              <input 
-                type="date" 
-                value={customStart} 
-                onChange={e => setCustomStart(e.target.value)} 
-                className="neo-input text-xs !py-1.5"
-                title="Start Date"
-              />
-              <span className="text-secondary text-xs font-bold">to</span>
-              <input 
-                type="date" 
-                value={customEnd} 
-                onChange={e => setCustomEnd(e.target.value)} 
-                className="neo-input text-xs !py-1.5"
-                title="End Date"
-              />
-            </div>
-          )}
-
-          {/* Refresh Real Data Button */}
-          <button 
-            type="button"
-            onClick={handleManualRefresh}
-            disabled={isRefreshing}
-            className="neo-btn flex items-center gap-1.5 text-xs py-2 px-3 font-bold text-primary-dark hover:text-primary"
-            title="Force refresh database records"
-          >
-            <RefreshCw size={13} className={isRefreshing ? "animate-spin text-primary" : "text-primary"} />
-            {isRefreshing ? 'Syncing...' : 'Sync Data'}
-          </button>
-
-          {/* Export PDF Button */}
-          <button 
-            type="button"
-            onClick={handleGenerateReport} 
-            className="neo-btn-primary flex items-center gap-1.5 text-xs py-2 px-3.5 font-bold"
-          >
-            <Download size={14} /> Export Report
+          <button type="button" onClick={handleGenerateReport} aria-label="Download report (PDF)" title="Download report (PDF)"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper text-secondary shadow-card transition-colors hover:text-ink">
+            <Download size={16} aria-hidden />
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* 2. Executive Summary Cards (Real-Time Metrics) */}
-      <section aria-label="Executive Summary Cards">
-        <ExecutiveSummaryCards 
-          metrics={metrics}
-          totalPurchases={purchaseExpenseResult.totalPurchases}
-          totalExpenses={purchaseExpenseResult.totalExpenses}
-          advancesHeld={advancesHeld}
-          onCardClick={handleDrillDown}
-        />
+      <NextMoves moves={moves} onAction={runAction} />
+
+      <PulseCards cards={pulse} periodLabel={period.heading} onAction={runAction} />
+
+      <section aria-label="Working lists">
+        <ActionableOperationalTables leads={leads} invoices={invoices} cashMemos={cashMemos} proformaInvoices={proformaInvoices} />
       </section>
 
+      <div>
+        <button type="button" onClick={toggleTrends} aria-expanded={showTrends}
+          className="inline-flex h-10 items-center gap-1.5 rounded-btn bg-paper px-4 text-sm font-semibold text-ink shadow-card">
+          {showTrends ? 'Hide trends' : 'Show trends and charts'} <ChevronDown size={15} className={`transition-transform ${showTrends ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+      </div>
+
       {/* 3. Core Visual Analytics & Charts (Including Purchases & Expenses Graph) */}
-      <section aria-label="Core Visual Analytics">
+      {showTrends && <section aria-label="Trends and charts">
         <CoreVisualAnalytics 
           salesTrends={salesTrends}
           monthlyComparison={monthlyComparison}
@@ -542,17 +440,7 @@ export default function Dashboard() {
           onPurchasesClick={() => handleDrillDown('purchases')}
           onExpensesClick={() => handleDrillDown('expenses')}
         />
-      </section>
-
-      {/* 4. Actionable Operational Tables */}
-      <section aria-label="Actionable Operational Tables">
-        <ActionableOperationalTables 
-          leads={leads}
-          invoices={invoices}
-          cashMemos={cashMemos}
-          proformaInvoices={proformaInvoices}
-        />
-      </section>
+      </section>}
 
       {/* 5. Interactive Drill-Down Modal */}
       <DrillDownModal 

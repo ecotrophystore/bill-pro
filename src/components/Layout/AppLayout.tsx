@@ -29,12 +29,10 @@ import {
   ChevronDown,
   Command,
   Plus,
-  Sparkles,
   Minus,
   Monitor,
   Square,
   Maximize2,
-  RotateCcw,
   Palette,
   Factory,
   Trophy,
@@ -44,7 +42,6 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../contexts/AuthContext';
-import { useAi } from '../../contexts/AiContext';
 import { GlobalSearchModal } from './GlobalSearchModal';
 import { NotificationDrawer } from './NotificationDrawer';
 import { ActiveAlarmModal } from '../CRM/ActiveAlarmModal';
@@ -168,7 +165,6 @@ export function AppLayout() {
   }, [navigate]);
 
   const { logout, dbUser } = useAuth();
-  const { toggleAi } = useAi();
   const currentRole = normalizeRole(dbUser?.role);
   const roleInfo = ROLE_META[currentRole];
   const canUseWhatsApp = canAccessRoute(currentRole, '/whatsapp-automation');
@@ -512,22 +508,6 @@ export function AppLayout() {
               <Search size={18} className="text-primary-dark" />
             </button>
 
-            {/* Quick Refresh App Button */}
-            <button
-              onClick={() => {
-                if ('caches' in window) {
-                  caches.keys().then((names) => {
-                    names.forEach((name) => caches.delete(name));
-                  });
-                }
-                window.location.href = window.location.origin + window.location.pathname + '?reload=' + Date.now();
-              }}
-              className="p-2 neo-btn !rounded-full !px-3 text-secondary hover:text-primary transition-colors cursor-pointer"
-              title="Refresh / Sync Latest Version"
-            >
-              <RotateCcw size={18} />
-            </button>
-
             {/* Notification Bell with Drawer */}
             <div className="relative">
               <button
@@ -552,25 +532,11 @@ export function AppLayout() {
               />
             </div>
 
-            {/* Ask Bill Pro AI Assistant Trigger */}
-            <button
-              onClick={toggleAi}
-              className="p-2 neo-btn !rounded-full !px-3 flex items-center gap-1.5 text-primary-dark hover:text-primary transition-colors"
-              title="Ask Bill Pro AI Assistant"
-            >
-              <Sparkles size={18} className="text-primary" />
-              <span className="hidden xl:inline text-xs font-semibold">Ask Bill Pro</span>
-            </button>
-
-            {/* Active Role Badge & User Avatar */}
-            <div className="hidden md:flex items-center px-3 py-1 rounded-btn bg-surface shadow-neo-surface text-[11px] font-extrabold text-primary tracking-wider uppercase" title={roleInfo.description}>
-              {roleInfo.shortLabel}
-            </div>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full neo-card !p-0 overflow-hidden flex items-center justify-center shrink-0">
-              <div className="w-full h-full bg-secondary/20 flex items-center justify-center text-primary-dark font-semibold text-xs" title={`${dbUser?.name || 'User'} (${roleInfo.label})`}>
-                {dbUser?.name ? dbUser.name.substring(0, 2).toUpperCase() : 'US'}
-              </div>
-            </div>
+            {/* Avatar: opens My account (role shown on hover) */}
+            <Link to="/me" aria-label={`My account: ${dbUser?.name || 'You'}, ${roleInfo.label}`} title={`${dbUser?.name || 'You'} · ${roleInfo.label}`}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper text-xs font-semibold text-primary-dark shadow-card transition-colors hover:text-primary sm:h-10 sm:w-10">
+              {dbUser?.name ? dbUser.name.substring(0, 2).toUpperCase() : 'ME'}
+            </Link>
 
             {/* Desktop App / WhatsApp Quick Open-Minimize-Close Controls */}
             {canUseWhatsApp && isElectronDesktop && (
@@ -682,10 +648,6 @@ export function AppLayout() {
             )}
 
             {/* My account: phone app, notifications, attendance */}
-            <Link to="/me" className="p-2 text-secondary hover:text-primary-dark hover:bg-primary/10 rounded-full transition-colors" title="My account" aria-label="My account">
-              <UserCircle2 size={20} />
-            </Link>
-
             {/* Logout */}
             <button onClick={logout} className="p-2 text-error hover:bg-error/10 rounded-full transition-colors hidden sm:block" title="Logout">
               <LogOut size={20} />

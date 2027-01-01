@@ -351,7 +351,7 @@ export const DrillDownModal: React.FC<DrillDownModalProps> = ({
       );
     } else if (type === 'pending_followups') {
       base = leads.filter(l => {
-        if (l.leadStatus === 'lost' || l.leadStatus === 'won' || l.status === 'lost_cancelled') return false;
+        if (!isOpenLead(l, stageLabels)) return false;
         if (l.status === 'follow_up' || l.qualification_status === 'Needs Follow-up') return true;
         const d = parseDate(l.next_follow_up_date);
         return d && d <= endOfToday;
@@ -979,7 +979,7 @@ export const DrillDownModal: React.FC<DrillDownModalProps> = ({
                         </td>
                         <td className="p-3">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary-dark">
-                            {STAGE_LABEL_MAP[lead.status] || lead.status}
+                            {stageLabels[lead.status] || STAGE_LABEL_MAP[lead.status] || String(lead.status || '').replace(/_/g, ' ')}
                           </span>
                         </td>
                         <td className="p-3 text-secondary truncate max-w-xs">

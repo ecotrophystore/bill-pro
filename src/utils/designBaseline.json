@@ -179,7 +179,7 @@
  },
  "src/components/Dashboard/ActionableOperationalTables.tsx": {
   "rawColor": 21,
-  "neoShadow": 8,
+  "neoShadow": 7,
   "rawRadius": 5,
   "oddTextSize": 14,
   "heavyWeight": 1,
@@ -240,11 +240,11 @@
  },
  "src/components/Layout/AppLayout.tsx": {
   "rawColor": 1,
-  "neoShadow": 28,
+  "neoShadow": 24,
   "genericShadow": 13,
   "rawRadius": 13,
   "oddTextSize": 11,
-  "heavyWeight": 5,
+  "heavyWeight": 4,
   "transitionAll": 15,
   "gradient": 2,
   "clickableDiv": 2
@@ -744,13 +744,6 @@
   "neoShadow": 15,
   "rawRadius": 5,
   "oddTextSize": 2
- },
- "src/pages/Dashboard.tsx": {
-  "rawColor": 4,
-  "neoShadow": 7,
-  "genericShadow": 1,
-  "rawRadius": 8,
-  "transitionAll": 1
  },
  "src/pages/Expense.tsx": {
   "rawColor": 38,

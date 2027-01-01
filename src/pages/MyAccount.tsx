@@ -8,6 +8,11 @@ import { GmailCard } from '../components/Team/GmailCard';
 import { MyPayCard } from '../components/Team/MyPayCard';
 import { Card, FactList } from '../components/CRM/LeadWorkTabs';
 
+function reloadLatest() {
+  if ('caches' in window) void caches.keys().then((names) => names.forEach((n) => void caches.delete(n)));
+  window.location.href = `${window.location.origin}${window.location.pathname}?reload=${Date.now()}`;
+}
+
 export default function MyAccount() {
   const { user, dbUser } = useAuth();
   if (!user) return null;
@@ -40,6 +45,10 @@ export default function MyAccount() {
       </Card>
 
       <MyPayCard uid={user.uid} />
+
+      <Card title="App version" subtitle="If something looks old or stuck, load the newest version of Bill Pro.">
+        <button type="button" onClick={reloadLatest} className="h-10 rounded-btn bg-surface px-4 text-sm font-semibold text-ink transition-transform active:scale-[0.97]">Load the latest version</button>
+      </Card>
     </div>
   );
 }

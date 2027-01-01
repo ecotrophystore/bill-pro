@@ -90,12 +90,12 @@ export const ActionableOperationalTables: React.FC<ActionableOperationalTablesPr
   };
 
   return (
-    <div className="neo-card p-6 border border-shadow-darker/10 space-y-5">
+    <div className="rounded-card bg-paper p-4 shadow-card space-y-4 sm:p-5">
       {/* Table Header & Tabs */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-shadow-darker/10 pb-4">
         <div>
-          <h3 className="font-bold text-lg text-primary-dark">Actionable Operational Tasks</h3>
-          <p className="text-xs text-secondary mt-0.5">Surface immediate tasks without navigating away from the dashboard</p>
+          <h2 className="text-base font-semibold text-ink">Work lists</h2>
+          <p className="text-xs text-secondary mt-0.5">Chat, remind or open each one from here.</p>
         </div>
 
         {/* Tab Buttons */}
