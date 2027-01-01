@@ -211,6 +211,9 @@ labour).
 
 ## 5. A company of agents (Phases 3 to 4)
 
+*Full plan: who reports to whom, the daily rhythm, the task board, reports,
+trust levels and how it's built: [agent-company-plan.md](agent-company-plan.md).*
+
 Each agent has a **job, a human boss and a daily report**, like an employee.
 Agents talk to each other through a shared task board (`agent_tasks`). An
 agent can ask another agent or a person to do something, and the board shows
