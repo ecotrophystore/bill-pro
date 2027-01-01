@@ -6,7 +6,7 @@ import { Download } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { Invoice, CashMemo, ProformaInvoice, Quotation, Lead } from '../types';
-import { type DrillDownType } from '../components/Dashboard/ExecutiveSummaryCards';
+import { ExecutiveSummaryCards, type DrillDownType } from '../components/Dashboard/ExecutiveSummaryCards';
 import { MoneyLedger, TodayBrief } from '../components/Dashboard/NextMoves';
 import { balanceDue, billedIn, buildMoves, buildPulse, leadsIn, leadsPulse, movesForRole, previousBounds, type MoveAction, type TeamFacts, type TeamRole } from '../utils/dashboardMoves';
 import { loadTeamFacts } from '../services/teamFactsService';
@@ -429,6 +429,16 @@ export default function Dashboard() {
           } />
         )}
       </div>
+
+      {seesMoney && <section aria-label="Summary cards">
+        <ExecutiveSummaryCards
+          metrics={metrics}
+          totalPurchases={purchaseExpenseResult.totalPurchases}
+          totalExpenses={purchaseExpenseResult.totalExpenses}
+          advancesHeld={advancesHeld}
+          onCardClick={handleDrillDown}
+        />
+      </section>}
 
       {seesMoney && <section aria-label="Trends and charts">
         <CoreVisualAnalytics 
