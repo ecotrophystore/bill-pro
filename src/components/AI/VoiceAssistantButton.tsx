@@ -27,7 +27,7 @@ export const VoiceAssistantButton: React.FC = () => {
     if (isDocFormPage) return null;
 
     // Public pages (vendors, login) never show the staff assistant.
-    if (['/vendor-form', '/login'].some((path) => location.pathname.startsWith(path))) return null;
+    if (['/vendor-form', '/login', '/privacy'].some((path) => location.pathname.startsWith(path))) return null;
 
     return (
         <button

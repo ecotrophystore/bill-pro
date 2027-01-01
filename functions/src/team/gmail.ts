@@ -28,7 +28,7 @@ const REDIRECT_URI = `https://${REGION}-${PROJECT}.cloudfunctions.net/gmailOAuth
 const APP_ORIGIN = "https://ecotrophy-inventory.web.app";
 const SCOPES = ["https://www.googleapis.com/auth/gmail.send", "openid", "email"];
 
-const oauth = () => new OAuth2Client(clientId.value(), clientSecret.value(), REDIRECT_URI);
+const oauth = () => new OAuth2Client(clientId.value().trim(), clientSecret.value().trim(), REDIRECT_URI);
 const key = () => createHash("sha256").update(tokenKey.value()).digest();
 
 function encrypt(plain: string): string {
@@ -96,7 +96,7 @@ export const gmailOAuthCallback = onRequest({ region: REGION, secrets: SECRETS }
 
     let email = "";
     if (tokens.id_token) {
-      const ticket = await oauth().verifyIdToken({ idToken: tokens.id_token, audience: clientId.value() });
+      const ticket = await oauth().verifyIdToken({ idToken: tokens.id_token, audience: clientId.value().trim() });
       email = ticket.getPayload()?.email || "";
     }
     await db.collection("gmail_tokens").doc(uid).set({ refresh: encrypt(tokens.refresh_token), email, updated_at: FieldValue.serverTimestamp() });

@@ -51,6 +51,7 @@ const MyAccount = lazy(() => import('./pages/MyAccount'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Vendors = lazy(() => import('./pages/Vendors'));
 const VendorForm = lazy(() => import('./pages/VendorForm'));
+const Privacy = lazy(() => import('./pages/Privacy'));
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, dbUser, loading, logout } = useAuth();
@@ -107,6 +108,7 @@ export default function App() {
               <Route path="/login" element={<Login />} />
               {/* Public: vendors fill this from a one-time link, no login */}
               <Route path="/vendor-form/:id" element={<VendorForm />} />
+              <Route path="/privacy" element={<Privacy />} />
               {LeadLayoutPreview && <Route path="/dev/lead-layout" element={<LeadLayoutPreview />} />}
               {TeamPreview && <Route path="/dev/team" element={<TeamPreview />} />}
 
