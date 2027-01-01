@@ -4166,3 +4166,4 @@ export const dailyMorningFollowupDispatch = onSchedule({
     console.error("[7:30 AM FollowUp] Scheduled run error:", err);
   }
 });
+export * from './team/contractReminder.js';

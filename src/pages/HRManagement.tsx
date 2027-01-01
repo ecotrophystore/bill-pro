@@ -24,7 +24,8 @@ import {
   Briefcase,
   X,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Wallet
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { db } from '../lib/firebase';
@@ -34,6 +35,8 @@ import { ROLE_META, normalizeRole } from '../config/roleAccess';
 import type { AccessOverrides } from '../config/accessModules';
 import { OffboardDialog } from '../components/Team/OffboardDialog';
 import { ExtraAccessEditor } from '../components/Team/ExtraAccessEditor';
+import { PayDialogLive } from '../components/Team/PayDialog';
+import { WORK_TYPE_LABEL } from '../utils/pay';
 
 const ASSIGNABLE_ROLES_BY_ADMIN: UserRole[] = ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'];
 const ASSIGNABLE_ROLES_BY_HR: UserRole[] = ['hr', 'sales', 'user', 'accounts', 'design', 'production'];
@@ -71,6 +74,7 @@ export default function HRManagement() {
   const [formJoined, setFormJoined] = useState('');
   const [formExtra, setFormExtra] = useState<AccessOverrides>({});
   const [offboarding, setOffboarding] = useState<User | null>(null);
+  const [payFor, setPayFor] = useState<User | null>(null);
   const [savingForm, setSavingForm] = useState(false);
 
   useEffect(() => {
@@ -328,6 +332,13 @@ export default function HRManagement() {
           onClose={() => setOffboarding(null)}
         />
       )}
+      {payFor && (
+        <PayDialogLive
+          person={{ id: payFor.id, name: payFor.name || payFor.email, email: payFor.email }}
+          by={{ uid: dbUser?.id || '', name: dbUser?.name || dbUser?.email || 'HR' }}
+          onClose={() => setPayFor(null)}
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -448,6 +459,11 @@ export default function HRManagement() {
                             PRE-ASSIGNED
                           </span>
                         )}
+                        {u.work_type && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary-dark font-semibold">
+                            {WORK_TYPE_LABEL[u.work_type]}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-secondary flex items-center gap-1.5 mt-0.5 truncate">
                         <Mail size={12} className="shrink-0" /> {u.email}
@@ -472,6 +488,15 @@ export default function HRManagement() {
                   {/* Quick Edit / Delete */}
                   {canEditThisUser && (
                     <div className="flex items-center gap-1 shrink-0">
+                      {!u.invited && (isAdmin || !isSelf) && (
+                        <button
+                          onClick={() => setPayFor(u)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-secondary hover:text-primary transition-colors"
+                          title="Work type and salary (HR and admin only)"
+                        >
+                          <Wallet size={14} /> Work &amp; pay
+                        </button>
+                      )}
                       <button
                         onClick={() => openEditModal(u)}
                         className="p-2 rounded-lg text-secondary hover:text-primary transition-colors"

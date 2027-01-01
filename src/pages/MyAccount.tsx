@@ -1,10 +1,11 @@
 // My account: everything about the signed-in person in one place.
-// Phone app, notifications, Gmail and attendance.
+// Phone app, notifications, Gmail, profile and my own pay.
 import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { ROLE_META, normalizeRole } from '../config/roleAccess';
 import { PhoneAppCard } from '../components/Team/PhoneAppCard';
 import { GmailCard } from '../components/Team/GmailCard';
+import { MyPayCard } from '../components/Team/MyPayCard';
 import { Card, FactList } from '../components/CRM/LeadWorkTabs';
 
 export default function MyAccount() {
@@ -37,6 +38,8 @@ export default function MyAccount() {
           ]}
         />
       </Card>
+
+      <MyPayCard uid={user.uid} />
     </div>
   );
 }
