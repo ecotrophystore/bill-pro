@@ -182,4 +182,5 @@ export declare const processAutomationEnrollments: import("firebase-functions/v2
  * Governed by the toggle in system_settings/whatsapp_followup_automation.
  */
 export declare const dailyMorningFollowupDispatch: import("firebase-functions/v2/scheduler").ScheduleFunction;
+export * from './team/contractReminder.js';
 //# sourceMappingURL=index.d.ts.map

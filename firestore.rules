@@ -344,6 +344,25 @@ service cloud.firestore {
       allow read: if getUserRole() != null;
       allow write: if isAdmin();
     }
+    // Work type and salary. HR and admin only (HR can't see admin's or change
+    // their own); each person reads their own. History lines can be added, never changed.
+    function targetRole(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.role;
+    }
+    function canManagePay(uid) {
+      return isAdmin() || (isHR() && request.auth.uid != uid && targetRole(uid) != 'admin');
+    }
+    match /salaries/{uid} {
+      allow read: if canManagePay(uid) || (getUserRole() != null && request.auth.uid == uid);
+      allow create, update: if canManagePay(uid);
+      allow delete: if isAdmin();
+      match /history/{entryId} {
+        allow read: if canManagePay(uid) || (getUserRole() != null && request.auth.uid == uid);
+        allow create: if canManagePay(uid) && request.resource.data.by == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
     // Pricing calculator. The rate card (selling prices, slabs, limits) is
     // readable by everyone; costs are admin-only. Approval requests are
     // created only by the priceQuote function; admin decides.
