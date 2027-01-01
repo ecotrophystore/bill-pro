@@ -159,6 +159,56 @@ by 20th" gives the same answer a person would get.
 
 ---
 
+### 4b. Materials and workshop that run themselves (Phases 1 to 3)
+
+From a Gemini review of our materials. Today Bill Pro lists *what* we use, and
+the production stepper records each step (cutting files → wooden bases →
+acrylic tops → UV print / laser → assembly → finishing and QC). It does not
+yet manage stock, scrap, machine files or remakes. This adds that, in the
+order that pays back first.
+
+| # | What | How it works in Bill Pro | Phase |
+|---|---|---|---|
+| 1 | **Live bill of materials and costing** | Each job gets its own BOM, because every project is different: wood and acrylic area (sq ft), expected scrap %, print (outside vinyl today) and consumables, assembly minutes. **Prices are never fixed:** Bill Pro takes each material's price from the most recent purchase bills (already read by AI when a bill is added), so the cost is always the price of the day. The pricing calculator (section 4) uses it, so the margin guard is based on real cost. After delivery, the quoted cost is compared with what the job really used, so estimates get better over time. It suggests a small size change when that gets a better sheet yield ("make it 7.5 in instead of 8 in: 6 per sheet instead of 4"). | 1, with the calculator |
+| 2 | **Job QR card and stage scans** | Each order prints a job card with a QR code. Staff scan it on their phone at each stage; the stepper moves and the right people get notified, with no typing. | 2 |
+| 3 | **QC photo → remake loop** | If a piece fails QC (chipped edge, UV misaligned), one photo marks it failed. Bill Pro opens a remake task for that piece, takes the wasted material off stock, and alerts you only if the delivery date is now at risk. Remake reasons are counted, so we see which step wastes most. | 2 |
+| 4 | **Sheet and offcut stock** | Full sheets (wood planks by thickness, acrylic 3 to 8 mm by colour) and usable offcuts by size. Before a job uses a new sheet, Bill Pro checks whether it fits on an offcut. When a sheet type drops below what's needed for the next orders plus supplier lead time, the vendor agent drafts a purchase order (a person approves and sends it). | 3 |
+| 5 | **Artwork pre-flight check** | When a design is approved, Bill Pro checks the file before it reaches the workshop: missing cut line, low resolution, no bleed, missing white-ink layer, wrong size. Problems go back to the designer, not to the machine. Batching jobs of the same sheet thickness together is suggested to cut scrap. | 3 |
+| 6 | **Consumables and machine care** | Tracks what stalls production when it runs out: glue, sandpaper, polish and sealer, UV inks, masking tape, laser and router bits. Reorder points like sheets. Machine care reminders (printhead cleaning, lens, bits) go by jobs run, then by real run hours if the machine software gives them. | 3 |
+| 7 | **Material spec card on quotes** | A short, true summary of the materials in this order (wood type, acrylic type, inks, packaging) added to quotes and corporate proposals. Only claims we can prove from supplier details; no "eco" claim we can't back. | 2 |
+
+**Our workshop today (1 Jan 2027):** one CO2 laser (cutting and engraving
+acrylic and wood), one CNC wood router (bases), and a UV printer that has been
+under repair for a year. So printing is done outside: an outside shop prints
+vinyl, we stick it on acrylic, then stick the acrylic on the wood. That
+changes 4b like this:
+
+- **Production steps:** add "vinyl print (outside vendor)" and "vinyl applied
+  on acrylic" as steps, with the print shop as a vendor job: sent date, promised
+  date, received date. The planner warns when the print shop is the thing
+  making an order late.
+- **Artwork check (4b.5):** checks the file we send the print shop (size,
+  resolution, bleed, colour mode) and the laser cut file, not a white-ink layer.
+- **Costing (4b.1):** the bill of materials includes outside vinyl cost per
+  sq ft (from the print shop's latest bill) and the extra sticking time.
+- **Consumables (4b.6):** vinyl and application tape, adhesive for acrylic on
+  wood; machine care for the laser (lens, mirrors, tube hours) and router bits.
+- **UV printer decision:** Bill Pro adds up what outside vinyl printing costs
+  each month (money and days of delay). Set against the repair quote, that
+  shows when repairing or replacing the UV printer pays for itself.
+
+**What stays with people:** purchase orders are drafted, never sent alone;
+files go to machines only when the operator loads them (sending straight to
+the router, laser or UV printer depends on each machine's software, so that's
+a later step after we check them); remakes that push a delivery date tell you
+first.
+
+**What it adds to the money engine:** scrap % per month, remakes per 100
+pieces, and true margin per order (quoted price minus real material, scrap and
+labour).
+
+---
+
 ## 5. A company of agents (Phases 3 to 4)
 
 Each agent has a **job, a human boss and a daily report**, like an employee.
@@ -172,8 +222,8 @@ who is doing what.
 | **Lead agent** | Sales head | Qualifies new WhatsApp, Meta and website enquiries, assigns them to the right salesperson, drafts the first reply. |
 | **Follow-up agent** | Each salesperson | Finds who needs a follow-up and drafts the message; the salesperson presses Send. |
 | **Quote agent** | Sales head | Uses the pricing calculator, drafts quotations, flags discounts needing approval. |
-| **Production planner** | Production head | Plans each day from delivery dates, warns 2 days before an order will be late, asks the vendor agent for material. |
-| **Vendor agent** | Accounts | Watches stock and material for orders, drafts purchase orders, reminds about expiring vendor documents. |
+| **Production planner** | Production head | Plans each day from delivery dates, warns 2 days before an order will be late, asks the vendor agent for material, opens remake tasks from failed QC photos, suggests batching jobs by sheet thickness. |
+| **Vendor agent** | Accounts | Watches sheets, offcuts and consumables against upcoming orders and supplier lead times, drafts purchase orders, reminds about expiring vendor documents. |
 | **Accounts agent** | Accounts | Payment reminders (drafted), bank reconciliation, GST summary, flags overdue customers. |
 | **Marketing agent** | Marketing | Weekly content calendar, drafts posts and captions, Meta ads report, finds which campaigns brought orders. |
 | **HR agent** | HR | Attendance problems, leave balances, contract renewals, salary sheet first draft, star-giving reminders. |
@@ -203,6 +253,7 @@ Every part above feeds five numbers on the owner dashboard. Targets to agree:
    extras).
 4. **On-time delivery %.**
 5. **Days to collect money.**
+6. **True margin per order and scrap %** (from the bill of materials, section 4b).
 
 ---
 
@@ -210,9 +261,9 @@ Every part above feeds five numbers on the owner dashboard. Targets to agree:
 
 | Phase | What | Why first |
 |---|---|---|
-| **1** | Pricing calculator + rate card; work type + salary; Marketing role; access table enforced on all old pages | Fastest money impact and fixes daily pain |
-| **2** | Daily stars, performer awards, personal dashboard, team dashboards, owner dashboard | Motivation and visibility |
-| **3** | Chief of staff, Follow-up and Production planner agents, with the shared task board | Biggest time savers |
+| **1** | Pricing calculator + rate card + bill of materials (4b.1); work type + salary; Marketing role; access table enforced on all old pages | Fastest money impact and fixes daily pain |
+| **2** | Daily stars, performer awards, personal dashboard, team dashboards, owner dashboard; job QR scans, QC remake loop, material spec card (4b.2, 4b.3, 4b.7) | Motivation and visibility |
+| **3** | Chief of staff, Follow-up and Production planner agents, with the shared task board; sheet and offcut stock, artwork pre-flight, consumables and machine care (4b.4 to 4b.6) | Biggest time savers |
 | **4** | Lead, Quote, Vendor, Accounts, Marketing and HR agents | Full company of agents |
 | **5** | Tune with real data every month | Keep improving |
 
@@ -238,3 +289,13 @@ Each phase is built, shown to you, then pushed live only when you say so.
    Act). Without it, check-in stays selfie + location, which works today.
 8. **Field staff:** who works in the field (delivery, installation, visits)?
    They get the check-in-anywhere rule.
+9. **Machines:** ✅ answered (1 Jan 2027): one **CO2 laser**, one **CNC wood
+   router**, one **UV printer that has been under repair for a year**. Printing
+   is done outside for now: vinyl printed by an outside shop, stuck on acrylic,
+   then the acrylic is stuck on the wood. Still open: which software runs the
+   laser and the router (for example LightBurn, RDWorks, Vectric, ArtCAM)?
+10. **Materials list:** the sheet types we stock (wood type and thickness,
+    acrylic thickness and colours). No prices needed: they change over time
+    and per project, so Bill Pro reads them from purchase bills. For that,
+    material purchases need to be entered in Purchases with the material
+    name and size on each line.
