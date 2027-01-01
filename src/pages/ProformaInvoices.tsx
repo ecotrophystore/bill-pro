@@ -17,6 +17,8 @@ import ConvertDocumentModal, { type ConvertSourceDoc } from '../components/Billi
 import FilterBar from '../components/Shared/filters/FilterBar';
 import { BILL_SORT_OPTIONS, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
 import { PAYMENT_FIELD, applyBillFilters, balanceOf, createdAtOf, formatINR, matchesPayment, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 const CONVERSION_FIELD: FilterField = {
   type: 'select',
@@ -128,7 +130,7 @@ export default function ProformaInvoices() {
   };
 
   const deleteInvoice = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this proforma invoice?")) {
+    if (await askConfirm("Are you sure you want to delete this proforma invoice?")) {
       try {
         const piRef = doc(db, 'proforma_invoices', id);
         const piSnap = await getDoc(piRef);
@@ -184,14 +186,14 @@ export default function ProformaInvoices() {
         }
       } catch (err: any) {
         console.error("Error deleting proforma invoice", err);
-        alert(`Failed to delete proforma invoice: ${err?.message || "Unknown error"}`);
+        notify.error(`Failed to delete proforma invoice: ${err?.message || "Unknown error"}`);
       }
     }
   };
 
-  const handleOpenConvertModal = (inv: ProformaInvoice) => {
+  const handleOpenConvertModal = async (inv: ProformaInvoice) => {
     if (inv.payment_status !== 'paid') {
-      const proceed = window.confirm("Proforma Invoice is not marked as fully paid. Do you still want to proceed with conversion?");
+      const proceed = await askConfirm("Proforma Invoice is not marked as fully paid. Do you still want to proceed with conversion?");
       if (!proceed) return;
     }
     setConvertModalDoc({
@@ -209,7 +211,7 @@ export default function ProformaInvoices() {
   };
 
   const handleConvertedSuccess = (_targetType: 'invoice' | 'proforma' | 'memo', docNumber: string) => {
-    alert(`Tax Invoice ${docNumber} created successfully!`);
+    notify.success(`Tax Invoice ${docNumber} created successfully!`);
     navigate('/invoices');
   };
 
@@ -236,7 +238,7 @@ export default function ProformaInvoices() {
     });
 
     if (filteredInvoices.length === 0) {
-      alert("No data found for the selected period.");
+      notify.error("No data found for the selected period.");
       return;
     }
 

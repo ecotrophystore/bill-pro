@@ -1,0 +1,945 @@
+{
+ "src/App.tsx": {
+  "neoShadow": 2
+ },
+ "src/components/AI/AIAuditor.tsx": {
+  "neoShadow": 10,
+  "rawRadius": 2,
+  "heavyWeight": 2,
+  "transitionAll": 2,
+  "clickableDiv": 1
+ },
+ "src/components/AI/AgentStepList.tsx": {
+  "rawRadius": 1
+ },
+ "src/components/AI/AiChatHistorySidebar.tsx": {
+  "rawColor": 2,
+  "hexClass": 7,
+  "neoShadow": 3,
+  "genericShadow": 2,
+  "rawRadius": 4,
+  "oddTextSize": 6,
+  "heavyWeight": 1,
+  "transitionAll": 2,
+  "clickableDiv": 2
+ },
+ "src/components/AI/FormattedChatMessage.tsx": {
+  "hexClass": 6,
+  "genericShadow": 1,
+  "rawRadius": 1,
+  "oddTextSize": 1
+ },
+ "src/components/AI/VoiceAssistantButton.tsx": {
+  "neoShadow": 1,
+  "genericShadow": 1
+ },
+ "src/components/AI/VoiceAssistantPanel.tsx": {
+  "hexClass": 1,
+  "rawRadius": 8,
+  "oddTextSize": 20
+ },
+ "src/components/Billing/ConvertDocumentModal.tsx": {
+  "rawColor": 5,
+  "neoShadow": 4,
+  "genericShadow": 6,
+  "rawRadius": 8,
+  "oddTextSize": 5,
+  "heavyWeight": 4,
+  "transitionAll": 3,
+  "clickableDiv": 1
+ },
+ "src/components/Billing/DiscountSelector.tsx": {
+  "neoShadow": 2,
+  "rawRadius": 1,
+  "oddTextSize": 1,
+  "transitionAll": 2
+ },
+ "src/components/Billing/PaymentModal.tsx": {
+  "rawColor": 1,
+  "neoShadow": 8,
+  "rawRadius": 6
+ },
+ "src/components/Billing/SearchableAutocomplete.tsx": {
+  "neoShadow": 2,
+  "genericShadow": 1,
+  "rawRadius": 1,
+  "transitionAll": 1,
+  "clickableDiv": 1
+ },
+ "src/components/Billing/UnitSelector.tsx": {
+  "neoShadow": 2
+ },
+ "src/components/Billing/WhatsAppShareModal.tsx": {
+  "rawColor": 27,
+  "hexClass": 1,
+  "neoShadow": 3,
+  "genericShadow": 4,
+  "rawRadius": 12,
+  "oddTextSize": 2,
+  "heavyWeight": 1,
+  "transitionAll": 1
+ },
+ "src/components/CRM/ActiveAlarmModal.tsx": {
+  "rawColor": 47,
+  "neoShadow": 3,
+  "genericShadow": 4,
+  "rawRadius": 8,
+  "oddTextSize": 8,
+  "heavyWeight": 4,
+  "gradient": 5
+ },
+ "src/components/CRM/ContextualSalesGuide.tsx": {
+  "rawColor": 1,
+  "hexClass": 1
+ },
+ "src/components/CRM/LeadAssignmentManager.tsx": {
+  "rawColor": 32,
+  "neoShadow": 19,
+  "rawRadius": 16,
+  "oddTextSize": 14,
+  "heavyWeight": 15,
+  "transitionAll": 4
+ },
+ "src/components/CRM/LeadConversationPanel.tsx": {
+  "hexClass": 6,
+  "rawRadius": 5,
+  "oddTextSize": 1
+ },
+ "src/components/CRM/LeadDetailsForm.tsx": {
+  "genericShadow": 1
+ },
+ "src/components/CRM/LeadNotesDrawer.tsx": {
+  "rawColor": 107,
+  "neoShadow": 10,
+  "genericShadow": 5,
+  "rawRadius": 22,
+  "oddTextSize": 19,
+  "heavyWeight": 3,
+  "transitionAll": 5,
+  "gradient": 2
+ },
+ "src/components/CRM/LeadNotesTab.tsx": {
+  "rawColor": 3
+ },
+ "src/components/CRM/LeadRecordLayout.tsx": {
+  "hexClass": 3,
+  "oddTextSize": 2
+ },
+ "src/components/CRM/LeadReviewTrayLink.tsx": {
+  "rawRadius": 1,
+  "oddTextSize": 1,
+  "heavyWeight": 1
+ },
+ "src/components/CRM/LeadTimeline.tsx": {
+  "hexClass": 3
+ },
+ "src/components/CRM/LeadWorkTabs.tsx": {
+  "hexClass": 1
+ },
+ "src/components/CRM/LostLeadIntelligenceModal.tsx": {
+  "rawColor": 72,
+  "genericShadow": 2,
+  "rawRadius": 11,
+  "oddTextSize": 1,
+  "transitionAll": 2
+ },
+ "src/components/CRM/ManagerSalesIntelligenceView.tsx": {
+  "rawColor": 97,
+  "neoShadow": 8,
+  "rawRadius": 2,
+  "oddTextSize": 2,
+  "heavyWeight": 7,
+  "transitionAll": 1,
+  "gradient": 1
+ },
+ "src/components/CRM/PipelineReassignBanner.tsx": {
+  "rawColor": 12,
+  "genericShadow": 3,
+  "rawRadius": 4,
+  "oddTextSize": 1,
+  "transitionAll": 1,
+  "gradient": 2
+ },
+ "src/components/CRM/SalesQualityAuditModal.tsx": {
+  "rawColor": 156,
+  "genericShadow": 1,
+  "rawRadius": 13,
+  "oddTextSize": 6,
+  "heavyWeight": 7,
+  "gradient": 1
+ },
+ "src/components/CRM/StageChangeConfirmModal.tsx": {
+  "rawColor": 48,
+  "neoShadow": 4,
+  "genericShadow": 4,
+  "rawRadius": 12,
+  "oddTextSize": 9,
+  "transitionAll": 2,
+  "gradient": 1
+ },
+ "src/components/Dashboard/ActionableOperationalTables.tsx": {
+  "rawColor": 21,
+  "neoShadow": 8,
+  "rawRadius": 5,
+  "oddTextSize": 14,
+  "heavyWeight": 1,
+  "transitionAll": 4
+ },
+ "src/components/Dashboard/CoreVisualAnalytics.tsx": {
+  "rawColor": 25,
+  "neoShadow": 16,
+  "rawRadius": 16,
+  "oddTextSize": 11,
+  "heavyWeight": 3,
+  "transitionAll": 16,
+  "clickableDiv": 8
+ },
+ "src/components/Dashboard/DrillDownModal.tsx": {
+  "rawColor": 73,
+  "neoShadow": 10,
+  "genericShadow": 5,
+  "rawRadius": 20,
+  "oddTextSize": 40,
+  "heavyWeight": 17,
+  "transitionAll": 4,
+  "clickableDiv": 1
+ },
+ "src/components/Dashboard/ExecutiveSummaryCards.tsx": {
+  "rawColor": 31,
+  "neoShadow": 2,
+  "rawRadius": 2,
+  "oddTextSize": 3,
+  "heavyWeight": 1,
+  "transitionAll": 1,
+  "clickableDiv": 1
+ },
+ "src/components/Design/DesignBriefModal.tsx": {
+  "rawColor": 1,
+  "neoShadow": 13,
+  "genericShadow": 1,
+  "rawRadius": 30,
+  "clickableDiv": 1
+ },
+ "src/components/Expense/DuplicateBillModal.tsx": {
+  "rawColor": 38,
+  "neoShadow": 1,
+  "genericShadow": 3,
+  "rawRadius": 14,
+  "oddTextSize": 2,
+  "heavyWeight": 2,
+  "transitionAll": 1,
+  "gradient": 1,
+  "clickableDiv": 1
+ },
+ "src/components/ImageCropperModal.tsx": {
+  "rawColor": 64,
+  "genericShadow": 3,
+  "rawRadius": 7,
+  "oddTextSize": 1,
+  "transitionAll": 2
+ },
+ "src/components/Layout/AppLayout.tsx": {
+  "rawColor": 1,
+  "neoShadow": 28,
+  "genericShadow": 13,
+  "rawRadius": 13,
+  "oddTextSize": 11,
+  "heavyWeight": 5,
+  "transitionAll": 15,
+  "gradient": 2,
+  "clickableDiv": 2
+ },
+ "src/components/Layout/GlobalSearchModal.tsx": {
+  "rawColor": 62,
+  "neoShadow": 3,
+  "genericShadow": 1,
+  "rawRadius": 2,
+  "oddTextSize": 5,
+  "transitionAll": 2,
+  "clickableDiv": 2
+ },
+ "src/components/Layout/NotificationDrawer.tsx": {
+  "rawColor": 4,
+  "neoShadow": 2,
+  "genericShadow": 1,
+  "rawRadius": 1,
+  "oddTextSize": 1,
+  "clickableDiv": 1
+ },
+ "src/components/Pipeline/DealCard.tsx": {
+  "rawRadius": 3,
+  "oddTextSize": 4,
+  "heavyWeight": 1,
+  "clickableDiv": 1
+ },
+ "src/components/Pipeline/DealSidePanel.tsx": {
+  "rawRadius": 14,
+  "oddTextSize": 20,
+  "heavyWeight": 1
+ },
+ "src/components/Pipeline/FollowupAutomationModal.tsx": {
+  "rawColor": 20,
+  "neoShadow": 13,
+  "rawRadius": 11,
+  "oddTextSize": 8,
+  "heavyWeight": 2,
+  "transitionAll": 1
+ },
+ "src/components/Pipeline/LeadSourceTag.tsx": {
+  "oddTextSize": 1
+ },
+ "src/components/Pipeline/OrderTypeStageSummary.tsx": {
+  "rawColor": 71,
+  "neoShadow": 2,
+  "genericShadow": 4,
+  "rawRadius": 11,
+  "oddTextSize": 17,
+  "heavyWeight": 30,
+  "transitionAll": 8,
+  "gradient": 1,
+  "clickableDiv": 4
+ },
+ "src/components/Pipeline/PipelineQuickChatModal.tsx": {
+  "rawColor": 156,
+  "hexClass": 34,
+  "genericShadow": 5,
+  "rawRadius": 30,
+  "oddTextSize": 20,
+  "heavyWeight": 1,
+  "transitionAll": 9
+ },
+ "src/components/Pipeline/SubmitDesignRequestModal.tsx": {
+  "rawColor": 68,
+  "neoShadow": 1,
+  "genericShadow": 3,
+  "rawRadius": 28,
+  "transitionAll": 1
+ },
+ "src/components/Pricing/PricingCalculator.tsx": {
+  "hexClass": 1
+ },
+ "src/components/Production/BomCard.tsx": {
+  "hexClass": 2
+ },
+ "src/components/Production/ProductionJobCardModal.tsx": {
+  "rawColor": 109,
+  "neoShadow": 3,
+  "genericShadow": 1,
+  "rawRadius": 21,
+  "oddTextSize": 26,
+  "heavyWeight": 14
+ },
+ "src/components/Production/ProductionProgressModal.tsx": {
+  "rawColor": 6,
+  "neoShadow": 8,
+  "genericShadow": 1,
+  "rawRadius": 22,
+  "oddTextSize": 4,
+  "heavyWeight": 3,
+  "transitionAll": 7
+ },
+ "src/components/Production/ProductionSpecsModal.tsx": {
+  "rawColor": 1,
+  "neoShadow": 14,
+  "genericShadow": 1,
+  "rawRadius": 28
+ },
+ "src/components/Production/ProductionStepper.tsx": {
+  "oddTextSize": 1
+ },
+ "src/components/Reconciliation/StatementUploadModal.tsx": {
+  "rawColor": 5,
+  "neoShadow": 12,
+  "genericShadow": 3,
+  "rawRadius": 6,
+  "clickableDiv": 1
+ },
+ "src/components/Shared/ExportReportModal.tsx": {
+  "rawColor": 14,
+  "neoShadow": 5,
+  "genericShadow": 1,
+  "rawRadius": 1
+ },
+ "src/components/Shared/FieldMicButton.tsx": {
+  "rawColor": 2
+ },
+ "src/components/Shared/PaymentDetailsSelector.tsx": {
+  "neoShadow": 2
+ },
+ "src/components/Shared/SearchableAutocomplete.tsx": {
+  "neoShadow": 2,
+  "genericShadow": 1,
+  "rawRadius": 2,
+  "transitionAll": 2,
+  "clickableDiv": 2
+ },
+ "src/components/Shared/filters/FilterBar.tsx": {
+  "neoShadow": 11,
+  "rawRadius": 1,
+  "oddTextSize": 3,
+  "clickableDiv": 1
+ },
+ "src/components/Team/ExtraAccessEditor.tsx": {
+  "neoShadow": 2
+ },
+ "src/components/Team/GmailCard.tsx": {
+  "hexClass": 1
+ },
+ "src/components/Team/PayDialog.tsx": {
+  "clickableDiv": 2
+ },
+ "src/components/Team/PhoneAppCard.tsx": {
+  "hexClass": 2
+ },
+ "src/components/VoiceDictation.tsx": {
+  "rawColor": 4,
+  "neoShadow": 9,
+  "rawRadius": 15,
+  "oddTextSize": 1,
+  "heavyWeight": 4,
+  "transitionAll": 8
+ },
+ "src/components/WhatsAppAutomation/BusinessProfileSettings.tsx": {
+  "rawColor": 25,
+  "hexClass": 8,
+  "neoShadow": 1,
+  "genericShadow": 5,
+  "rawRadius": 2,
+  "clickableDiv": 1
+ },
+ "src/components/WhatsAppAutomation/CustomNodes.tsx": {
+  "rawColor": 12,
+  "genericShadow": 6,
+  "rawRadius": 3,
+  "transitionAll": 1,
+  "gradient": 4
+ },
+ "src/components/WhatsAppAutomation/ManageLabelsModal.tsx": {
+  "rawColor": 32,
+  "genericShadow": 2,
+  "rawRadius": 11,
+  "transitionAll": 2
+ },
+ "src/components/WhatsAppAutomation/MultiAccountManager.tsx": {
+  "neoShadow": 21,
+  "rawRadius": 3,
+  "oddTextSize": 1,
+  "transitionAll": 2,
+  "clickableDiv": 1
+ },
+ "src/components/WhatsAppAutomation/NewChatModal.tsx": {
+  "rawColor": 11,
+  "neoShadow": 5,
+  "genericShadow": 1,
+  "rawRadius": 2
+ },
+ "src/components/WhatsAppAutomation/PropertiesPanel.tsx": {
+  "rawColor": 5,
+  "neoShadow": 10,
+  "rawRadius": 3,
+  "oddTextSize": 1
+ },
+ "src/components/WhatsAppAutomation/Sidebar.tsx": {
+  "rawColor": 12,
+  "neoShadow": 2,
+  "rawRadius": 1,
+  "transitionAll": 1,
+  "gradient": 1
+ },
+ "src/components/WhatsAppAutomation/WhatsAppAiAgentHub.tsx": {
+  "rawColor": 4,
+  "neoShadow": 74,
+  "oddTextSize": 9,
+  "heavyWeight": 7,
+  "transitionAll": 15,
+  "clickableDiv": 4
+ },
+ "src/components/WhatsAppAutomation/WhatsAppAiInbox.tsx": {
+  "rawColor": 47,
+  "neoShadow": 12,
+  "genericShadow": 2,
+  "rawRadius": 6,
+  "oddTextSize": 5,
+  "heavyWeight": 1,
+  "transitionAll": 1,
+  "gradient": 2,
+  "clickableDiv": 1
+ },
+ "src/components/WhatsAppAutomation/WhatsAppDateImportModal.tsx": {
+  "neoShadow": 17,
+  "rawRadius": 1,
+  "oddTextSize": 3,
+  "heavyWeight": 5,
+  "transitionAll": 1
+ },
+ "src/components/WhatsAppAutomation/WhatsAppLeadApprovalModal.tsx": {
+  "rawColor": 44,
+  "genericShadow": 2,
+  "rawRadius": 12,
+  "oddTextSize": 5,
+  "transitionAll": 1
+ },
+ "src/components/WhatsAppAutomation/WhatsAppLiveChat.tsx": {
+  "rawColor": 266,
+  "hexClass": 14,
+  "neoShadow": 7,
+  "genericShadow": 16,
+  "rawRadius": 38,
+  "oddTextSize": 44,
+  "heavyWeight": 1,
+  "transitionAll": 13,
+  "gradient": 3,
+  "clickableDiv": 2
+ },
+ "src/components/WhatsAppAutomation/WhatsAppWebBrowserView.tsx": {
+  "rawColor": 1,
+  "neoShadow": 42,
+  "oddTextSize": 11,
+  "heavyWeight": 7,
+  "transitionAll": 6,
+  "clickableDiv": 1
+ },
+ "src/components/WhatsAppAutomation/WhatsAppWebComponents.tsx": {
+  "rawColor": 14,
+  "neoShadow": 61,
+  "rawRadius": 2,
+  "oddTextSize": 26,
+  "heavyWeight": 6,
+  "transitionAll": 8,
+  "clickableDiv": 1
+ },
+ "src/components/WhatsAppAutomation/WhatsAppWelcomeKitModal.tsx": {
+  "neoShadow": 33,
+  "oddTextSize": 6,
+  "heavyWeight": 8,
+  "transitionAll": 3
+ },
+ "src/components/WhatsAppAutomation/WorkflowBuilder.tsx": {
+  "rawColor": 5,
+  "neoShadow": 3,
+  "genericShadow": 4,
+  "rawRadius": 5,
+  "gradient": 1
+ },
+ "src/components/customers/CustomerBulkImportModal.tsx": {
+  "rawColor": 5,
+  "neoShadow": 1,
+  "rawRadius": 1,
+  "transitionAll": 1
+ },
+ "src/components/customers/CustomerColumnMapper.tsx": {
+  "rawColor": 13,
+  "neoShadow": 3,
+  "rawRadius": 3
+ },
+ "src/components/customers/CustomerImportPreview.tsx": {
+  "rawColor": 22,
+  "neoShadow": 4,
+  "rawRadius": 6,
+  "oddTextSize": 1,
+  "transitionAll": 2,
+  "clickableDiv": 1
+ },
+ "src/components/customers/CustomerImportResult.tsx": {
+  "rawColor": 37,
+  "neoShadow": 2,
+  "rawRadius": 5
+ },
+ "src/components/customers/CustomerImportUpload.tsx": {
+  "rawColor": 3,
+  "neoShadow": 1,
+  "rawRadius": 5,
+  "transitionAll": 1
+ },
+ "src/components/settings/AccessSettingsTab.tsx": {
+  "hexClass": 5
+ },
+ "src/components/settings/FacebookIntegrationCard.tsx": {
+  "rawColor": 59,
+  "neoShadow": 12,
+  "genericShadow": 2,
+  "rawRadius": 2,
+  "oddTextSize": 5,
+  "heavyWeight": 2
+ },
+ "src/components/settings/InstagramIntegrationCard.tsx": {
+  "rawColor": 40,
+  "neoShadow": 6,
+  "oddTextSize": 1
+ },
+ "src/components/settings/MetaInboundSimulator.tsx": {
+  "rawColor": 33,
+  "neoShadow": 9,
+  "genericShadow": 4,
+  "rawRadius": 7,
+  "oddTextSize": 7,
+  "heavyWeight": 3,
+  "gradient": 1
+ },
+ "src/components/settings/MetaIntegrationPanel.tsx": {
+  "rawColor": 29,
+  "neoShadow": 13,
+  "genericShadow": 2,
+  "rawRadius": 6,
+  "oddTextSize": 5,
+  "heavyWeight": 2,
+  "transitionAll": 1
+ },
+ "src/components/settings/MetaSecretSetupModal.tsx": {
+  "rawColor": 1,
+  "neoShadow": 2,
+  "rawRadius": 1
+ },
+ "src/components/settings/MetaStatusCard.tsx": {
+  "rawColor": 26,
+  "neoShadow": 6,
+  "rawRadius": 1
+ },
+ "src/components/settings/PipelineSettingsTab.tsx": {
+  "rawColor": 64,
+  "neoShadow": 24,
+  "genericShadow": 5,
+  "rawRadius": 16,
+  "oddTextSize": 12,
+  "heavyWeight": 2,
+  "transitionAll": 7,
+  "gradient": 2
+ },
+ "src/components/settings/SendTestMessageModal.tsx": {
+  "rawColor": 6,
+  "neoShadow": 9,
+  "rawRadius": 1,
+  "heavyWeight": 5
+ },
+ "src/constants/chatLabels.ts": {
+  "rawColor": 38
+ },
+ "src/features/whatsappAutomation/AddStepMenu.tsx": {
+  "genericShadow": 1,
+  "rawRadius": 2,
+  "transitionAll": 1,
+  "clickableDiv": 2
+ },
+ "src/features/whatsappAutomation/AutomationBuilderPage.tsx": {
+  "rawColor": 9,
+  "neoShadow": 28,
+  "rawRadius": 1
+ },
+ "src/features/whatsappAutomation/AutomationToolbar.tsx": {
+  "rawColor": 12,
+  "neoShadow": 12
+ },
+ "src/features/whatsappAutomation/WorkflowCanvas.tsx": {
+  "neoShadow": 3
+ },
+ "src/features/whatsappAutomation/WorkflowNode.tsx": {
+  "rawColor": 5,
+  "neoShadow": 2,
+  "rawRadius": 3,
+  "transitionAll": 1,
+  "clickableDiv": 1
+ },
+ "src/pages/AddLead.tsx": {
+  "rawColor": 18,
+  "neoShadow": 20,
+  "genericShadow": 2,
+  "rawRadius": 3,
+  "oddTextSize": 2,
+  "heavyWeight": 1,
+  "gradient": 1
+ },
+ "src/pages/Attendance.tsx": {
+  "hexClass": 9,
+  "oddTextSize": 1
+ },
+ "src/pages/AuditLogs.tsx": {
+  "rawColor": 21,
+  "neoShadow": 5,
+  "rawRadius": 2,
+  "oddTextSize": 2
+ },
+ "src/pages/AuditorPage.tsx": {
+  "neoShadow": 11,
+  "rawRadius": 2,
+  "oddTextSize": 6,
+  "heavyWeight": 5
+ },
+ "src/pages/CRMDashboard.tsx": {
+  "rawColor": 29,
+  "neoShadow": 11,
+  "genericShadow": 6,
+  "rawRadius": 11,
+  "oddTextSize": 4,
+  "heavyWeight": 7,
+  "transitionAll": 7,
+  "gradient": 3,
+  "clickableDiv": 1
+ },
+ "src/pages/CashMemos.tsx": {
+  "rawColor": 17,
+  "neoShadow": 3,
+  "rawRadius": 5,
+  "oddTextSize": 1,
+  "heavyWeight": 1
+ },
+ "src/pages/CompanyIntelligence.tsx": {
+  "rawColor": 11,
+  "neoShadow": 5,
+  "rawRadius": 4,
+  "oddTextSize": 3
+ },
+ "src/pages/CreateCashMemo.tsx": {
+  "rawColor": 4,
+  "hexClass": 1,
+  "neoShadow": 26,
+  "genericShadow": 1,
+  "rawRadius": 5,
+  "oddTextSize": 4,
+  "heavyWeight": 1,
+  "transitionAll": 2
+ },
+ "src/pages/CreateInvoice.tsx": {
+  "rawColor": 5,
+  "hexClass": 1,
+  "neoShadow": 18,
+  "genericShadow": 1,
+  "rawRadius": 4,
+  "oddTextSize": 5,
+  "heavyWeight": 1,
+  "transitionAll": 2
+ },
+ "src/pages/CreateProformaInvoice.tsx": {
+  "rawColor": 13,
+  "hexClass": 1,
+  "neoShadow": 22,
+  "genericShadow": 1,
+  "rawRadius": 5,
+  "oddTextSize": 4,
+  "heavyWeight": 1,
+  "transitionAll": 2,
+  "gradient": 1
+ },
+ "src/pages/CreatePurchase.tsx": {
+  "rawColor": 55,
+  "neoShadow": 21,
+  "genericShadow": 2,
+  "rawRadius": 2,
+  "oddTextSize": 4,
+  "transitionAll": 1,
+  "clickableDiv": 2
+ },
+ "src/pages/CreateQuotation.tsx": {
+  "rawColor": 13,
+  "hexClass": 1,
+  "neoShadow": 32,
+  "genericShadow": 1,
+  "rawRadius": 5,
+  "oddTextSize": 4,
+  "heavyWeight": 1,
+  "transitionAll": 4,
+  "gradient": 1
+ },
+ "src/pages/CustomerLibrary.tsx": {
+  "rawColor": 9,
+  "neoShadow": 15,
+  "rawRadius": 5,
+  "oddTextSize": 2
+ },
+ "src/pages/Dashboard.tsx": {
+  "rawColor": 4,
+  "neoShadow": 7,
+  "genericShadow": 1,
+  "rawRadius": 8,
+  "transitionAll": 1
+ },
+ "src/pages/Expense.tsx": {
+  "rawColor": 38,
+  "hexClass": 8,
+  "neoShadow": 70,
+  "genericShadow": 14,
+  "rawRadius": 46,
+  "oddTextSize": 27,
+  "heavyWeight": 11,
+  "transitionAll": 11,
+  "gradient": 2,
+  "clickableDiv": 7
+ },
+ "src/pages/HRManagement.tsx": {
+  "neoShadow": 30,
+  "rawRadius": 4,
+  "oddTextSize": 3,
+  "heavyWeight": 3,
+  "transitionAll": 3
+ },
+ "src/pages/Invoices.tsx": {
+  "rawColor": 22,
+  "neoShadow": 3,
+  "oddTextSize": 1,
+  "heavyWeight": 1
+ },
+ "src/pages/LeadDetail.tsx": {
+  "rawColor": 20,
+  "hexClass": 1,
+  "neoShadow": 10,
+  "genericShadow": 2,
+  "rawRadius": 4,
+  "oddTextSize": 8,
+  "heavyWeight": 1,
+  "gradient": 1
+ },
+ "src/pages/LeadIntake.tsx": {
+  "neoShadow": 20,
+  "rawRadius": 3,
+  "oddTextSize": 7,
+  "heavyWeight": 4
+ },
+ "src/pages/LeadReview.tsx": {
+  "heavyWeight": 2
+ },
+ "src/pages/Leads.tsx": {
+  "rawColor": 54,
+  "neoShadow": 18,
+  "genericShadow": 4,
+  "rawRadius": 15,
+  "oddTextSize": 17,
+  "heavyWeight": 12,
+  "transitionAll": 2
+ },
+ "src/pages/Login.tsx": {
+  "rawColor": 6,
+  "neoShadow": 22,
+  "rawRadius": 10,
+  "oddTextSize": 2,
+  "heavyWeight": 9,
+  "transitionAll": 7,
+  "gradient": 1
+ },
+ "src/pages/MessageQueue.tsx": {
+  "neoShadow": 8,
+  "rawRadius": 4,
+  "oddTextSize": 7,
+  "heavyWeight": 3
+ },
+ "src/pages/MessageTemplates.tsx": {
+  "neoShadow": 13,
+  "rawRadius": 3,
+  "oddTextSize": 1,
+  "transitionAll": 1
+ },
+ "src/pages/PaymentsReceived.tsx": {
+  "rawColor": 3,
+  "neoShadow": 19,
+  "rawRadius": 2,
+  "heavyWeight": 1
+ },
+ "src/pages/PipelineBoard.tsx": {
+  "rawColor": 89,
+  "neoShadow": 36,
+  "genericShadow": 11,
+  "rawRadius": 47,
+  "oddTextSize": 73,
+  "heavyWeight": 47,
+  "transitionAll": 22,
+  "gradient": 1
+ },
+ "src/pages/Pricing.tsx": {
+  "hexClass": 2,
+  "oddTextSize": 1
+ },
+ "src/pages/Privacy.tsx": {
+  "rawRadius": 1
+ },
+ "src/pages/ProductLibrary.tsx": {
+  "rawColor": 4,
+  "hexClass": 1,
+  "neoShadow": 18,
+  "genericShadow": 1,
+  "rawRadius": 4,
+  "oddTextSize": 1
+ },
+ "src/pages/ProformaInvoices.tsx": {
+  "rawColor": 24,
+  "neoShadow": 7,
+  "rawRadius": 5,
+  "oddTextSize": 7,
+  "heavyWeight": 1,
+  "transitionAll": 4
+ },
+ "src/pages/PurchaseAnalytics.tsx": {
+  "neoShadow": 6,
+  "heavyWeight": 3
+ },
+ "src/pages/Purchases.tsx": {
+  "rawColor": 34,
+  "neoShadow": 10,
+  "rawRadius": 1,
+  "oddTextSize": 3,
+  "heavyWeight": 5
+ },
+ "src/pages/Quotations.tsx": {
+  "rawColor": 6,
+  "neoShadow": 12,
+  "rawRadius": 6,
+  "oddTextSize": 7,
+  "heavyWeight": 1,
+  "transitionAll": 6,
+  "clickableDiv": 1
+ },
+ "src/pages/Reconciliation.tsx": {
+  "neoShadow": 48,
+  "rawRadius": 1,
+  "oddTextSize": 4,
+  "heavyWeight": 6,
+  "transitionAll": 3
+ },
+ "src/pages/ReportsPage.tsx": {
+  "neoShadow": 20,
+  "genericShadow": 2,
+  "rawRadius": 13,
+  "oddTextSize": 1,
+  "heavyWeight": 12,
+  "transitionAll": 5
+ },
+ "src/pages/Settings.tsx": {
+  "rawColor": 91,
+  "neoShadow": 101,
+  "rawRadius": 7,
+  "oddTextSize": 10,
+  "heavyWeight": 44,
+  "transitionAll": 18,
+  "clickableDiv": 3
+ },
+ "src/pages/StageAutomation.tsx": {
+  "rawColor": 4,
+  "genericShadow": 1,
+  "rawRadius": 1,
+  "heavyWeight": 1
+ },
+ "src/pages/TrophyCreator.tsx": {
+  "rawColor": 76,
+  "hexClass": 16,
+  "neoShadow": 8,
+  "genericShadow": 7,
+  "rawRadius": 42,
+  "oddTextSize": 18,
+  "transitionAll": 6,
+  "gradient": 3
+ },
+ "src/pages/VendorForm.tsx": {
+  "hexClass": 3,
+  "rawRadius": 1
+ },
+ "src/pages/Vendors.tsx": {
+  "hexClass": 8,
+  "clickableDiv": 1
+ },
+ "src/pages/WhatsAppAutomation.tsx": {
+  "neoShadow": 11,
+  "rawRadius": 1,
+  "oddTextSize": 1,
+  "heavyWeight": 1
+ },
+ "src/utils/whatsappSuggestedReplies.ts": {
+  "rawColor": 28
+ }
+}

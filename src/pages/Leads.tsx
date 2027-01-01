@@ -44,6 +44,8 @@ import { getLeadOwnerId, isAdminUser, subscribeScopedLeads } from '../utils/lead
 import { fetchTeamUsersForAssignment, reassignLeadOwner } from '../services/leadAssignmentService';
 import { LeadAssignmentModal } from '../components/CRM/LeadAssignmentManager';
 import toast from 'react-hot-toast';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 function formatDate(value: any) {
   if (!value) return '-';
@@ -237,7 +239,7 @@ export default function Leads() {
       label: targetStageId.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
     };
 
-    const confirm = window.confirm(
+    const confirm = await askConfirm(
       `Are you sure you want to change the pipeline stage to "${targetStageObj.label}" for ${selectedLeads.length} selected lead(s)?`
     );
     if (!confirm) return;
@@ -286,7 +288,7 @@ export default function Leads() {
 
   const handleDelete = async (id: string) => {
     if (!hasPermission('edit_lead')) {
-      alert('You do not have permission to delete leads.');
+      notify.error('You do not have permission to delete leads.');
       return;
     }
     try {
@@ -294,13 +296,13 @@ export default function Leads() {
       setDeleteConfirmId(null);
     } catch (error) {
       console.error('Failed to delete lead', error);
-      alert('Failed to delete lead.');
+      notify.error('Failed to delete lead.');
     }
   };
 
   const handleBulkDelete = async () => {
     if (!hasPermission('edit_lead')) {
-      alert('You do not have permission to delete leads.');
+      notify.error('You do not have permission to delete leads.');
       return;
     }
     try {
@@ -310,7 +312,7 @@ export default function Leads() {
       setShowBulkDeleteConfirm(false);
     } catch (error) {
       console.error('Failed to bulk delete leads', error);
-      alert('Failed to bulk delete leads.');
+      notify.error('Failed to bulk delete leads.');
     }
   };
 
@@ -395,7 +397,7 @@ export default function Leads() {
         return;
       }
 
-      const confirmed = window.confirm(
+      const confirmed = await askConfirm(
         `Found ${duplicateExcessCount} duplicate lead entries across ${groups.size} contacts. Remove the duplicates and keep only 1 primary lead for each contact?`
       );
       if (!confirmed) return;

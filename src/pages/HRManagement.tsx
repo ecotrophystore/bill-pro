@@ -37,6 +37,7 @@ import { OffboardDialog } from '../components/Team/OffboardDialog';
 import { ExtraAccessEditor } from '../components/Team/ExtraAccessEditor';
 import { PayDialogLive } from '../components/Team/PayDialog';
 import { WORK_TYPE_LABEL } from '../utils/pay';
+import { askConfirm } from '../lib/askConfirm';
 
 const ASSIGNABLE_ROLES_BY_ADMIN: UserRole[] = ['admin', 'hr', 'sales', 'marketing', 'user', 'accounts', 'design', 'production'];
 const ASSIGNABLE_ROLES_BY_HR: UserRole[] = ['hr', 'sales', 'marketing', 'user', 'accounts', 'design', 'production'];
@@ -313,7 +314,7 @@ export default function HRManagement() {
     if (!db || !canManage) return;
     if (!targetUser.invited) return;
     if (!isAdmin && targetUser.role === 'admin') return;
-    if (!window.confirm(`Remove pre-assigned invite for "${targetUser.name || targetUser.email}"?`)) return;
+    if (!await askConfirm(`Remove pre-assigned invite for "${targetUser.name || targetUser.email}"?`)) return;
     try {
       await deleteDoc(doc(db, 'user_invites', targetUser.id));
       toast.success('Removed pending invite');

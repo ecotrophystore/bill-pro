@@ -45,6 +45,8 @@ import {
   renderTemplateText,
   buildTemplateContext,
 } from '../../utils/templateVariables';
+import { notify } from '../../lib/notify';
+import { askConfirm } from '../../lib/askConfirm';
 
 export default function PipelineSettingsTab() {
   const [subTab, setSubTab] = useState<'stage_messages' | 'pipelines' | 'rules' | 'integrations'>('stage_messages');
@@ -218,10 +220,10 @@ export default function PipelineSettingsTab() {
   const handleDeletePipeline = async (pipeId: string, pipeName: string) => {
     if (!db) return;
     if (pipeId === 'small_order' || pipeId === 'regular_order' || pipeId === 'bulk_order') {
-      alert('Default quantity pipelines cannot be deleted.');
+      notify.error('Default quantity pipelines cannot be deleted.');
       return;
     }
-    if (!window.confirm(`Delete pipeline "${pipeName}"?`)) return;
+    if (!await askConfirm(`Delete pipeline "${pipeName}"?`)) return;
 
     try {
       await deleteDoc(doc(db, 'pipelines', pipeId));
@@ -265,7 +267,7 @@ export default function PipelineSettingsTab() {
   };
 
   const handleDeleteRule = async (ruleId: string) => {
-    if (!db || !window.confirm('Delete this classification rule?')) return;
+    if (!db || !await askConfirm('Delete this classification rule?')) return;
     try {
       await deleteDoc(doc(db, 'pipeline_rules', ruleId));
       setStatusMessage({ type: 'success', text: 'Rule deleted.' });
@@ -724,7 +726,7 @@ export default function PipelineSettingsTab() {
                         disabled={(pipelineDraft.stages || []).length <= 2}
                         onClick={() => {
                           if ((pipelineDraft.stages || []).length <= 2) {
-                            alert('A pipeline must have at least 2 stages.');
+                            notify.error('A pipeline must have at least 2 stages.');
                             return;
                           }
                           const updated = (pipelineDraft.stages || []).filter((_, i) => i !== idx);

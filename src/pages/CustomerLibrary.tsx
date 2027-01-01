@@ -10,6 +10,8 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import CustomerBulkImportModal from '../components/customers/CustomerBulkImportModal';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 export default function CustomerLibrary() {
   const navigate = useNavigate();
@@ -124,19 +126,19 @@ export default function CustomerLibrary() {
       }
     } catch (err) {
       console.error(err);
-      alert(`Failed to ${editingCustomer ? 'update' : 'add'} customer.`);
+      notify.error(`Failed to ${editingCustomer ? 'update' : 'add'} customer.`);
     }
   };
 
   const handleDeleteCustomer = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this customer?")) return;
+    if (!await askConfirm("Are you sure you want to delete this customer?")) return;
     try {
       const customerRef = doc(db, 'customers', id);
       await deleteDoc(customerRef);
       setCustomers(prev => prev.filter(c => c.id !== id));
     } catch (err) {
       console.error("Error deleting customer:", err);
-      alert("Failed to delete customer.");
+      notify.error("Failed to delete customer.");
     }
   };
 
@@ -147,7 +149,7 @@ export default function CustomerLibrary() {
 
   const handleVoiceCustomer = (customerName: string | null, _items: any[], customerType?: string | null) => {
     if (!customerName) {
-      alert("Could not extract customer name from voice.");
+      notify.error("Could not extract customer name from voice.");
       return;
     }
     setName(customerName);

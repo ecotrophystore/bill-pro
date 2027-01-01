@@ -8,6 +8,8 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import ExportReportModal from '../components/Shared/ExportReportModal';
+import { notify } from '../lib/notify';
+import { askConfirm, askText } from '../lib/askConfirm';
 
 export default function Purchases() {
   const navigate = useNavigate();
@@ -40,7 +42,7 @@ export default function Purchases() {
 
   const handleVoicePurchase = async (data: any) => {
     if (!data || !data.vendor || !data.amount) {
-      alert("Could not detect vendor or amount from voice.");
+      notify.error("Could not detect vendor or amount from voice.");
       return;
     }
     try {
@@ -55,16 +57,16 @@ export default function Purchases() {
       });
     } catch (err) {
       console.error(err);
-      alert("Failed to add purchase from voice.");
+      notify.error("Failed to add purchase from voice.");
     }
   };
 
   const handleEditPurchase = async (purchase: Purchase) => {
     const vendorName = purchase.vendor?.name || '';
-    const vendor = window.prompt("Enter new vendor name:", vendorName);
+    const vendor = await askText({ title: 'Vendor name', defaultValue: vendorName, required: true, confirmLabel: 'Next' });
     if (!vendor) return;
     const amountVal = purchase.amount || purchase.grandTotal || 0;
-    const amountStr = window.prompt("Enter new purchase amount (₹):", amountVal.toString());
+    const amountStr = await askText({ title: 'Purchase amount (₹)', defaultValue: amountVal.toString(), required: true });
     if (!amountStr) return;
     const amount = parseFloat(amountStr);
     if (isNaN(amount)) return;
@@ -74,17 +76,17 @@ export default function Purchases() {
       await updateDoc(doc(db, 'purchases', purchase.id), { vendor: updatedVendor, amount });
     } catch (err) {
       console.error(err);
-      alert("Failed to update purchase.");
+      notify.error("Failed to update purchase.");
     }
   };
 
   const deletePurchase = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this purchase?")) {
+    if (await askConfirm("Are you sure you want to delete this purchase?")) {
       try {
         await deleteDoc(doc(db, 'purchases', id));
       } catch (err) {
         console.error("Error deleting purchase", err);
-        alert("Failed to delete purchase.");
+        notify.error("Failed to delete purchase.");
       }
     }
   };
@@ -107,7 +109,7 @@ export default function Purchases() {
           reference_number: purchase.invoice?.invoice_number || purchase.reference || purchase.id,
           metadata: { suggested_doc_id: purchase.id }
         });
-        alert("Payment initiated! Moved to Bank Reconciliation.");
+        notify.success("Payment recorded and moved to Bank Reconciliation.");
       }
       else if (purchase.status === 'bank_transfer') newStatus = 'cleared';
       else if (purchase.status === 'cleared') newStatus = 'flagged';
@@ -116,7 +118,7 @@ export default function Purchases() {
       await updateDoc(doc(db, 'purchases', purchase.id), { status: newStatus });
     } catch (err) {
       console.error("Error updating status:", err);
-      alert("Failed to update status.");
+      notify.error("Failed to update status.");
     }
   };
 
@@ -152,7 +154,7 @@ export default function Purchases() {
     });
 
     if (filtered.length === 0) {
-      alert("No data found for the selected period.");
+      notify.error("No data found for the selected period.");
       return;
     }
 

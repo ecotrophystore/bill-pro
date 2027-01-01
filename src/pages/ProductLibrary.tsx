@@ -8,6 +8,8 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import SpeechInput from '../components/Shared/SpeechInput';
 import { UnitSelector } from '../components/Billing/UnitSelector';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 export default function ProductLibrary() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -95,14 +97,14 @@ export default function ProductLibrary() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return alert("Product name is required.");
+    if (!name.trim()) return notify.error("Product name is required.");
 
     const rPrice = parseFloat(retailPrice || "0");
     const wPrice = parseFloat(wholesalePrice || "0");
     const tax = parseFloat(taxPercentage || "0");
 
     if (isNaN(rPrice) || isNaN(wPrice) || isNaN(tax)) {
-      return alert("Please enter valid numbers for prices and tax percentage.");
+      return notify.error("Please enter valid numbers for prices and tax percentage.");
     }
 
     setIsSaving(true);
@@ -164,20 +166,20 @@ export default function ProductLibrary() {
       setIsModalOpen(false);
     } catch (err) {
       console.error("Error saving product:", err);
-      alert("Failed to save product.");
+      notify.error("Failed to save product.");
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDeleteProduct = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this product?")) return;
+    if (!await askConfirm("Are you sure you want to delete this product?")) return;
     try {
       await deleteDoc(doc(db, 'products', id));
       setProducts(products.filter(p => p.id !== id));
     } catch (err) {
       console.error("Error deleting product:", err);
-      alert("Failed to delete product.");
+      notify.error("Failed to delete product.");
     }
   };
 
@@ -305,7 +307,7 @@ export default function ProductLibrary() {
 
   const handleVoiceProduct = (_customerName: string | null, items: any[]) => {
     if (!items || items.length === 0) {
-      alert("Could not extract any product details from voice.");
+      notify.error("Could not extract any product details from voice.");
       return;
     }
     const item = items[0];

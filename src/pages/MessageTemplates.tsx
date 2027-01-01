@@ -3,6 +3,7 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp,
 import { AlertCircle, Loader2, Pencil, Plus, Save, Trash2, MessageSquare, X } from 'lucide-react';
 import { db } from '../lib/firebase';
 import type { MessageTemplate, MessageTemplateChannel, Pipeline } from '../types';
+import { askConfirm } from '../lib/askConfirm';
 
 type TemplateDraft = {
   name: string;
@@ -136,7 +137,7 @@ export default function MessageTemplates() {
 
   const removeTemplate = async (templateId: string, templateName: string) => {
     if (!db) return;
-    const confirmed = window.confirm(`Delete template ${templateName}?`);
+    const confirmed = await askConfirm(`Delete template ${templateName}?`);
     if (!confirmed) return;
 
     try {

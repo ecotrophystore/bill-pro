@@ -4,6 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../lib/firebase';
 import clsx from 'clsx';
 import type { FbStatus } from './FacebookIntegrationCard';
+import { askConfirm } from '../../lib/askConfirm';
 
 interface Props {
   isAdmin: boolean;
@@ -85,7 +86,7 @@ export function InstagramIntegrationCard({ isAdmin, facebookTokenConfigured, fac
   }
 
   async function handleUnsubscribe() {
-    if (!confirm('Unsubscribe Instagram Messages? DMs will stop arriving.')) return;
+    if (!await askConfirm('Unsubscribe Instagram Messages? DMs will stop arriving.')) return;
     const res = await call('unsubscribeInstagramMessages');
     if (res?.success) { setStatus(s => ({ ...s, instagramMessagesSubscribed: false })); showToast('ok', 'Unsubscribed.'); onRefresh(); }
   }
@@ -202,7 +203,7 @@ export function InstagramIntegrationCard({ isAdmin, facebookTokenConfigured, fac
 
           <button
             disabled={status.instagramConnectionStatus === 'not_configured' || !!busy}
-            onClick={() => { if (confirm('Disconnect Instagram?')) showToast('err', 'Manual disconnect: clear instagramAccountId from Firestore console.'); }}
+            onClick={async () => { if (await askConfirm('Disconnect Instagram?')) showToast('err', 'Manual disconnect: clear instagramAccountId from Firestore console.'); }}
             className="neo-btn text-xs py-1.5 px-3 text-error border-error/20 hover:bg-error/5 ml-auto flex items-center gap-1">
             <Unplug size={12} /> Disconnect
           </button>

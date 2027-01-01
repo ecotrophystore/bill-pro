@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { askText } from '../../../lib/askConfirm';
 import { createPortal } from 'react-dom';
 import { Search, SlidersHorizontal, X, Calendar, ArrowUpDown, Bookmark, Plus } from 'lucide-react';
 import {
@@ -81,8 +82,8 @@ export default function FilterBar({ pageKey, filters, fields, sortOptions, defau
   const hasAnything = chips.length > 0;
 
   /* ---- Saved views ---- */
-  const saveCurrentView = () => {
-    const name = window.prompt('Name this view (saved on this device):');
+  const saveCurrentView = async () => {
+    const name = await askText({ title: 'Name this view', body: 'Saved on this device.', placeholder: 'e.g. My open leads', required: true });
     if (!name || !name.trim()) return;
     const params = { ...values };
     if (params.sort === defaultSort) delete params.sort;

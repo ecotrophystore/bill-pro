@@ -12,6 +12,8 @@ import { UnitSelector } from '../components/Billing/UnitSelector';
 import SpeechInput from '../components/Shared/SpeechInput';
 import { useSettings } from '../contexts/SettingsContext';
 import { getNextProposedNumber } from '../utils/numberGenerator';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 
 const exactRound = (num: number) => Math.round(num * 100) / 100;
@@ -191,11 +193,11 @@ export default function CreateProformaInvoice() {
 
   const handleGenerateInvoice = async (asNewVersion: boolean = false) => {
     if (!auth?.currentUser) {
-      alert("Please make sure you are logged in.");
+      notify.error("Please make sure you are logged in.");
       return;
     }
     if (!selectedCustomerId && !selectedCustomerName.trim()) {
-      alert("Please enter the customer's name.");
+      notify.error("Please enter the customer's name.");
       return;
     }
     // A customer typed in (or coming from a lead) is added to the Customer Library automatically.
@@ -211,7 +213,7 @@ export default function CreateProformaInvoice() {
         if (resolved.created) setCustomers(prev => [...prev, resolved.customer]);
       } catch (custErr) {
         console.error('Could not add the customer to the library', custErr);
-        alert("Couldn't add this customer to the Customer Library. Please try again.");
+        notify.error("Couldn't add this customer to the Customer Library. Please try again.");
         return;
       }
     }
@@ -230,7 +232,7 @@ export default function CreateProformaInvoice() {
         ? `Create and save as new Proforma Version ${targetVersionNum}?`
         : `Are you sure you want to update Proforma Version ${targetVersionNum}?`;
 
-      const confirm = window.confirm(confirmMsg);
+      const confirm = await askConfirm(confirmMsg);
       if (!confirm) return;
       setIsSaving(true);
 
@@ -310,14 +312,14 @@ export default function CreateProformaInvoice() {
         navigate('/proforma-invoices');
       } catch (error) {
         console.error("Error updating proforma invoice:", error);
-        alert("Failed to update proforma invoice.");
+        notify.error("Failed to update proforma invoice.");
       } finally {
         setIsSaving(false);
       }
       return;
     }
 
-    const confirm = window.confirm("Create this Proforma Invoice draft?");
+    const confirm = await askConfirm("Create this Proforma Invoice draft?");
     if (!confirm) return;
 
     setIsSaving(true);
@@ -400,7 +402,7 @@ export default function CreateProformaInvoice() {
         navigate('/proforma-invoices');
       } catch (clientError) {
         console.error("Client-side fallback also failed:", clientError);
-        alert("Failed to create proforma invoice. Connection or Permission issue.");
+        notify.error("Failed to create proforma invoice. Connection or Permission issue.");
       }
     } finally {
       setIsSaving(false);

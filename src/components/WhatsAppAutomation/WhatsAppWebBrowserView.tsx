@@ -71,6 +71,7 @@ import {
 } from '../../utils/whatsappEnquiryQualifier';
 import { useAuth } from '../../contexts/AuthContext';
 import { isAdminUser } from '../../utils/leadVisibility';
+import { askConfirm, askText } from '../../lib/askConfirm';
 
 interface BrowserTab {
   id: string;
@@ -1702,7 +1703,7 @@ export function WhatsAppWebBrowserView({
 
     const isWaTab = tab.partition.startsWith('persist:wa_');
     if (isWaTab) {
-      const confirmed = window.confirm(
+      const confirmed = await askConfirm(
         `Close "${tab.label}" and sign out this WhatsApp number session?`
       );
       if (!confirmed) return;
@@ -1719,8 +1720,8 @@ export function WhatsAppWebBrowserView({
     }
   };
 
-  const handleRenameTab = (tab: BrowserTab) => {
-    const nextName = window.prompt('Rename Tab:', tab.label);
+  const handleRenameTab = async (tab: BrowserTab) => {
+    const nextName = await askText({ title: 'Rename tab', defaultValue: tab.label, required: true, confirmLabel: 'Rename' });
     if (!nextName || !nextName.trim()) return;
     setTabs((prev) =>
       prev.map((t) => (t.id === tab.id ? { ...t, label: nextName.trim(), isCustomLabel: true } : t))

@@ -17,6 +17,7 @@ import { Card, PrimaryButton, QuietButton, FactList } from '../components/CRM/Le
 import {
   REQUIRED_DOCS, STATUS_LABEL, VENDOR_CATEGORIES, cleanId, stateFromGstin, validGstin, vendorChecks, type VendorStatus,
 } from '../utils/vendorChecks';
+import { askConfirm, askText } from '../lib/askConfirm';
 
 type Vendor = {
   id: string; code?: string; name: string; legal_name?: string; trade_name?: string; company_type?: string; phone?: string; email?: string;
@@ -124,7 +125,7 @@ function VendorPanel({ v, canApprove, by, onClose }: { v: Vendor; canApprove: bo
           <Card title="Approve this vendor?" subtitle={failing.length ? `${failing.length} check(s) need a look` : 'All checks passed'}>
             <div className="flex flex-wrap gap-2">
               <PrimaryButton disabled={busy} onClick={() => void setStatus('verified', { invite: deleteField(), verified_at: serverTimestamp() })}><CheckCircle2 size={14} aria-hidden /> Approve</PrimaryButton>
-              <QuietButton disabled={busy} onClick={() => { const r = window.prompt('What should the vendor fix? They will see this on the form.'); if (r?.trim()) void setStatus('sent_back', { sent_back_reason: r.trim() }); }}><Undo2 size={14} aria-hidden /> Send back</QuietButton>
+              <QuietButton disabled={busy} onClick={async () => { const r = await askText({ title: 'What should the vendor fix?', body: 'They will see this on the form.', multiline: true, required: true, confirmLabel: 'Send back' }); if (r?.trim()) void setStatus('sent_back', { sent_back_reason: r.trim() }); }}><Undo2 size={14} aria-hidden /> Send back</QuietButton>
             </div>
           </Card>
         )}
@@ -187,7 +188,7 @@ function VendorPanel({ v, canApprove, by, onClose }: { v: Vendor; canApprove: bo
           <div className="flex justify-end">
             {v.status === 'blocked'
               ? <QuietButton disabled={busy} onClick={() => void setStatus(v.agreements_signed ? 'verified' : 'basic')}>Unblock</QuietButton>
-              : <QuietButton disabled={busy} onClick={() => window.confirm(`Block ${v.name}? They won't appear on new purchases.`) && void setStatus('blocked', { invite: deleteField() })} className="hover:!text-error"><Ban size={14} aria-hidden /> Block vendor</QuietButton>}
+              : <QuietButton disabled={busy} onClick={async () => { if (await askConfirm(`Block ${v.name}? They won't appear on new purchases.`)) void setStatus('blocked', { invite: deleteField() }); }} className="hover:!text-error"><Ban size={14} aria-hidden /> Block vendor</QuietButton>}
           </div>
         )}
       </aside>
@@ -230,7 +231,7 @@ export default function Vendors() {
       if (name && !known.has(name.toLowerCase()) && !found.has(name.toLowerCase())) found.set(name.toLowerCase(), { name, gstin: pv?.gst_number, phone: pv?.phone });
     });
     if (found.size === 0) { toast.success('Every vendor from purchases is already in the list'); return; }
-    if (!window.confirm(`Add ${found.size} vendor(s) found on past purchases as Basic vendors?\n\n${[...found.values()].slice(0, 15).map((f) => `• ${f.name}`).join('\n')}${found.size > 15 ? '\n…' : ''}`)) return;
+    if (!await askConfirm(`Add ${found.size} vendor(s) found on past purchases as Basic vendors?\n\n${[...found.values()].slice(0, 15).map((f) => `• ${f.name}`).join('\n')}${found.size > 15 ? '\n…' : ''}`)) return;
     for (const f of found.values()) {
       const code = await nextVendorCode();
       await addDoc(collection(db, 'vendors'), { code, name: f.name, gstin: cleanId(f.gstin), phone: f.phone || '', status: 'basic', source: 'purchases', created_by: by, created_at: serverTimestamp(), updated_at: serverTimestamp() });

@@ -7,6 +7,8 @@ import { MetaInboundSimulator } from './MetaInboundSimulator';
 import { useAuth } from '../../contexts/AuthContext';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../lib/firebase';
+import { notify } from '../../lib/notify';
+import { askConfirm } from '../../lib/askConfirm';
 
 const FacebookIntegrationCard = lazy(() => import('./FacebookIntegrationCard').then(m => ({ default: m.FacebookIntegrationCard })));
 const InstagramIntegrationCard = lazy(() => import('./InstagramIntegrationCard').then(m => ({ default: m.InstagramIntegrationCard })));
@@ -211,7 +213,7 @@ export default function MetaIntegrationPanel() {
 
   // ── Save ───────────────────────────────────────────────────────────────────
   const handleSaveConfig = async () => {
-    if (!isAdmin) return alert('Only Admins can save Meta Integration configurations.');
+    if (!isAdmin) return notify.error('Only Admins can save Meta Integration configurations.');
 
     setValidated(true);
     const errs = validateAll(config);
@@ -237,7 +239,7 @@ export default function MetaIntegrationPanel() {
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 4000);
       } catch (fallbackErr: any) {
-        alert(`Failed to save configuration: ${fallbackErr.message || error.message}`);
+        notify.error(`Failed to save configuration: ${fallbackErr.message || error.message}`);
       }
     } finally {
       setSaving(false);
@@ -252,7 +254,7 @@ export default function MetaIntegrationPanel() {
       const fn = httpsCallable(functions, 'testWhatsAppConnection');
       await fn();
       await fetchStatus();
-    } catch (e: any) { alert(`Test failed: ${e.message}`); }
+    } catch (e: any) { notify.error(`Test failed: ${e.message}`); }
     finally { setLoading(false); }
   };
 
@@ -262,25 +264,25 @@ export default function MetaIntegrationPanel() {
     try {
       await httpsCallable(functions, 'subscribeWhatsAppWebhook')();
       await fetchStatus();
-    } catch (e: any) { alert(`Subscribe failed: ${e.message}`); }
+    } catch (e: any) { notify.error(`Subscribe failed: ${e.message}`); }
     finally { setLoading(false); }
   };
 
   const handleUnsubscribe = async () => {
     if (!isAdmin) return;
-    if (!window.confirm('Unsubscribe webhook? Incoming messages will stop.')) return;
+    if (!await askConfirm('Unsubscribe webhook? Incoming messages will stop.')) return;
     setLoading(true);
     try {
       await httpsCallable(functions, 'unsubscribeWhatsAppWebhook')();
       await fetchStatus();
-    } catch (e: any) { alert(`Unsubscribe failed: ${e.message}`); }
+    } catch (e: any) { notify.error(`Unsubscribe failed: ${e.message}`); }
     finally { setLoading(false); }
   };
 
   const handleDisconnect = async () => {
     if (!isAdmin) return;
-    if (!window.confirm('Disconnect WhatsApp? This will clear credentials.')) return;
-    alert('Placeholder: disconnect logic to be implemented');
+    if (!await askConfirm('Disconnect WhatsApp? This will clear credentials.')) return;
+    notify.info('Placeholder: disconnect logic to be implemented');
   };
 
   const handleRunDiagnostics = async () => {
@@ -305,9 +307,9 @@ export default function MetaIntegrationPanel() {
     try {
       const sync = httpsCallable(functions, 'syncMetaTemplates');
       const res = await sync();
-      alert(`Successfully synced ${(res.data as any).count} templates.`);
+      notify.success(`Successfully synced ${(res.data as any).count} templates.`);
     } catch (err: any) {
-      alert(`Sync failed: ${err.message}`);
+      notify.error(`Sync failed: ${err.message}`);
     } finally {
       setSyncingTemplates(false);
     }

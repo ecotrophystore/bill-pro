@@ -18,6 +18,7 @@ import {
 import type { Lead, Invoice, CashMemo, ProformaInvoice } from '../../types';
 import { openWhatsAppWebDirect } from '../../services/stageNotificationService';
 import { STAGE_LABEL_MAP, parseDate, PRODUCTION_STAGES } from '../../utils/dashboardMetrics';
+import { notify } from '../../lib/notify';
 
 interface ActionableOperationalTablesProps {
   leads: Lead[];
@@ -74,7 +75,7 @@ export const ActionableOperationalTables: React.FC<ActionableOperationalTablesPr
   const handleOpenWhatsApp = (lead: Lead) => {
     const phone = lead.phone || lead.whatsapp_number;
     if (!phone) {
-      alert("No phone or WhatsApp number available for this contact.");
+      notify.info("No phone or WhatsApp number available for this contact.");
       return;
     }
     const defaultMsg = `Hello ${lead.name || 'Sir/Madam'}, this is regarding your trophy and awards inquiry with EcoBill. How may we assist you today?`;

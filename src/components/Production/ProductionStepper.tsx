@@ -13,6 +13,7 @@ import {
   DEFAULT_TEMPLATE, buildStepChange, cleanStep, currentStepId, guessBoardStage, newStepId, orderQuantity,
   stepStates, stepsForLead, stepsFromTemplate, type ProductionStep, type StepTemplate,
 } from '../../utils/productionSteps';
+import { askConfirm, askText } from '../../lib/askConfirm';
 
 const fmt = (ms?: number) =>
   ms ? new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
@@ -123,13 +124,13 @@ export const ProductionStepper: React.FC<{ lead: any }> = ({ lead }) => {
     setDraft(copy);
   };
 
-  const applyTemplate = (t: StepTemplate) => {
-    if (!window.confirm(`Replace this order's steps with "${t.name}"? Piece counts on removed steps are dropped.`)) return;
+  const applyTemplate = async (t: StepTemplate) => {
+    if (!await askConfirm(`Replace this order's steps with "${t.name}"? Piece counts on removed steps are dropped.`)) return;
     setDraft(stepsFromTemplate(t, orderQuantity(lead)));
   };
 
   const saveAsTemplate = async () => {
-    const name = window.prompt('Name this set of steps, e.g. "Medal with ribbon"');
+    const name = await askText({ title: 'Name this set of steps', placeholder: 'e.g. Medal with ribbon', required: true });
     if (!name?.trim()) return;
     await addDoc(collection(db, 'production_templates'), {
       name: name.trim(),
@@ -185,7 +186,7 @@ export const ProductionStepper: React.FC<{ lead: any }> = ({ lead }) => {
             <span key={t.id || 'default'} className="inline-flex items-center rounded-full bg-surface text-xs">
               <button type="button" onClick={() => applyTemplate(t)} className="px-3 py-1.5 font-semibold text-ink hover:text-primary-dark">{t.name}</button>
               {t.id && (
-                <button type="button" onClick={() => window.confirm(`Delete template "${t.name}"?`) && void deleteDoc(doc(db, 'production_templates', t.id!))} className="pr-2 text-secondary hover:text-error" aria-label={`Delete template ${t.name}`}><X size={12} /></button>
+                <button type="button" onClick={async () => { if (await askConfirm(`Delete template "${t.name}"?`)) void deleteDoc(doc(db, 'production_templates', t.id!)); }} className="pr-2 text-secondary hover:text-error" aria-label={`Delete template ${t.name}`}><X size={12} /></button>
               )}
             </span>
           ))}

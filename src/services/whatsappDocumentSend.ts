@@ -3,6 +3,7 @@ import { db, auth } from '../lib/firebase';
 import { resolveApiUrl } from '../lib/apiBase';
 import { fetchAllSessions } from './whatsappMultiSessionService';
 import { formatIndianPhoneNumber } from './inbuiltWhatsAppShareService';
+import { askConfirm } from '../lib/askConfirm';
 
 /**
  * Sends a bill PDF (quotation, invoice, proforma, cash memo) to a customer through the
@@ -222,7 +223,7 @@ export async function offerQuotationSentStage(leadId: string): Promise<string> {
   const fromIndex = stages.findIndex(s => s.id === lead.status);
   if (toIndex < 0 || (fromIndex >= 0 && fromIndex >= toIndex)) return '';
   const toStage = stages[toIndex]!;
-  if (!window.confirm(`Quotation sent. Move ${lead.name || 'this lead'} to "${toStage.label}"?`)) return '';
+  if (!await askConfirm(`Quotation sent. Move ${lead.name || 'this lead'} to "${toStage.label}"?`)) return '';
   const user = auth?.currentUser;
   const res = await executeManualStageMove({
     lead,

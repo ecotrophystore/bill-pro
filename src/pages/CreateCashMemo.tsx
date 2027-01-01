@@ -12,6 +12,8 @@ import SpeechInput from '../components/Shared/SpeechInput';
 import { useSettings } from '../contexts/SettingsContext';
 import { getNextProposedNumber } from '../utils/numberGenerator';
 import { downloadPDF } from '../utils/pdfGenerator';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 
 const exactRound = (num: number) => Math.round(num * 100) / 100;
@@ -218,20 +220,20 @@ export default function CreateCashMemo() {
 
   const handleGenerateMemo = async (andDownload = false) => {
     if (!isWalkIn && !selectedCustomerId && !selectedCustomerName) {
-      alert("Please select a customer.");
+      notify.error("Please select a customer.");
       return;
     }
     if (!memoDate.trim()) {
-      alert("Date is required.");
+      notify.error("Date is required.");
       return;
     }
     if (!auth?.currentUser || !functions) {
-      alert("System connectivity error. Please refresh.");
+      notify.error("System connectivity error. Please refresh.");
       return;
     }
 
     if (id) {
-      const confirm = window.confirm("Are you sure you want to update this cash memo?");
+      const confirm = await askConfirm("Are you sure you want to update this cash memo?");
       if (!confirm) return;
       setIsSaving(true);
       try {
@@ -267,14 +269,14 @@ export default function CreateCashMemo() {
         navigate('/cash-memos');
       } catch (error) {
         console.error("Error updating cash memo:", error);
-        alert("Failed to update cash memo.");
+        notify.error("Failed to update cash memo.");
       } finally {
         setIsSaving(false);
       }
       return;
     }
 
-    const confirm = window.confirm("Final check: Generate non-GST Cash Memo? This will be locked immediately.");
+    const confirm = await askConfirm("Final check: Generate non-GST Cash Memo? This will be locked immediately.");
     if (!confirm) return;
 
     setIsSaving(true);
@@ -342,7 +344,7 @@ export default function CreateCashMemo() {
         navigate('/cash-memos');
       } catch (clientError) {
         console.error("Client-side fallback also failed:", clientError);
-        alert("Failed to create memo. Connection or Permission issue.");
+        notify.error("Failed to create memo. Connection or Permission issue.");
       }
     } finally {
       setIsSaving(false);

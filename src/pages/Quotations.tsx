@@ -17,6 +17,8 @@ import PaymentModal from '../components/Billing/PaymentModal';
 import FilterBar from '../components/Shared/filters/FilterBar';
 import { BILL_SORT_OPTIONS, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
 import { applyBillFilters, createdAtOf, formatINR, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
+import { notify } from '../lib/notify';
+import { askConfirm, askText } from '../lib/askConfirm';
 
 const QUOTE_STATUS_FIELD: FilterField = {
   type: 'select',
@@ -143,7 +145,7 @@ export default function Quotations() {
 
   const handleOpenConvertModal = (quotation: Quotation) => {
     if (!quotation.items || quotation.items.length === 0) {
-      alert("Unable to convert: This quotation contains no line items.");
+      notify.error("Unable to convert: This quotation contains no line items.");
       return;
     }
     setConvertModalDoc({
@@ -161,7 +163,7 @@ export default function Quotations() {
   const handleConvertedSuccess = (targetType: 'invoice' | 'proforma' | 'memo', docNumber: string) => {
     const label = targetType === 'invoice' ? 'Tax Invoice' : (targetType === 'proforma' ? 'Proforma Invoice' : 'Cash Memo');
     const path = targetType === 'invoice' ? '/invoices' : (targetType === 'proforma' ? '/proforma-invoices' : '/cash-memos');
-    alert(`${label} ${docNumber} created successfully!`);
+    notify.success(`${label} ${docNumber} created successfully!`);
     navigate(path);
   };
 
@@ -209,10 +211,9 @@ export default function Quotations() {
     // Accepted / Rejected can carry a short note (e.g. "advance ₹5,000 by GPay", "price too high").
     let note = '';
     if (newStatus === 'accepted' || newStatus === 'rejected') {
-      const answer = window.prompt(
-        newStatus === 'accepted' ? 'Marking as Accepted. Add a note (optional), e.g. "advance received by GPay":' : 'Marking as Rejected. Add a reason (optional):',
-        ''
-      );
+      const answer = await askText(newStatus === 'accepted'
+        ? { title: 'Mark as accepted?', placeholder: 'Note (optional), e.g. advance received by GPay', confirmLabel: 'Mark accepted' }
+        : { title: 'Mark as rejected?', placeholder: 'Reason (optional), e.g. price too high', confirmLabel: 'Mark rejected', danger: true });
       if (answer === null) return;
       note = answer.trim();
     }
@@ -229,12 +230,12 @@ export default function Quotations() {
       });
     } catch (err) {
       console.error("Error updating status:", err);
-      alert("Failed to update status.");
+      notify.error("Failed to update status.");
     }
   };
 
   const deleteQuotation = async (q: Quotation) => {
-    if (window.confirm(`Are you sure you want to delete quotation "${q.number}"?`)) {
+    if (await askConfirm(`Are you sure you want to delete quotation "${q.number}"?`)) {
       try {
         if (db) {
           const qRef = doc(db, 'quotations', q.id);
@@ -303,7 +304,7 @@ export default function Quotations() {
         }
       } catch (err: any) {
         console.error("Error deleting quotation", err);
-        alert("Failed to delete quotation: " + (err?.message || "Unknown error"));
+        notify.error("Failed to delete quotation: " + (err?.message || "Unknown error"));
       }
     }
   };
@@ -377,7 +378,7 @@ export default function Quotations() {
     });
 
     if (filteredQuotations.length === 0) {
-      alert("No data found for the selected period.");
+      notify.error("No data found for the selected period.");
       return;
     }
 

@@ -39,6 +39,7 @@ import {
   type TeamAssignee,
 } from '../../services/leadAssignmentService';
 import { getLeadOwnerId } from '../../utils/leadVisibility';
+import { askConfirm } from '../../lib/askConfirm';
 
 interface LeadAssignmentManagerProps {
   /** Optional leads array so Admin can split currently unassigned leads in one click */
@@ -308,7 +309,7 @@ export function LeadAssignmentManager({ leads = [], onClose }: LeadAssignmentMan
       return;
     }
 
-    const confirmed = window.confirm(
+    const confirmed = await askConfirm(
       `Re-split ALL ${leads.length} existing leads across your active team members now?\n\nThis will reassign every existing lead according to your split mode (${draft.splitMode}) and routing rules.`
     );
     if (!confirmed) return;

@@ -61,6 +61,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { fetchScopedLeads, isLeadAssignedToUser } from '../../utils/leadVisibility';
 import { calculateDeadlineInfo, generateClientSpecificReplies } from '../../utils/whatsappSuggestedReplies';
 import toast from 'react-hot-toast';
+import { notify } from '../../lib/notify';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface MessageItem {
@@ -560,7 +561,7 @@ export function WhatsAppLiveChat() {
       setShowSimulator(false);
       setSimText('');
     } catch (err: any) {
-      alert('Simulation error: ' + err.message);
+      notify.error('Simulation error: ' + err.message);
     } finally {
       setSimulating(false);
     }

@@ -15,6 +15,8 @@ import ExportReportModal from '../components/Shared/ExportReportModal';
 import FilterBar from '../components/Shared/filters/FilterBar';
 import { BILL_SORT_OPTIONS, getBillDate, norm, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
 import { PAYMENT_FIELD, applyBillFilters, balanceOf, createdAtOf, formatINR, matchesPayment, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 const INVOICE_STATUS_FIELD: FilterField = {
   type: 'select',
@@ -142,7 +144,7 @@ export default function Invoices() {
   };
 
   const deleteInvoice = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this invoice?")) {
+    if (await askConfirm("Are you sure you want to delete this invoice?")) {
       try {
         const invRef = doc(db, 'invoices', id);
         const invSnap = await getDoc(invRef);
@@ -177,7 +179,7 @@ export default function Invoices() {
         }
       } catch (err: any) {
         console.error("Error deleting invoice", err);
-        alert(`Failed to delete invoice: ${err.message || "Unknown Error"}`);
+        notify.error(`Failed to delete invoice: ${err.message || "Unknown Error"}`);
       }
     }
   };
@@ -209,7 +211,7 @@ export default function Invoices() {
     });
 
     if (filteredInvoices.length === 0) {
-      alert("No data found for the selected period.");
+      notify.error("No data found for the selected period.");
       return;
     }
 

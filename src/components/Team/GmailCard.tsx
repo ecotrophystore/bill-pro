@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { db } from '../../lib/firebase';
 import { Card, PrimaryButton, QuietButton } from '../CRM/LeadWorkTabs';
 import { disconnectGmail, startGmailConnect } from '../../services/gmailService';
+import { askConfirm } from '../../lib/askConfirm';
 
 const RESULT: Record<string, [string, 'ok' | 'err']> = {
   connected: ['Gmail connected. Emails you send from Bill Pro now go from your Gmail.', 'ok'],
@@ -42,7 +43,7 @@ export const GmailCard: React.FC<{ uid: string }> = ({ uid }) => {
   };
 
   const disconnect = async () => {
-    if (!window.confirm('Disconnect your Gmail? Bill Pro will stop sending emails from it.')) return;
+    if (!await askConfirm('Disconnect your Gmail? Bill Pro will stop sending emails from it.')) return;
     setBusy(true);
     try { await disconnectGmail(); toast.success('Gmail disconnected'); } finally { setBusy(false); }
   };

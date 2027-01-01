@@ -25,6 +25,7 @@ import {
   DEFAULT_FOLLOWUP_CONFIG
 } from '../../services/whatsappFollowupAutomationService';
 import type { Lead } from '../../types';
+import { askConfirm } from '../../lib/askConfirm';
 
 interface FollowupAutomationModalProps {
   isOpen: boolean;
@@ -101,7 +102,7 @@ export function FollowupAutomationModal({ isOpen, onClose }: FollowupAutomationM
   };
 
   const handleRunNow = async () => {
-    const confirmRun = window.confirm(
+    const confirmRun = await askConfirm(
       `Send "${formatFollowupMessage(templateInput, followupLeads[0] || { name: 'Customer' } as any)}" now to all ${
         followupLeads.length
       } leads currently in the Follow-up stage?`

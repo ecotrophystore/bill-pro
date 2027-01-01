@@ -58,7 +58,6 @@ import {
   triggerDesktopAction,
   type DesktopAppStatus
 } from '../../services/desktopControlService';
-import { Toaster } from 'react-hot-toast';
 import { preloadRoute } from '../../utils/routePreloader';
 import { canAccessRoute, ROLE_META, normalizeRole } from '../../config/roleAccess';
 
@@ -936,7 +935,6 @@ export function AppLayout() {
       </nav>
 
       <WhatsAppLeadApprovalModal />
-      <Toaster position="top-right" />
     </div>
   );
 }

@@ -58,6 +58,7 @@ import {
   saveReconciliationSettings,
   dispatchMonthlyReportEmail
 } from '../services/reconciliationService';
+import { askConfirm } from '../lib/askConfirm';
 
 const MONTHS = [
   { value: 1, label: 'January' },
@@ -515,7 +516,7 @@ export default function Reconciliation() {
 
   const handleBulkDeleteTx = async () => {
     if (!db || selectedTxIds.length === 0) return;
-    if (!window.confirm(`Delete ${selectedTxIds.length} selected bank transaction(s)?`)) return;
+    if (!await askConfirm(`Delete ${selectedTxIds.length} selected bank transaction(s)?`)) return;
     try {
       await Promise.all(selectedTxIds.map((id) => deleteDoc(doc(db, 'transactions', id))));
       setSelectedTxIds([]);

@@ -22,6 +22,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import type { Lead, ProductionBatchStage, ProductionProgressLog } from '../../types';
 import toast from 'react-hot-toast';
 import { stepsForLead } from '../../utils/productionSteps';
+import { askConfirm } from '../../lib/askConfirm';
 
 interface ProductionProgressModalProps {
   isOpen: boolean;
@@ -285,7 +286,7 @@ export function ProductionProgressModal({
       return;
     }
 
-    if (!window.confirm(`Are you sure you want to remove "${stageName}" from this order's workflow?`)) {
+    if (!await askConfirm(`Are you sure you want to remove "${stageName}" from this order's workflow?`)) {
       return;
     }
 

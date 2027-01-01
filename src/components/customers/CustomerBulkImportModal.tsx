@@ -29,6 +29,7 @@ import type {
   ImportResult,
   ParsedFile,
 } from '../../types/customerImport';
+import { notify } from '../../lib/notify';
 
 interface Props {
   existingCustomers: Customer[];
@@ -138,7 +139,7 @@ export default function CustomerBulkImportModal({
       setStep(5);
     } catch (err) {
       console.error('Import failed:', err);
-      alert('Import failed. Please try again.');
+      notify.error('Import failed. Please try again.');
     } finally {
       setIsImporting(false);
       setImportProgress(null);

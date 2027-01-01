@@ -3,6 +3,7 @@ import { collection, query, orderBy, onSnapshot, doc, getDoc, updateDoc, addDoc,
 import { Bot, CheckCircle2, AlertTriangle, XCircle, Send, Loader2, Sparkles, MessageSquare, Filter, RefreshCw, Eye, ThumbsUp, ShieldCheck, User, Phone, DollarSign, Calendar, MapPin, Package } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { processInboundWhatsAppMessage } from '../../lib/whatsappInboundProcessor';
+import { notify } from '../../lib/notify';
 
 const PERMANENT_TOKEN = "EAAP5CXj9PZA0BSZArJ0rvk8MMj0L90vBkzBNs6lhFeYwCEFv4ko0dj49kmqxRKwTZBsWhO18Ecsk4ZCQ4V6xLJtZCD2h2NAb3U9eakgQZCYELZAkQqPY300LngHx9DmeoOE3WBGTtASRr5XfjfBp1x0vmjKS6sf8dsKdDGIOvbtTM2QZBccvuBxS6hZCdg5QmhAZDZD";
 const PHONE_NUMBER_ID = "1263075550230396";
@@ -69,7 +70,7 @@ export function WhatsAppAiInbox() {
       setSimulating(false);
     } catch (err: any) {
       console.error('Simulation error:', err);
-      alert('Failed to process message: ' + err.message);
+      notify.error('Failed to process message: ' + err.message);
       setSimulating(false);
     }
   };

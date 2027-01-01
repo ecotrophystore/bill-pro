@@ -14,6 +14,8 @@ import { useSettings } from '../contexts/SettingsContext';
 import { getNextProposedNumber } from '../utils/numberGenerator';
 import PaymentModal from '../components/Billing/PaymentModal';
 import { recordReceipt } from '../services/receiptService';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 
 const exactRound = (num: number) => Math.round(num * 100) / 100;
@@ -349,7 +351,7 @@ export default function CreateQuotation() {
       navigate('/quotations');
     } catch (error: any) {
       console.error("[QUOTATION] Draft Creation Failed", error);
-      alert("Auto-creation of quotation draft failed: " + (error.message || String(error)));
+      notify.error("Auto-creation of quotation draft failed: " + (error.message || String(error)));
     }
   };
 
@@ -505,7 +507,7 @@ export default function CreateQuotation() {
       });
     } catch (err: any) {
       console.error('Advance receipt failed:', err);
-      alert(`Quotation saved, but the advance could not be recorded as money received (${err?.message || 'error'}). Use "Record advance" on the Quotations list.`);
+      notify.error(`Quotation saved, but the advance could not be recorded as money received (${err?.message || 'error'}). Use "Record advance" on the Quotations list.`);
     }
   };
 
@@ -536,8 +538,8 @@ export default function CreateQuotation() {
   };
 
   /** After a new quotation is saved, offer to send it on WhatsApp straight away (no download/upload). */
-  const finishAfterCreate = (newQuotationId?: string) => {
-    if (newQuotationId && window.confirm('Quotation saved. Send it to the customer on WhatsApp now?')) {
+  const finishAfterCreate = async (newQuotationId?: string) => {
+    if (newQuotationId && await askConfirm('Quotation saved. Send it to the customer on WhatsApp now?')) {
       navigate(`/quotations?send=${encodeURIComponent(newQuotationId)}${leadId ? `&lead=${encodeURIComponent(leadId)}` : ''}`);
       return;
     }
@@ -546,11 +548,11 @@ export default function CreateQuotation() {
 
   const handleSave = async (status: 'draft' | 'convert_requested' = 'draft', asNewVersion: boolean = false) => {
     if (!auth?.currentUser) {
-      alert("Please make sure you are logged in.");
+      notify.error("Please make sure you are logged in.");
       return;
     }
     if (!selectedCustomerId && !selectedCustomerName.trim()) {
-      alert("Please enter the customer's name.");
+      notify.error("Please enter the customer's name.");
       return;
     }
     // A customer typed in (or coming from a lead) is added to the Customer Library automatically.
@@ -566,7 +568,7 @@ export default function CreateQuotation() {
         if (resolved.created) setCustomers(prev => [...prev, resolved.customer]);
       } catch (custErr) {
         console.error('Could not add the customer to the library', custErr);
-        alert("Couldn't add this customer to the Customer Library. Please try again.");
+        notify.error("Couldn't add this customer to the Customer Library. Please try again.");
         return;
       }
     }
@@ -580,7 +582,7 @@ export default function CreateQuotation() {
         ? `Create and save as new Version ${targetVersionNum}?`
         : `Are you sure you want to update Version ${targetVersionNum}?`;
 
-      const confirm = window.confirm(confirmMsg);
+      const confirm = await askConfirm(confirmMsg);
       if (!confirm) return;
       setIsSaving(true);
 
@@ -665,7 +667,7 @@ export default function CreateQuotation() {
         navigate('/quotations');
       } catch (error) {
         console.error("Error updating quotation:", error);
-        alert("Failed to update quotation.");
+        notify.error("Failed to update quotation.");
       } finally {
         setIsSaving(false);
       }
@@ -731,7 +733,7 @@ export default function CreateQuotation() {
       const created = await createQuotationFn({ quotationData });
       const newQuotationId = (created.data as { quotationId?: string } | null)?.quotationId;
       await recordTypedAdvance(newQuotationId, { id: billCustomerId, name: billCustomerName });
-      finishAfterCreate(newQuotationId);
+      void finishAfterCreate(newQuotationId);
     } catch (error) {
       console.warn("Cloud function failed, attempting client-side save fallback:", error);
       try {
@@ -766,10 +768,10 @@ export default function CreateQuotation() {
         const { clientCreateQuotation } = await import('../utils/clientBillingCreator');
         const created = await clientCreateQuotation(quotationData);
         await recordTypedAdvance(created?.quotationId, { id: billCustomerId, name: billCustomerName });
-        finishAfterCreate(created?.quotationId);
+        void finishAfterCreate(created?.quotationId);
       } catch (clientError) {
         console.error("Client-side fallback also failed:", clientError);
-        alert("Failed to save quotation. Connection or Permission issue.");
+        notify.error("Failed to save quotation. Connection or Permission issue.");
       }
     } finally {
       setIsSaving(false);

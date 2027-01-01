@@ -45,6 +45,8 @@ import {
   toggleNoteChecklistItem,
 } from '../../services/leadNoteService';
 import { generateGoogleCalendarUrl, downloadIcsFile } from '../../services/calendarExportService';
+import { notify } from '../../lib/notify';
+import { askConfirm } from '../../lib/askConfirm';
 
 interface LeadNotesDrawerProps {
   isOpen: boolean;
@@ -365,7 +367,7 @@ export function LeadNotesDrawer({ isOpen, lead, stageName, onClose, onNoteAdded 
       onNoteAdded?.();
     } catch (err: any) {
       console.error('Failed to create note:', err);
-      alert('Error creating note: ' + (err?.message || 'Unknown error'));
+      notify.error('Error creating note: ' + (err?.message || 'Unknown error'));
     } finally {
       setSubmitting(false);
     }
@@ -918,8 +920,8 @@ export function LeadNotesDrawer({ isOpen, lead, stageName, onClose, onNoteAdded 
 
                           <button
                             type="button"
-                            onClick={() => {
-                              if (confirm('Delete this note?')) {
+                            onClick={async () => {
+                              if (await askConfirm('Delete this note?')) {
                                 deleteLeadNote(n.id, lead.id);
                               }
                             }}

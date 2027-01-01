@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { X, Check, RotateCw, Maximize2, Crop as CropIcon, Image as ImageIcon } from 'lucide-react';
+import { notify } from '../lib/notify';
 
 export interface ImageCropperModalProps {
   isOpen: boolean;
@@ -172,7 +173,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
       }
     } catch (e: any) {
       console.error(e);
-      alert('Error cropping image: ' + (e.message || JSON.stringify(e)));
+      notify.error('Error cropping image: ' + (e.message || JSON.stringify(e)));
     } finally {
       setIsProcessing(false);
     }

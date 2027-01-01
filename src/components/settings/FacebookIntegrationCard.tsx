@@ -3,6 +3,7 @@ import { RefreshCw, Save, Loader2, CheckCircle, AlertCircle, ChevronDown, Extern
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../lib/firebase';
 import clsx from 'clsx';
+import { askConfirm } from '../../lib/askConfirm';
 
 export type FbStatus =
   | 'not_configured' | 'configured' | 'fetching' | 'testing'
@@ -153,7 +154,7 @@ export function FacebookIntegrationCard({ isAdmin, facebookTokenConfigured, init
     }
   }
   async function handleUnsubscribeLeadAds() {
-    if (!confirm('Unsubscribe Facebook Lead Ads? New leads will stop arriving.')) return;
+    if (!await askConfirm('Unsubscribe Facebook Lead Ads? New leads will stop arriving.')) return;
     const res = await call('unsubscribeFacebookLeadAds');
     if (res?.success) { setStatus(s => ({ ...s, facebookLeadAdsSubscribed: false })); showToast('ok', 'Unsubscribed Lead Ads.'); onRefresh(); }
   }
@@ -162,7 +163,7 @@ export function FacebookIntegrationCard({ isAdmin, facebookTokenConfigured, init
     if (res?.success) { setStatus(s => ({ ...s, facebookMessagesSubscribed: true })); showToast('ok', 'Facebook Page Messages subscribed.'); onRefresh(); }
   }
   async function handleUnsubscribeMessages() {
-    if (!confirm('Unsubscribe Facebook Page Messages?')) return;
+    if (!await askConfirm('Unsubscribe Facebook Page Messages?')) return;
     const res = await call('unsubscribeFacebookPageMessages');
     if (res?.success) { setStatus(s => ({ ...s, facebookMessagesSubscribed: false })); showToast('ok', 'Unsubscribed.'); onRefresh(); }
   }
@@ -320,7 +321,7 @@ export function FacebookIntegrationCard({ isAdmin, facebookTokenConfigured, init
 
           <button
             disabled={status.facebookConnectionStatus === 'not_configured' || !!busy}
-            onClick={() => { if (confirm('Disconnect Facebook? Config will be cleared.')) showToast('err', 'Manual disconnect: clear facebookPageId from Firestore console.'); }}
+            onClick={async () => { if (await askConfirm('Disconnect Facebook? Config will be cleared.')) showToast('err', 'Manual disconnect: clear facebookPageId from Firestore console.'); }}
             className="neo-btn text-xs py-1.5 px-3 text-error border-error/20 hover:bg-error/5 ml-auto flex items-center gap-1">
             <Unplug size={12} /> Disconnect
           </button>

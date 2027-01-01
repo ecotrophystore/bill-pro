@@ -9,6 +9,8 @@ import { AppLayout } from './components/Layout/AppLayout';
 import { VoiceAssistantButton } from './components/AI/VoiceAssistantButton';
 import { VoiceAssistantPanel } from './components/AI/VoiceAssistantPanel';
 import { getDefaultRouteForRole } from './config/roleAccess';
+import { Toaster } from 'react-hot-toast';
+import { ConfirmHost } from './components/ui/ConfirmHost';
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 
@@ -109,6 +111,8 @@ export default function App() {
         <ReminderAlarmProvider>
           <BrowserRouter>
             <AiProvider>
+              <Toaster position="top-center" toastOptions={{ style: { maxWidth: 420 } }} />
+              <ConfirmHost />
               <Suspense fallback={<RouteFallback />}>
               <Routes>
               <Route path="/login" element={<Login />} />

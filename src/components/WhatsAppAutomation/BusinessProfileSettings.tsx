@@ -3,6 +3,7 @@ import { X, Camera, Store, MapPin, Mail, Globe, Info, Save, Loader2, Edit2 } fro
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../../lib/firebase';
+import { notify } from '../../lib/notify';
 
 interface BusinessProfileSettingsProps {
   onClose: () => void;
@@ -65,7 +66,7 @@ export function BusinessProfileSettings({ onClose }: BusinessProfileSettingsProp
       setEditMode(false);
     } catch (err: any) {
       console.error('Error saving profile', err);
-      alert(`Failed to sync profile to Meta: ${err.message || 'Unknown error'}`);
+      notify.error(`Failed to sync profile to Meta: ${err.message || 'Unknown error'}`);
     } finally {
       setSaving(false);
     }

@@ -4,6 +4,8 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import type { ChatLabelDef } from '../../constants/chatLabels';
 import { LABEL_COLORS } from '../../constants/chatLabels';
+import { notify } from '../../lib/notify';
+import { askConfirm } from '../../lib/askConfirm';
 
 interface ManageLabelsModalProps {
   onClose: () => void;
@@ -37,14 +39,14 @@ export function ManageLabelsModal({ onClose, labels }: ManageLabelsModalProps) {
       setFormData({ text: '', colorClass: LABEL_COLORS[0].class });
     } catch (err: any) {
       console.error('Failed to save label:', err);
-      alert('Error saving label: ' + err.message);
+      notify.error('Error saving label: ' + err.message);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!db || !window.confirm('Are you sure you want to delete this label? It will be removed from all chats.')) return;
+    if (!db || !await askConfirm('Are you sure you want to delete this label? It will be removed from all chats.')) return;
     setSaving(true);
     try {
       const docRef = doc(db, 'settings', 'chat_labels');

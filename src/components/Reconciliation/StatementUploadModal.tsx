@@ -6,6 +6,7 @@ import { db, auth } from '../../lib/firebase';
 import { collection, addDoc, getDocs, query, where, Timestamp, writeBatch, doc } from 'firebase/firestore';
 import { extractDataFromDocument, getApiKey, setApiKey } from '../../services/ai';
 import { parseAnyDate, toMonthKey } from '../../utils/reconciliationEngine';
+import { notify } from '../../lib/notify';
 
 export interface StatementUploadResult {
   statementLogId: string;
@@ -604,13 +605,13 @@ export default function StatementUploadModal({
                 type="button"
                 onClick={() => {
                   if (!apiKeyInput.trim()) {
-                    alert('Please enter a valid Gemini API key.');
+                    notify.error('Please enter a valid Gemini API key.');
                     return;
                   }
                   setApiKey(apiKeyInput.trim());
                   setShowApiKeyModal(false);
                   setError(null);
-                  alert('Gemini API key saved! Please click "Upload & Process" again.');
+                  notify.error('Gemini API key saved! Please click "Upload & Process" again.');
                 }}
                 className="neo-btn-primary flex items-center gap-2 text-xs py-2 px-5 font-bold shadow-md"
               >

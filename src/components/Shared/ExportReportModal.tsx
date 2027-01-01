@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
+import { notify } from '../../lib/notify';
 
 interface ExportReportModalProps {
   isOpen: boolean;
@@ -20,7 +21,7 @@ export default function ExportReportModal({ isOpen, onClose, onExport }: ExportR
   const handleExport = () => {
     if (dateType === 'custom') {
       if (!startDate || !endDate) {
-        alert("Please select both start and end dates.");
+        notify.error("Please select both start and end dates.");
         return;
       }
       onExport({
@@ -31,7 +32,7 @@ export default function ExportReportModal({ isOpen, onClose, onExport }: ExportR
       });
     } else if (dateType === 'specific_month') {
       if (!selectedMonth) {
-        alert("Please select a month.");
+        notify.error("Please select a month.");
         return;
       }
       const [year, month] = selectedMonth.split('-');

@@ -1,4 +1,5 @@
 import { db, storage } from '../lib/firebase';
+import { askText } from '../lib/askConfirm';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { doc, getDoc, addDoc, collection, serverTimestamp, query, where, getDocs } from 'firebase/firestore';
 
@@ -13,7 +14,7 @@ export const uploadDocumentForWhatsApp = async (
   }
   
   if (!phone) {
-    phone = window.prompt("Customer phone number is missing. Please enter a valid 10-digit WhatsApp number (e.g. 9876543210):") || '';
+    phone = (await askText({ title: "This customer has no phone number", body: 'Enter their 10-digit WhatsApp number to send the document.', placeholder: '9876543210', required: true, confirmLabel: 'Use this number' })) || '';
   }
   
   const cleanPhone = phone.replace(/\D/g, '');

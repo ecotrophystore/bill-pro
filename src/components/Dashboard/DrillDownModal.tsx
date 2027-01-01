@@ -33,6 +33,8 @@ import {
   getExpenseDate,
   isOpenLead
 } from '../../utils/dashboardMetrics';
+import { notify } from '../../lib/notify';
+import { askConfirm } from '../../lib/askConfirm';
 
 interface UnifiedSalesRecord {
   id: string;
@@ -847,16 +849,16 @@ export const DrillDownModal: React.FC<DrillDownModalProps> = ({
                             <button
                               type="button"
                               onClick={async () => {
-                                if (!window.confirm(`Delete purchase record for ${doc.vendorName} (₹${doc.grand_total})?`)) return;
+                                if (!await askConfirm(`Delete purchase record for ${doc.vendorName} (₹${doc.grand_total})?`)) return;
                                 try {
                                   const { doc: firestoreDoc, deleteDoc: firestoreDelete } = await import('firebase/firestore');
                                   const { db } = await import('../../lib/firebase');
                                   if (!db) return;
                                   await firestoreDelete(firestoreDoc(db, 'purchases', doc.id));
-                                  alert("Purchase record deleted.");
+                                  notify.success("Purchase record deleted.");
                                   onClose();
                                 } catch (e: any) {
-                                  alert("Failed to delete purchase: " + e.message);
+                                  notify.error("Failed to delete purchase: " + e.message);
                                 }
                               }}
                               className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 transition-colors"

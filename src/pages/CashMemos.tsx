@@ -15,6 +15,8 @@ import ExportReportModal from '../components/Shared/ExportReportModal';
 import FilterBar from '../components/Shared/filters/FilterBar';
 import { BILL_SORT_OPTIONS, getBillDate, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
 import { PAYMENT_FIELD, applyBillFilters, balanceOf, createdAtOf, formatINR, matchesPayment, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 const CUSTOMER_KIND_FIELD: FilterField = {
   type: 'select',
@@ -142,7 +144,7 @@ export default function CashMemos() {
   }, [customers]);
 
   const deleteCashMemo = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this cash memo?")) {
+    if (await askConfirm("Are you sure you want to delete this cash memo?")) {
       try {
         const memoRef = doc(db, 'cash_memos', id);
         const memoSnap = await getDoc(memoRef);
@@ -179,7 +181,7 @@ export default function CashMemos() {
         }
       } catch (err: any) {
         console.error("Error deleting cash memo", err);
-        alert(`Failed to delete cash memo: ${err?.message || "Unknown error"}`);
+        notify.error(`Failed to delete cash memo: ${err?.message || "Unknown error"}`);
       }
     }
   };
@@ -221,7 +223,7 @@ export default function CashMemos() {
     });
 
     if (filteredMemos.length === 0) {
-      alert("No data found for the selected period.");
+      notify.error("No data found for the selected period.");
       return;
     }
 
@@ -394,7 +396,7 @@ export default function CashMemos() {
                           });
                         } catch (err) {
                           console.error("Failed to update status:", err);
-                          alert("Failed to update payment status.");
+                          notify.error("Failed to update payment status.");
                         }
                       }}
                       className={`px-2 py-1 rounded-full text-xs font-semibold cursor-pointer border-none focus:ring-2 focus:ring-primary bg-transparent ${
@@ -460,7 +462,7 @@ export default function CashMemos() {
                             ...memoStatusMoney(memo, newStatus),
                           });
                         } catch (err) {
-                          alert("Failed to update payment status.");
+                          notify.error("Failed to update payment status.");
                         }
                       }}
                       className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider cursor-pointer border-none bg-transparent ${

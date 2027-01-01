@@ -12,6 +12,8 @@ import { UnitSelector } from '../components/Billing/UnitSelector';
 import SpeechInput from '../components/Shared/SpeechInput';
 import { useSettings } from '../contexts/SettingsContext';
 import { getNextProposedNumber } from '../utils/numberGenerator';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 
 const exactRound = (num: number) => Math.round(num * 100) / 100;
@@ -226,11 +228,11 @@ export default function CreateInvoice() {
 
   const handleGenerateInvoice = async () => {
     if (!auth?.currentUser || !functions) {
-      alert("Please make sure you are logged in.");
+      notify.error("Please make sure you are logged in.");
       return;
     }
     if (!selectedCustomerId && !selectedCustomerName.trim()) {
-      alert("Please enter the customer's name.");
+      notify.error("Please enter the customer's name.");
       return;
     }
     // A customer typed in (or coming from a lead) is added to the Customer Library automatically.
@@ -246,18 +248,18 @@ export default function CreateInvoice() {
         if (resolved.created) setCustomers(prev => [...prev, resolved.customer]);
       } catch (custErr) {
         console.error('Could not add the customer to the library', custErr);
-        alert("Couldn't add this customer to the Customer Library. Please try again.");
+        notify.error("Couldn't add this customer to the Customer Library. Please try again.");
         return;
       }
     }
 
     if (!documentNumber.trim()) {
-      alert("Invoice Number is required.");
+      notify.error("Invoice Number is required.");
       return;
     }
 
     if (!invoiceDate.trim()) {
-      alert("Invoice Date is required.");
+      notify.error("Invoice Date is required.");
       return;
     }
 
@@ -268,7 +270,7 @@ export default function CreateInvoice() {
       const snap = await getDocs(q);
       const isDuplicate = snap.docs.some(d => d.id !== id);
       if (isDuplicate) {
-        alert("An invoice with this number already exists. Please use a different Invoice Number.");
+        notify.error("An invoice with this number already exists. Please use a different Invoice Number.");
         setIsSaving(false);
         return;
       }
@@ -283,7 +285,7 @@ export default function CreateInvoice() {
     }));
 
     if (id) {
-      const confirm = window.confirm("Are you sure you want to update this invoice?");
+      const confirm = await askConfirm("Are you sure you want to update this invoice?");
       if (!confirm) return;
       setIsSaving(true);
       try {
@@ -314,14 +316,14 @@ export default function CreateInvoice() {
         navigate('/invoices');
       } catch (error) {
         console.error("Error updating invoice:", error);
-        alert("Failed to update invoice.");
+        notify.error("Failed to update invoice.");
       } finally {
         setIsSaving(false);
       }
       return;
     }
 
-    const confirm = window.confirm("Rule #2: Invoices are PERMANENTLY LOCKED upon creation. Proceed?");
+    const confirm = await askConfirm("Rule #2: Invoices are PERMANENTLY LOCKED upon creation. Proceed?");
     if (!confirm) return;
 
     setIsSaving(true);
@@ -372,7 +374,7 @@ export default function CreateInvoice() {
         navigate('/invoices');
       } catch (clientError) {
         console.error("Client-side fallback also failed:", clientError);
-        alert("Failed to create invoice. Connection or Permission issue.");
+        notify.error("Failed to create invoice. Connection or Permission issue.");
       }
     } finally {
       setIsSaving(false);

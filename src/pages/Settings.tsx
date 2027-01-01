@@ -35,6 +35,8 @@ import { db } from '../lib/firebase';
 import { doc, getDoc, setDoc, serverTimestamp, collection, getDocs, limit, query } from 'firebase/firestore';
 import React, { lazy, Suspense } from 'react';
 import { getDocumentPreview, getFinancialYearInfo, syncExistingDocumentNumbers } from '../utils/numberGenerator';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 const MetaIntegrationPanel = lazy(() => import('../components/settings/MetaIntegrationPanel'));
 const PipelineSettingsTab = lazy(() => import('../components/settings/PipelineSettingsTab'));
@@ -132,17 +134,17 @@ export default function Settings() {
           updatedAt: serverTimestamp()
         }, { merge: true });
       }
-      alert('Settings saved successfully!');
+      notify.success('Settings saved successfully!');
     } catch (err) {
       console.error(err);
-      alert('Failed to save settings.');
+      notify.error('Failed to save settings.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleSyncExistingDocs = async () => {
-    const confirm = window.confirm(
+    const confirm = await askConfirm(
       "Apply current numbering format to all existing documents in database?\n\nThis will reformat existing Quotations, Proformas, Invoices, and Cash Memos to match your configured prefixes, format style, and manual year (e.g. QTN/25-26/0001, PI/25-26/0001, ECO/25-26/0001)."
     );
     if (!confirm) return;
@@ -161,10 +163,10 @@ export default function Settings() {
       }
 
       const { updatedCount, details } = await syncExistingDocumentNumbers(localSettings);
-      alert(`Success! Updated ${updatedCount} existing document(s) to match your configured numbering format.`);
+      notify.success(`Success! Updated ${updatedCount} existing document(s) to match your configured numbering format.`);
     } catch (err: any) {
       console.error('Error syncing existing documents:', err);
-      alert(`Error updating documents: ${err?.message || 'Unknown error'}`);
+      notify.error(`Error updating documents: ${err?.message || 'Unknown error'}`);
     } finally {
       setSyncingDocs(false);
     }
@@ -182,7 +184,7 @@ export default function Settings() {
   };
 
   const handlePurgeCache = async () => {
-    const confirm = window.confirm(
+    const confirm = await askConfirm(
       "Purge temporary browser cache and session draft data?\n\nThis will clear cached OCR previews, temporary table states, and refresh application storage without affecting your saved database documents."
     );
     if (!confirm) return;

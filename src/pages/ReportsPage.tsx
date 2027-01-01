@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import { getExpenseAmount, getExpenseDate } from '../utils/dashboardMetrics';
 import autoTable from 'jspdf-autotable';
+import { notify } from '../lib/notify';
 
 export default function ReportsPage() {
   const [reportType, setReportType] = useState<'financial' | 'gst' | 'audit'>('financial');
@@ -140,7 +141,7 @@ export default function ReportsPage() {
       XLSX.writeFile(wb, "Monthly_GSTR-1.xlsx");
     } catch (error) {
       console.error('Error generating GSTR-1', error);
-      alert('Failed to generate GSTR-1');
+      notify.error('Failed to generate GSTR-1');
     }
   };
 

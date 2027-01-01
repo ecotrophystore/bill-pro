@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { askText } from '../lib/askConfirm';
 import { Plus, Loader2, Link2, Trash2, X, AlertCircle, Wallet } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { collection, getDocs, onSnapshot } from 'firebase/firestore';
@@ -17,6 +18,7 @@ import {
   type ReceiptDocType,
 } from '../utils/receipts';
 import { applyReceipt, recordReceipt, remainingFor, voidReceipt } from '../services/receiptService';
+import { notify } from '../lib/notify';
 
 type BillType = Exclude<ReceiptDocType, 'none'>;
 
@@ -138,13 +140,13 @@ export default function PaymentsReceived() {
   }, [rows]);
 
   const handleVoid = async (r: Receipt) => {
-    const reason = window.prompt(`Void ${formatINR(r.amount)} received on ${showDate(r)}? Enter a reason:`);
+    const reason = await askText({ title: `Void ${formatINR(r.amount)} received on ${showDate(r)}?`, body: 'The payment stays on record, marked void.', placeholder: 'Reason', required: true, danger: true, confirmLabel: 'Void payment' });
     if (!reason) return;
     setBusyId(r.id);
     try {
       await voidReceipt(r, reason);
     } catch (err: any) {
-      alert(err?.message || 'Could not void.');
+      notify.error(err?.message || 'Could not void.');
     } finally {
       setBusyId(null);
     }

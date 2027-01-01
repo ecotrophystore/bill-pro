@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { askText } from '../../lib/askConfirm';
 import { X, Plus, Trash2, Loader2, AlertCircle, ArrowDownLeft } from 'lucide-react';
 import { getDocAmount } from '../../utils/dashboardMetrics';
 import { PAYMENT_METHODS, RECEIPT_DOC_LABELS, type Receipt } from '../../utils/receipts';
@@ -95,7 +96,7 @@ export default function PaymentModal({ isOpen, onClose, document, documentType, 
   };
 
   const handleVoid = async (r: Receipt) => {
-    const reason = window.prompt(`Void ${inr(r.amount)} received on ${r.dateStr}? Enter a reason:`);
+    const reason = await askText({ title: `Void ${inr(r.amount)} received on ${r.dateStr}?`, body: 'The payment stays on record, marked void.', placeholder: 'Reason', required: true, danger: true, confirmLabel: 'Void payment' });
     if (!reason) return;
     setIsSubmitting(true);
     try {

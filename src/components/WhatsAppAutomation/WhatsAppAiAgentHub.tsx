@@ -77,6 +77,8 @@ import {
   formatPresenceSubtitle,
   getDateDividerLabel
 } from './WhatsAppWebComponents';
+import { notify } from '../../lib/notify';
+import { askConfirm } from '../../lib/askConfirm';
 
 const QUICK_EMOJIS = ['👋', '👍', '🙏', '✅', '🏆', '🎉', '📄', '📦', '✨', '📞', '💼', '😊'];
 
@@ -625,14 +627,14 @@ export function WhatsAppAiAgentHub() {
       setNewAccountLabel('');
       setSelectedThread(null);
     } else {
-      alert(res.error || 'Could not start a new WhatsApp Web tab. Check backend service.');
+      notify.error(res.error || 'Could not start a new WhatsApp Web tab. Check backend service.');
     }
   };
 
   const handleRescanSession = async (sessionId: string) => {
     const target = sessions.find((s) => s.id === sessionId);
     if (target?.status === 'connected') {
-      const confirmed = window.confirm(
+      const confirmed = await askConfirm(
         `Re-link "${target.label || 'WhatsApp Account'}" via QR code?\n\nScanning a fresh QR code lets WhatsApp sync older phone chat history into EcoBill.`
       );
       if (!confirmed) return;
@@ -646,7 +648,7 @@ export function WhatsAppAiAgentHub() {
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? res.session! : s)));
       setSelectedThread(null);
     } else {
-      alert(res.error || 'Could not start QR re-scan.');
+      notify.error(res.error || 'Could not start QR re-scan.');
     }
   };
 
@@ -656,7 +658,7 @@ export function WhatsAppAiAgentHub() {
         ? activeSession
         : sessions.find((s) => s.status === 'connected');
     if (!targetSession) {
-      alert('Please connect at least one WhatsApp account first.');
+      notify.error('Please connect at least one WhatsApp account first.');
       return;
     }
 
@@ -665,7 +667,7 @@ export function WhatsAppAiAgentHub() {
       : newChatPhone.replace(/[^0-9]/g, '');
 
     if (!digits || digits.length < 7) {
-      alert('Enter a valid phone number with country code (or 10-digit Indian number).');
+      notify.error('Enter a valid phone number with country code (or 10-digit Indian number).');
       return;
     }
 
@@ -701,7 +703,7 @@ export function WhatsAppAiAgentHub() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 14 * 1024 * 1024) {
-      alert('Please choose a file smaller than 14 MB.');
+      notify.error('Please choose a file smaller than 14 MB.');
       return;
     }
 
@@ -760,7 +762,7 @@ export function WhatsAppAiAgentHub() {
         return [...prev, addedMsg];
       });
     } else {
-      alert(`Failed to send message: ${result.error}`);
+      notify.error(`Failed to send message: ${result.error}`);
     }
   };
 
@@ -897,7 +899,7 @@ export function WhatsAppAiAgentHub() {
       setTimeout(() => setSaveLeadSuccess(false), 2500);
     } catch (e) {
       console.error('Error saving lead to CRM:', e);
-      alert('Could not save lead to CRM. Please check database permissions.');
+      notify.error('Could not save lead to CRM. Please check database permissions.');
     }
   };
 

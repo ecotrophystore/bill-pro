@@ -1,6 +1,7 @@
 // Attendance: everyone checks in and out here (selfie + location) and asks
 // for leave. Managers approve their team's leave and outside check-ins; HR
 // sees everyone, exports the month to Excel and sets office places and times.
+import { askText } from '../lib/askConfirm';
 import React, { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query, where, limit } from 'firebase/firestore';
 import { getDownloadURL, ref } from 'firebase/storage';
@@ -247,7 +248,7 @@ function TeamAttendance({ me, isHR, settings }: { me: User & { id: string }; isH
                   <p className="text-sm font-semibold text-ink">{l.name} · <span className="capitalize">{l.kind}</span> leave</p>
                   <p className="text-xs text-secondary">{l.from === l.to ? l.from : `${l.from} → ${l.to}`}{l.reason ? ` · ${l.reason}` : ''}</p>
                 </div>
-                <QuietButton onClick={() => void act(() => decide({ kind: 'leave', id: l.id, uid: l.uid, label: 'Leave request' }, false, by, window.prompt('Reason (optional)') || undefined))}><X size={14} aria-hidden /> No</QuietButton>
+                <QuietButton onClick={async () => { const r = await askText({ title: `Say no to ${l.name}'s leave?`, placeholder: 'Reason (optional)', danger: true, confirmLabel: 'Say no' }); if (r !== null) void act(() => decide({ kind: 'leave', id: l.id, uid: l.uid, label: 'Leave request' }, false, by, r.trim() || undefined)); }}><X size={14} aria-hidden /> No</QuietButton>
                 <PrimaryButton onClick={() => void act(() => decide({ kind: 'leave', id: l.id, uid: l.uid, label: 'Leave request' }, true, by))}><Check size={14} aria-hidden /> Approve</PrimaryButton>
               </li>
             ))}
@@ -310,7 +311,7 @@ function AttendanceSettingsPanel({ settings, by, onSaved }: { settings: Attendan
   const addHere = async () => {
     try {
       const pos = await getPosition();
-      const name = window.prompt('Name this place, e.g. "Office" or "Factory"');
+      const name = await askText({ title: 'Name this place', placeholder: 'e.g. Office or Factory', required: true });
       if (!name?.trim()) return;
       const place: Place = { id: `p${Date.now()}`, name: name.trim(), lat: Math.round(pos.coords.latitude * 1e6) / 1e6, lng: Math.round(pos.coords.longitude * 1e6) / 1e6, radius_m: 150 };
       setS({ ...s, places: [...s.places, place] });

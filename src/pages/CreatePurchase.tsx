@@ -10,6 +10,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { extractDataFromDocument, getApiKey, setApiKey } from '../services/ai';
 import type { Purchase, PurchaseItem } from '../types';
 import { ImageCropperModal } from '../components/ImageCropperModal';
+import { notify } from '../lib/notify';
 
 type Step = 'entry_method' | 'upload' | 'processing' | 'review' | 'confirmation';
 
@@ -55,7 +56,7 @@ export default function CreatePurchase() {
     if (e.target.files && e.target.files[0]) {
       const selectedFile = e.target.files[0];
       if (selectedFile.size > 20 * 1024 * 1024) {
-        alert("File size exceeds 20MB limit.");
+        notify.error("File size exceeds 20MB limit.");
         return;
       }
       setFile(selectedFile);
@@ -68,7 +69,7 @@ export default function CreatePurchase() {
     if (e.target.files && e.target.files[0]) {
       const selectedFile = e.target.files[0];
       if (selectedFile.size > 20 * 1024 * 1024) {
-        alert("File size exceeds 20MB limit.");
+        notify.error("File size exceeds 20MB limit.");
         return;
       }
       
@@ -108,7 +109,7 @@ export default function CreatePurchase() {
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const selectedFile = e.dataTransfer.files[0];
       if (selectedFile.size > 20 * 1024 * 1024) {
-        alert("File size exceeds 20MB limit.");
+        notify.error("File size exceeds 20MB limit.");
         return;
       }
       setFile(selectedFile);
@@ -325,17 +326,17 @@ export default function CreatePurchase() {
     if (!user) return;
     
     if (!formData.invoice?.invoice_number?.trim()) {
-      alert("Invoice Number is required.");
+      notify.error("Invoice Number is required.");
       return;
     }
     
     if (!formData.invoice?.invoice_date?.trim()) {
-      alert("Invoice Date is required.");
+      notify.error("Invoice Date is required.");
       return;
     }
     
     if (duplicateWarning) {
-      alert("This invoice appears to be a duplicate. Please resolve the warning before saving.");
+      notify.error("This invoice appears to be a duplicate. Please resolve the warning before saving.");
       return;
     }
 
@@ -441,7 +442,7 @@ export default function CreatePurchase() {
       setStep('confirmation');
     } catch (err) {
       console.error(err);
-      alert("Failed to submit purchase.");
+      notify.error("Failed to submit purchase.");
     }
   };
 

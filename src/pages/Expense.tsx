@@ -67,6 +67,8 @@ import { ImageCropperModal } from '../components/ImageCropperModal';
 import { DuplicateBillModal, type DuplicateBillMatch } from '../components/Expense/DuplicateBillModal';
 import toast from 'react-hot-toast';
 import { getExpenseDate, toExpenseDateString } from '../utils/dashboardMetrics';
+import { notify } from '../lib/notify';
+import { askConfirm } from '../lib/askConfirm';
 
 interface ExpenseItem {
   id: string;
@@ -600,7 +602,7 @@ export default function ExpensePage() {
             if (msg.includes('API key') || msg.includes('401') || msg.includes('402')) {
               setShowApiKeyModal(true);
             } else {
-              alert("Failed to extract data with AI.\n\nReason: " + msg);
+              notify.error("Failed to extract data with AI.\n\nReason: " + msg);
             }
           } finally {
             setIsParsing(false);
@@ -615,7 +617,7 @@ export default function ExpensePage() {
   const handleAddManualExpense = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualForm.member || !manualForm.purpose || !manualForm.paid) {
-      alert("Please fill in Member Name, Purpose, and Paid Amount.");
+      notify.error("Please fill in Member Name, Purpose, and Paid Amount.");
       return;
     }
 
@@ -683,11 +685,11 @@ export default function ExpensePage() {
   // Save preview list to Firestore
   const handleSaveExpenses = async () => {
     if (previewRows.length === 0) {
-      alert("No temporary expenses to save.");
+      notify.info("No temporary expenses to save.");
       return;
     }
     if (!db) {
-      alert("Database is offline. Check Firebase configuration.");
+      notify.error("Database is offline. Check Firebase configuration.");
       return;
     }
 
@@ -720,18 +722,18 @@ export default function ExpensePage() {
 
       await batch.commit();
       setPreviewRows([]);
-      alert(`Successfully saved ${previewRows.length} expense(s) to the cloud database!`);
+      notify.success(`Successfully saved ${previewRows.length} expense(s) to the cloud database!`);
     } catch (err: any) {
       console.error("Error saving expenses to Firestore:", err);
-      alert("Failed to save expenses: " + (err.message || "Unknown error"));
+      notify.error("Failed to save expenses: " + (err.message || "Unknown error"));
     } finally {
       setIsSavingExpenses(false);
     }
   };
 
   // Reset Preview Table
-  const handleResetPreview = () => {
-    if (window.confirm("Are you sure you want to clear the staged preview table?")) {
+  const handleResetPreview = async () => {
+    if (await askConfirm("Are you sure you want to clear the staged preview table?")) {
       setPreviewRows([]);
     }
   };
@@ -741,11 +743,11 @@ export default function ExpensePage() {
     e.preventDefault();
     if (!editingExpense) return;
     if (!editingExpense.member || !editingExpense.purpose || !editingExpense.paid) {
-      alert("Please fill in Member Name, Purpose, and Paid Amount.");
+      notify.error("Please fill in Member Name, Purpose, and Paid Amount.");
       return;
     }
     if (!db) {
-      alert("Database is not connected.");
+      notify.error("Database is not connected.");
       return;
     }
 
@@ -776,7 +778,7 @@ export default function ExpensePage() {
       setEditingExpense(null);
     } catch (err: any) {
       console.error("Error updating expense:", err);
-      alert("Failed to update expense: " + (err.message || "Unknown error"));
+      notify.error("Failed to update expense: " + (err.message || "Unknown error"));
     } finally {
       setIsUpdatingExpense(false);
     }
@@ -784,21 +786,21 @@ export default function ExpensePage() {
 
   // Delete saved expense from Firestore
   const handleDeleteSavedExpense = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this saved expense from the cloud ledger?")) return;
+    if (!await askConfirm("Are you sure you want to delete this saved expense from the cloud ledger?")) return;
     if (!db) return;
     try {
       await deleteDoc(doc(db, 'expenses', id));
       setSelectedExpenses(prev => prev.filter(selId => selId !== id));
     } catch (err: any) {
       console.error("Error deleting expense:", err);
-      alert("Failed to delete expense: " + (err.message || "Unknown error"));
+      notify.error("Failed to delete expense: " + (err.message || "Unknown error"));
     }
   };
 
   // Bulk Delete
   const handleBulkDelete = async () => {
     if (selectedExpenses.length === 0) return;
-    if (!window.confirm(`Are you sure you want to delete ${selectedExpenses.length} selected expenses?`)) return;
+    if (!await askConfirm(`Are you sure you want to delete ${selectedExpenses.length} selected expenses?`)) return;
     if (!db) return;
     
     try {
@@ -808,10 +810,10 @@ export default function ExpensePage() {
       });
       await batch.commit();
       setSelectedExpenses([]);
-      alert(`Successfully deleted ${selectedExpenses.length} expenses.`);
+      notify.success(`Successfully deleted ${selectedExpenses.length} expenses.`);
     } catch (err: any) {
       console.error("Error in bulk delete:", err);
-      alert("Failed to delete expenses: " + (err.message || "Unknown error"));
+      notify.error("Failed to delete expenses: " + (err.message || "Unknown error"));
     }
   };
 
@@ -846,10 +848,10 @@ export default function ExpensePage() {
       await batch.commit();
       localStorage.removeItem('ecobill_saved_expenses');
       setLegacyLocalExpenses([]);
-      alert(`Successfully migrated ${legacyLocalExpenses.length} local expense(s) to the cloud!`);
+      notify.success(`Successfully migrated ${legacyLocalExpenses.length} local expense(s) to the cloud!`);
     } catch (err: any) {
       console.error("Migration failed:", err);
-      alert("Migration failed: " + (err.message || "Unknown error"));
+      notify.error("Migration failed: " + (err.message || "Unknown error"));
     } finally {
       setIsMigratingLegacy(false);
     }
@@ -962,7 +964,7 @@ export default function ExpensePage() {
     }
 
     if (options.format === 'bulk_pdf') {
-      alert("Bulk PDF generation is not supported for expenses yet.");
+      notify.error("Bulk PDF generation is not supported for expenses yet.");
       return;
     }
 
@@ -2938,12 +2940,12 @@ export default function ExpensePage() {
                 type="button"
                 onClick={() => {
                   if (!apiKeyInput.trim()) {
-                    alert("Please enter a valid Gemini API key.");
+                    notify.error("Please enter a valid Gemini API key.");
                     return;
                   }
                   setApiKey(apiKeyInput.trim());
                   setShowApiKeyModal(false);
-                  alert("Gemini API key saved successfully! Please try uploading the receipt image again.");
+                  notify.error("Gemini API key saved successfully! Please try uploading the receipt image again.");
                 }}
                 className="neo-btn-primary flex items-center gap-2 text-xs py-2 px-5 font-bold shadow-md"
               >

@@ -21,6 +21,7 @@ import {
   fetchSessionQr,
   subscribeToWhatsAppEvents
 } from '../../services/whatsappMultiSessionService';
+import { askConfirm } from '../../lib/askConfirm';
 
 interface MultiAccountManagerProps {
   activeSessionId?: string;
@@ -137,7 +138,7 @@ export function MultiAccountManager({ activeSessionId, onSelectSession }: MultiA
   };
 
   const handleDeleteSession = async (id: string, label: string) => {
-    if (!window.confirm(`Are you sure you want to disconnect and remove "${label}"?`)) return;
+    if (!await askConfirm(`Are you sure you want to disconnect and remove "${label}"?`)) return;
     setDeletingId(id);
     const success = await deleteSession(id);
     setDeletingId(null);
