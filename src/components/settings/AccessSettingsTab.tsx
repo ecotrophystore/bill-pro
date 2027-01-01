@@ -8,7 +8,7 @@ import { db } from '../../lib/firebase';
 import { useAuth } from '../../contexts/AuthContext';
 import { ROLE_META } from '../../config/roleAccess';
 import {
-  LEVELS, LEVEL_LABEL, MODULES, ROLES, defaultMatrix,
+  LEVELS, LEVEL_LABEL, MODULES, ROLES, defaultMatrix, withDefaults,
   type AccessLevel, type AccessMatrix, type ModuleId,
 } from '../../config/accessModules';
 import type { UserRole } from '../../types';
@@ -32,12 +32,12 @@ export default function AccessSettingsTab() {
     void getDoc(doc(db, 'access_policy', 'main')).then((snap) => {
       const m = snap.exists() ? (snap.get('matrix') as AccessMatrix) : null;
       setSaved(m);
-      setDraft(m ? { ...defaultMatrix(), ...m } : defaultMatrix());
+      setDraft(withDefaults(m));
       setLoading(false);
     });
   }, []);
 
-  const baseline = useMemo(() => (saved ? { ...defaultMatrix(), ...saved } : defaultMatrix()), [saved]);
+  const baseline = useMemo(() => withDefaults(saved), [saved]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   const groups = useMemo(() => [...new Set(MODULES.map((m) => m.group))], []);
 

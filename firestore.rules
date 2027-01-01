@@ -29,6 +29,10 @@ service cloud.firestore {
       return getUserRole() == 'hr';
     }
 
+    function isMarketing() {
+      return getUserRole() == 'marketing';
+    }
+
     function isDesign() {
       return getUserRole() == 'design';
     }
@@ -174,7 +178,7 @@ service cloud.firestore {
     // EXPENSES COLLECTION
     match /expenses/{expenseId} {
       allow read: if isAuthenticated();
-      allow create, update: if isAdmin() || isAccounts() || isSales() || isHR() || isStandardUser();
+      allow create, update: if isAdmin() || isAccounts() || isSales() || isMarketing() || isHR() || isStandardUser();
       allow delete: if isAdmin() || isHR();
     }
 
@@ -256,9 +260,9 @@ service cloud.firestore {
     
     match /leads/{leadId} {
       allow read: if isAuthenticated();
-      allow create: if isAdmin() || isAccounts() || isSales();
+      allow create: if isAdmin() || isAccounts() || isSales() || isMarketing();
       allow update: if isAdmin() || (
-        (isAccounts() || isSales() || isDesign() || isProduction()) &&
+        (isAccounts() || isSales() || isMarketing() || isDesign() || isProduction()) &&
         isUnchanged('owner_id') &&
         isUnchanged('ownerId') &&
         isUnchanged('sales_person')
@@ -447,7 +451,7 @@ service cloud.firestore {
 
     match /activities/{activityId} {
       allow read: if isAuthenticated();
-      allow write: if isAdmin() || isAccounts() || isSales() || isDesign() || isProduction();
+      allow write: if isAdmin() || isAccounts() || isSales() || isMarketing() || isDesign() || isProduction();
     }
 
     match /whatsapp_automations/{docId} {

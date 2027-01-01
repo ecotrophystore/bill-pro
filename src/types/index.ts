@@ -31,7 +31,7 @@ export interface PaymentRecord {
   created_by: string;
 }
 
-export type UserRole = 'admin' | 'hr' | 'sales' | 'user' | 'accounts' | 'design' | 'production';
+export type UserRole = 'admin' | 'hr' | 'sales' | 'marketing' | 'user' | 'accounts' | 'design' | 'production';
 
 export interface User {
   id: string;
@@ -1060,6 +1060,12 @@ export const CRM_ROLE_PERMISSIONS: Record<UserRole, CRMPermissionAction[]> = {
     'view_audit_logs',
     'manage_users',
     'view_hr',
+  ],
+  marketing: [
+    'view_lead',
+    'create_lead',
+    'edit_lead',
+    'export_data',
   ],
   accounts: [
     'view_lead',

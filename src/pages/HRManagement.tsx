@@ -38,8 +38,8 @@ import { ExtraAccessEditor } from '../components/Team/ExtraAccessEditor';
 import { PayDialogLive } from '../components/Team/PayDialog';
 import { WORK_TYPE_LABEL } from '../utils/pay';
 
-const ASSIGNABLE_ROLES_BY_ADMIN: UserRole[] = ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'];
-const ASSIGNABLE_ROLES_BY_HR: UserRole[] = ['hr', 'sales', 'user', 'accounts', 'design', 'production'];
+const ASSIGNABLE_ROLES_BY_ADMIN: UserRole[] = ['admin', 'hr', 'sales', 'marketing', 'user', 'accounts', 'design', 'production'];
+const ASSIGNABLE_ROLES_BY_HR: UserRole[] = ['hr', 'sales', 'marketing', 'user', 'accounts', 'design', 'production'];
 
 export default function HRManagement() {
   const { dbUser } = useAuth();
@@ -120,6 +120,7 @@ export default function HRManagement() {
       admin: users.filter((u) => u.role === 'admin').length,
       hr: users.filter((u) => u.role === 'hr').length,
       sales: users.filter((u) => u.role === 'sales').length,
+      marketing: users.filter((u) => u.role === 'marketing').length,
       design: users.filter((u) => u.role === 'design').length,
       production: users.filter((u) => u.role === 'production').length,
       accounts: users.filter((u) => u.role === 'accounts').length,
@@ -362,12 +363,13 @@ export default function HRManagement() {
       </div>
 
       {/* Role Filter Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
         {[
           { key: 'all', label: 'All Staff', count: stats.total },
           { key: 'admin', label: 'Admins', count: stats.admin },
           { key: 'hr', label: 'HR Team', count: stats.hr },
           { key: 'sales', label: 'Sales Team', count: stats.sales },
+          { key: 'marketing', label: 'Marketing', count: stats.marketing },
           { key: 'design', label: 'Designers', count: stats.design },
           { key: 'production', label: 'Production', count: stats.production },
           { key: 'accounts', label: 'Accounts', count: stats.accounts },
@@ -581,7 +583,7 @@ export default function HRManagement() {
           <Building2 size={16} className="text-primary" /> Separate Department Access Matrix
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {(['admin', 'hr', 'sales', 'design', 'production', 'accounts', 'user'] as UserRole[]).map((r) => (
+          {(['admin', 'hr', 'sales', 'marketing', 'design', 'production', 'accounts', 'user'] as UserRole[]).map((r) => (
             <div key={r} className="p-3.5 rounded-card bg-surface shadow-neo-surface space-y-1">
               <div className="text-xs font-extrabold text-primary uppercase tracking-wider">
                 {ROLE_META[r].label}

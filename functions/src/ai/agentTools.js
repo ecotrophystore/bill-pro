@@ -27,9 +27,9 @@ function describeScreenStep(step, screen) {
 // Shared helpers
 // ---------------------------------------------------------------------------
 const TZ = "Asia/Kolkata";
-const ALL_LEADS_ROLES = new Set(["admin", "sales", "accounts", "design", "production"]);
-const CRM_WRITE_ROLES = ["admin", "sales", "accounts", "design", "production"];
-const CRM_CREATE_ROLES = ["admin", "sales", "accounts"];
+const ALL_LEADS_ROLES = new Set(["admin", "sales", "marketing", "accounts", "design", "production"]);
+const CRM_WRITE_ROLES = ["admin", "sales", "marketing", "accounts", "design", "production"];
+const CRM_CREATE_ROLES = ["admin", "sales", "marketing", "accounts"];
 const MONEY_ROLES = ["admin", "accounts"];
 const STOCK_ROLES = ["admin", "accounts", "sales"];
 const STANDARD_CRM_STAGES = [

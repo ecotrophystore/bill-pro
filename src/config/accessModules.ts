@@ -10,7 +10,7 @@ export const LEVELS: AccessLevel[] = ['none', 'view', 'edit', 'approve'];
 export const LEVEL_LABEL: Record<AccessLevel, string> = { none: 'No access', view: 'View', edit: 'Edit', approve: 'Approve' };
 const RANK: Record<AccessLevel, number> = { none: 0, view: 1, edit: 2, approve: 3 };
 
-export const ROLES: UserRole[] = ['sales', 'design', 'production', 'accounts', 'hr', 'user'];
+export const ROLES: UserRole[] = ['sales', 'marketing', 'design', 'production', 'accounts', 'hr', 'user'];
 
 export type ModuleId =
   | 'leads' | 'pipeline' | 'whatsapp' | 'design' | 'production'
@@ -21,9 +21,9 @@ export type ModuleId =
 export type ModuleDef = { id: ModuleId; label: string; group: string; hint: string; routes: string[]; defaults: Partial<Record<UserRole, AccessLevel>> };
 
 export const MODULES: ModuleDef[] = [
-  { id: 'leads', label: 'Leads', group: 'Sales', hint: 'Lead list and lead page', routes: ['/leads'], defaults: { sales: 'edit', accounts: 'view' } },
-  { id: 'pipeline', label: 'Sales pipeline', group: 'Sales', hint: 'Sales pipeline board', routes: ['/pipeline'], defaults: { sales: 'edit', accounts: 'view' } },
-  { id: 'whatsapp', label: 'WhatsApp', group: 'Sales', hint: 'WhatsApp inbox and automations', routes: ['/whatsapp-automation'], defaults: { sales: 'edit' } },
+  { id: 'leads', label: 'Leads', group: 'Sales', hint: 'Lead list and lead page', routes: ['/leads'], defaults: { marketing: 'edit', sales: 'edit', accounts: 'view' } },
+  { id: 'pipeline', label: 'Sales pipeline', group: 'Sales', hint: 'Sales pipeline board', routes: ['/pipeline'], defaults: { marketing: 'view', sales: 'edit', accounts: 'view' } },
+  { id: 'whatsapp', label: 'WhatsApp', group: 'Sales', hint: 'WhatsApp inbox and automations', routes: ['/whatsapp-automation'], defaults: { marketing: 'view', sales: 'edit' } },
   { id: 'design', label: 'Design queue', group: 'Operations', hint: 'Design board, artwork, Trophy Creator', routes: ['/trophy-creator'], defaults: { design: 'edit', sales: 'edit' } },
   { id: 'production', label: 'Production', group: 'Operations', hint: 'Production board, steps, templates', routes: [], defaults: { production: 'edit', sales: 'view', design: 'view', accounts: 'view' } },
   { id: 'quotations', label: 'Quotations', group: 'Billing', hint: 'Make and send quotations, pricing calculator', routes: ['/quotations', '/pricing'], defaults: { sales: 'edit', accounts: 'edit', user: 'edit' } },
@@ -32,14 +32,14 @@ export const MODULES: ModuleDef[] = [
   { id: 'payments', label: 'Payments received', group: 'Billing', hint: 'Record and see payments', routes: ['/payments'], defaults: { sales: 'view', accounts: 'approve' } },
   { id: 'purchases', label: 'Purchases', group: 'Finance', hint: 'Purchase bills and analytics', routes: ['/purchases', '/purchase-analytics'], defaults: { accounts: 'approve' } },
   { id: 'vendors', label: 'Vendors', group: 'Finance', hint: 'Vendor list, onboarding, approval', routes: ['/vendors'], defaults: { accounts: 'approve', production: 'view' } },
-  { id: 'expenses', label: 'Expenses', group: 'Finance', hint: 'Submit and review expenses', routes: ['/expense'], defaults: { accounts: 'approve', hr: 'edit', user: 'edit' } },
+  { id: 'expenses', label: 'Expenses', group: 'Finance', hint: 'Submit and review expenses', routes: ['/expense'], defaults: { marketing: 'edit', accounts: 'approve', hr: 'edit', user: 'edit' } },
   { id: 'finance', label: 'Bank & audit', group: 'Finance', hint: 'Reconciliation and AI auditor', routes: ['/reconciliation', '/auditor'], defaults: { accounts: 'approve' } },
-  { id: 'reports', label: 'Reports', group: 'Finance', hint: 'Business reports', routes: ['/reports'], defaults: { accounts: 'view', hr: 'view' } },
-  { id: 'products', label: 'Product library', group: 'Libraries', hint: 'Products and prices', routes: ['/library/products'], defaults: { sales: 'view', accounts: 'edit', design: 'view', production: 'view', user: 'view' } },
-  { id: 'customers', label: 'Customer library', group: 'Libraries', hint: 'Customers', routes: ['/library/customers'], defaults: { sales: 'edit', accounts: 'edit' } },
+  { id: 'reports', label: 'Reports', group: 'Finance', hint: 'Business reports', routes: ['/reports'], defaults: { marketing: 'view', accounts: 'view', hr: 'view' } },
+  { id: 'products', label: 'Product library', group: 'Libraries', hint: 'Products and prices', routes: ['/library/products'], defaults: { marketing: 'view', sales: 'view', accounts: 'edit', design: 'view', production: 'view', user: 'view' } },
+  { id: 'customers', label: 'Customer library', group: 'Libraries', hint: 'Customers', routes: ['/library/customers'], defaults: { marketing: 'view', sales: 'edit', accounts: 'edit' } },
   { id: 'team', label: 'Team & roles', group: 'People', hint: 'Add members, roles, departments', routes: ['/team', '/hr'], defaults: { hr: 'approve' } },
   { id: 'payroll', label: 'Salary sheet', group: 'People', hint: 'Monthly pay from attendance; HR approves and downloads', routes: ['/salary-sheet'], defaults: { hr: 'approve' } },
-  { id: 'attendance', label: 'Attendance & leave', group: 'People', hint: 'Everyone checks in; HR sees all and approves', routes: [], defaults: { hr: 'approve', sales: 'edit', design: 'edit', production: 'edit', accounts: 'edit', user: 'edit' } },
+  { id: 'attendance', label: 'Attendance & leave', group: 'People', hint: 'Everyone checks in; HR sees all and approves', routes: [], defaults: { marketing: 'edit', hr: 'approve', sales: 'edit', design: 'edit', production: 'edit', accounts: 'edit', user: 'edit' } },
   { id: 'audit', label: 'Audit log', group: 'People', hint: 'Who changed what', routes: ['/audit-logs'], defaults: { hr: 'view', accounts: 'view' } },
   { id: 'settings', label: 'Settings', group: 'People', hint: 'Company settings and integrations', routes: ['/settings'], defaults: { hr: 'view' } },
 ];
@@ -50,6 +50,14 @@ export type AccessOverrides = Partial<Record<ModuleId, AccessLevel>>;
 export function defaultMatrix(): AccessMatrix {
   const m: AccessMatrix = {};
   for (const mod of MODULES) m[mod.id] = { ...mod.defaults };
+  return m;
+}
+
+/** A saved table on top of the defaults, per team, so a team or module added
+ *  after the table was saved shows (and keeps) its default level. */
+export function withDefaults(saved: AccessMatrix | null | undefined): AccessMatrix {
+  const m = defaultMatrix();
+  for (const mod of MODULES) m[mod.id] = { ...m[mod.id], ...(saved?.[mod.id] ?? {}) };
   return m;
 }
 

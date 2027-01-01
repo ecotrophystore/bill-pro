@@ -17,6 +17,7 @@ export function isSalesTeamUser(user?: Pick<User, 'role'> | null): boolean {
   const role = String(user?.role || '').toLowerCase();
   return (
     role === 'sales' ||
+    role === 'marketing' ||
     role === 'admin' ||
     role === 'accounts' ||
     role === 'design' ||
@@ -26,7 +27,7 @@ export function isSalesTeamUser(user?: Pick<User, 'role'> | null): boolean {
 
 /**
  * Returns true if the user has permission to view all leads across the company.
- * Everyone on the sales, design, and production teams, as well as administrators and accounts staff, can view leads.
+ * Everyone on the sales, marketing, design, and production teams, as well as administrators and accounts staff, can view leads.
  */
 export function canViewAllLeads(user?: Pick<User, 'role'> | null): boolean {
   return isSalesTeamUser(user);

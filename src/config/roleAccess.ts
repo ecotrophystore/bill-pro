@@ -31,6 +31,13 @@ export const ROLE_META: Record<UserRole, RoleMeta> = {
     description: 'CRM Pipeline, Leads, WhatsApp Automation, Quotations, Proformas, Invoices, and Customers.',
     homePath: '/pipeline',
   },
+  marketing: {
+    id: 'marketing',
+    label: 'Marketing Team',
+    shortLabel: 'MARKETING',
+    description: 'Leads and where they come from, campaigns, WhatsApp (view), products, customers and reports.',
+    homePath: '/leads',
+  },
   user: {
     id: 'user',
     label: 'Standard User',
@@ -67,20 +74,20 @@ export interface RouteRule {
 }
 
 export const ROUTE_ACCESS_RULES: RouteRule[] = [
-  { prefix: '/dashboard', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'] },
+  { prefix: '/dashboard', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production', 'marketing'] },
   { prefix: '/hr', roles: ['admin', 'hr'] },
   { prefix: '/salary-sheet', roles: ['admin', 'hr'] },
   { prefix: '/vendors', roles: ['admin', 'accounts', 'production'] },
   { prefix: '/team', roles: ['admin', 'hr'] },
-  { prefix: '/attendance', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'] },
-  { prefix: '/me', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production'] },
+  { prefix: '/attendance', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production', 'marketing'] },
+  { prefix: '/me', roles: ['admin', 'hr', 'sales', 'user', 'accounts', 'design', 'production', 'marketing'] },
 
   // CRM & WhatsApp
-  { prefix: '/pipeline', roles: ['admin', 'sales', 'accounts', 'design', 'production'] },
+  { prefix: '/pipeline', roles: ['admin', 'sales', 'accounts', 'design', 'production', 'marketing'] },
   { prefix: '/trophy-creator', roles: ['admin', 'sales', 'design'] },
-  { prefix: '/leads', roles: ['admin', 'sales', 'accounts'] },
+  { prefix: '/leads', roles: ['admin', 'sales', 'accounts', 'marketing'] },
   { prefix: '/crm-dashboard', roles: ['admin', 'sales'] },
-  { prefix: '/whatsapp-automation', roles: ['admin', 'sales'] },
+  { prefix: '/whatsapp-automation', roles: ['admin', 'sales', 'marketing'] },
   { prefix: '/stage-automation', roles: ['admin', 'sales', 'design', 'production'] },
   { prefix: '/lead-intake', roles: ['admin', 'sales'] },
   { prefix: '/lead-review', roles: ['admin', 'sales'] },
@@ -97,13 +104,13 @@ export const ROUTE_ACCESS_RULES: RouteRule[] = [
   { prefix: '/purchases', roles: ['admin', 'accounts'] },
   { prefix: '/purchase-analytics', roles: ['admin', 'accounts'] },
   { prefix: '/reconciliation', roles: ['admin', 'accounts'] },
-  { prefix: '/expense', roles: ['admin', 'hr', 'user', 'accounts'] },
+  { prefix: '/expense', roles: ['admin', 'hr', 'user', 'accounts', 'marketing'] },
   { prefix: '/payments', roles: ['admin', 'sales', 'accounts'] },
 
   // Libraries & Reports
-  { prefix: '/library/products', roles: ['admin', 'sales', 'user', 'accounts', 'design', 'production'] },
-  { prefix: '/library/customers', roles: ['admin', 'sales', 'accounts'] },
-  { prefix: '/reports', roles: ['admin', 'hr', 'accounts'] },
+  { prefix: '/library/products', roles: ['admin', 'sales', 'user', 'accounts', 'design', 'production', 'marketing'] },
+  { prefix: '/library/customers', roles: ['admin', 'sales', 'accounts', 'marketing'] },
+  { prefix: '/reports', roles: ['admin', 'hr', 'accounts', 'marketing'] },
   { prefix: '/auditor', roles: ['admin', 'accounts'] },
   { prefix: '/audit-logs', roles: ['admin', 'hr', 'accounts'] },
   { prefix: '/settings', roles: ['admin', 'hr'] },
@@ -114,6 +121,7 @@ export function normalizeRole(role?: string | null): UserRole {
     role === 'admin' ||
     role === 'hr' ||
     role === 'sales' ||
+    role === 'marketing' ||
     role === 'user' ||
     role === 'accounts' ||
     role === 'design' ||
