@@ -19,6 +19,7 @@ const LeadDetail = lazy(() => import('./pages/LeadDetail'));
 // Dev-only preview; not part of the production build.
 const LeadLayoutPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/LeadLayoutPreview')) : null;
 const TeamPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/TeamPreview')) : null;
+const PricingPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PricingPreview')) : null;
 const PipelineBoard = lazy(() => import('./pages/PipelineBoard'));
 const LeadIntake = lazy(() => import('./pages/LeadIntake'));
 const LeadReview = lazy(() => import('./pages/LeadReview'));
@@ -50,6 +51,7 @@ const TrophyCreator = lazy(() => import('./pages/TrophyCreator'));
 const MyAccount = lazy(() => import('./pages/MyAccount'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Vendors = lazy(() => import('./pages/Vendors'));
+const Pricing = lazy(() => import('./pages/Pricing'));
 const VendorForm = lazy(() => import('./pages/VendorForm'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 
@@ -111,6 +113,7 @@ export default function App() {
               <Route path="/privacy" element={<Privacy />} />
               {LeadLayoutPreview && <Route path="/dev/lead-layout" element={<LeadLayoutPreview />} />}
               {TeamPreview && <Route path="/dev/team" element={<TeamPreview />} />}
+              {PricingPreview && <Route path="/dev/pricing" element={<PricingPreview />} />}
 
               <Route
                 path="/"
@@ -125,6 +128,7 @@ export default function App() {
                 <Route path="me" element={<MyAccount />} />
                 <Route path="attendance" element={<Attendance />} />
                 <Route path="vendors" element={<Vendors />} />
+                <Route path="pricing" element={<Pricing />} />
                 <Route path="hr" element={<Navigate to="/settings?tab=hr_team" replace />} />
                 <Route path="leads" element={<Leads />} />
                 <Route path="leads/new" element={<AddLead />} />

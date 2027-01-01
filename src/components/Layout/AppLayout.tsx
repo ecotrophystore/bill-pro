@@ -19,6 +19,7 @@ import {
   UserPlus,
   Users,
   Columns3,
+  Calculator,
   MessageSquare,
   Send,
   Target,
@@ -106,6 +107,7 @@ const navCategories: NavCategory[] = [
     label: 'Sales & Finance',
     icon: Receipt,
     items: [
+      { path: '/pricing', label: 'Pricing Calculator', icon: Calculator },
       { path: '/quotations', label: 'Quotations', icon: FileText },
       { path: '/proforma-invoices', label: 'Proforma Invoices', icon: FileText },
       { path: '/invoices', label: 'Invoices', icon: Receipt },

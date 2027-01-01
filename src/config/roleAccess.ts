@@ -87,6 +87,7 @@ export const ROUTE_ACCESS_RULES: RouteRule[] = [
 
   // Sales & Billing
   { prefix: '/quotations', roles: ['admin', 'sales', 'user', 'accounts'] },
+  { prefix: '/pricing', roles: ['admin', 'sales', 'user', 'accounts'] },
   { prefix: '/cash-memos', roles: ['admin', 'sales', 'user', 'accounts'] },
   { prefix: '/proforma-invoices', roles: ['admin', 'sales', 'accounts'] },
   { prefix: '/invoices', roles: ['admin', 'sales', 'accounts'] },

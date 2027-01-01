@@ -11,6 +11,7 @@ export * from './team/productionNotify.js';
 export * from './team/gmail.js';
 export * from './team/attendanceCleanup.js';
 export * from './team/vendors.js';
+export * from './pricing/quote.js';
 /**
  * 1. Invoice Numbering & 3. Conversion Gate
  * Converts a quotation into a full, locked invoice with absolute atomicity.
