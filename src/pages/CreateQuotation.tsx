@@ -206,6 +206,10 @@ export default function CreateQuotation() {
             }
             if (prefillData.items && prefillData.items.length > 0) {
               const newItems = prefillData.items.map((pi: any) => {
+                // From the pricing calculator: use the line exactly as priced.
+                if (pi.exact) {
+                  return { description: pi.description, desc: pi.description, hsn_code: pi.hsn_code || '', quantity: pi.quantity || 1, rate: Number(pi.rate) || 0, discount: 0, tax_percentage: Number(pi.tax_percentage) || 0, priceTier: 'retail', unit: pi.unit || 'Pcs' };
+                }
                 const matchedItem = allProducts.find(p => p.name.toLowerCase().includes(pi.productSearch.toLowerCase()));
                 if (matchedItem) {
                   return {

@@ -344,6 +344,23 @@ service cloud.firestore {
       allow read: if getUserRole() != null;
       allow write: if isAdmin();
     }
+    // Pricing calculator. The rate card (selling prices, slabs, limits) is
+    // readable by everyone; costs are admin-only. Approval requests are
+    // created only by the priceQuote function; admin decides.
+    match /pricing/rate_card {
+      allow read: if getUserRole() != null;
+      allow write: if isAdmin();
+    }
+    match /pricing/costs {
+      allow read, write: if isAdmin();
+    }
+    match /price_approvals/{id} {
+      allow read: if isAdmin() || (getUserRole() != null && resource.data.requested_by == request.auth.uid);
+      allow create, delete: if false;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decided_by', 'decided_by_name', 'decided_note', 'decided_at'])
+        && request.resource.data.status in ['approved', 'rejected'];
+    }
 
     // Encrypted Gmail tokens: only Cloud Functions (admin access) touch these.
     match /gmail_tokens/{uid} {

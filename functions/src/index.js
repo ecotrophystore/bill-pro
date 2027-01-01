@@ -24,6 +24,7 @@ export * from './team/productionNotify.js';
 export * from './team/gmail.js';
 export * from './team/attendanceCleanup.js';
 export * from './team/vendors.js';
+export * from './pricing/quote.js';
 function getAI() {
     const apiKey = process.env.GOOGLE_GENAI_API_KEY || '';
     return new GoogleGenAI({ apiKey });

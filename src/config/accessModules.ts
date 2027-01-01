@@ -26,7 +26,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'whatsapp', label: 'WhatsApp', group: 'Sales', hint: 'WhatsApp inbox and automations', routes: ['/whatsapp-automation'], defaults: { sales: 'edit' } },
   { id: 'design', label: 'Design queue', group: 'Operations', hint: 'Design board, artwork, Trophy Creator', routes: ['/trophy-creator'], defaults: { design: 'edit', sales: 'edit' } },
   { id: 'production', label: 'Production', group: 'Operations', hint: 'Production board, steps, templates', routes: [], defaults: { production: 'edit', sales: 'view', design: 'view', accounts: 'view' } },
-  { id: 'quotations', label: 'Quotations', group: 'Billing', hint: 'Make and send quotations', routes: ['/quotations'], defaults: { sales: 'edit', accounts: 'edit', user: 'edit' } },
+  { id: 'quotations', label: 'Quotations', group: 'Billing', hint: 'Make and send quotations, pricing calculator', routes: ['/quotations', '/pricing'], defaults: { sales: 'edit', accounts: 'edit', user: 'edit' } },
   { id: 'cash_memos', label: 'Cash memos', group: 'Billing', hint: 'Cash memos', routes: ['/cash-memos'], defaults: { sales: 'edit', accounts: 'edit', user: 'edit' } },
   { id: 'invoices', label: 'Invoices & proformas', group: 'Billing', hint: 'Tax invoices and proforma invoices', routes: ['/invoices', '/proforma-invoices'], defaults: { sales: 'edit', accounts: 'approve' } },
   { id: 'payments', label: 'Payments received', group: 'Billing', hint: 'Record and see payments', routes: ['/payments'], defaults: { sales: 'view', accounts: 'approve' } },
