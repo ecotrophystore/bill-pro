@@ -5,6 +5,8 @@
 // on the user's doc as `access_overrides`.
 import type { UserRole } from '../types';
 
+// none: can't open it · view: read · edit: add and change · approve: also
+// approve, lock and delete (what 'approve' allows depends on the module).
 export type AccessLevel = 'none' | 'view' | 'edit' | 'approve';
 export const LEVELS: AccessLevel[] = ['none', 'view', 'edit', 'approve'];
 export const LEVEL_LABEL: Record<AccessLevel, string> = { none: 'No access', view: 'View', edit: 'Edit', approve: 'Approve' };
@@ -26,17 +28,17 @@ export const MODULES: ModuleDef[] = [
   { id: 'whatsapp', label: 'WhatsApp', group: 'Sales', hint: 'WhatsApp inbox and automations', routes: ['/whatsapp-automation'], defaults: { marketing: 'view', sales: 'edit' } },
   { id: 'design', label: 'Design queue', group: 'Operations', hint: 'Design board, artwork, Trophy Creator', routes: ['/trophy-creator'], defaults: { design: 'edit', sales: 'edit' } },
   { id: 'production', label: 'Production', group: 'Operations', hint: 'Production board, steps, templates', routes: [], defaults: { production: 'edit', sales: 'view', design: 'view', accounts: 'view' } },
-  { id: 'quotations', label: 'Quotations', group: 'Billing', hint: 'Make and send quotations, pricing calculator', routes: ['/quotations', '/pricing'], defaults: { sales: 'edit', accounts: 'edit', user: 'edit' } },
-  { id: 'cash_memos', label: 'Cash memos', group: 'Billing', hint: 'Cash memos', routes: ['/cash-memos'], defaults: { sales: 'edit', accounts: 'edit', user: 'edit' } },
+  { id: 'quotations', label: 'Quotations', group: 'Billing', hint: 'Make and send quotations, pricing calculator', routes: ['/quotations', '/pricing'], defaults: { sales: 'edit', accounts: 'approve', user: 'edit' } },
+  { id: 'cash_memos', label: 'Cash memos', group: 'Billing', hint: 'Cash memos', routes: ['/cash-memos'], defaults: { sales: 'edit', accounts: 'approve', user: 'edit' } },
   { id: 'invoices', label: 'Invoices & proformas', group: 'Billing', hint: 'Tax invoices and proforma invoices', routes: ['/invoices', '/proforma-invoices'], defaults: { sales: 'edit', accounts: 'approve' } },
   { id: 'payments', label: 'Payments received', group: 'Billing', hint: 'Record and see payments', routes: ['/payments'], defaults: { sales: 'view', accounts: 'approve' } },
   { id: 'purchases', label: 'Purchases', group: 'Finance', hint: 'Purchase bills and analytics', routes: ['/purchases', '/purchase-analytics'], defaults: { accounts: 'approve' } },
   { id: 'vendors', label: 'Vendors', group: 'Finance', hint: 'Vendor list, onboarding, approval', routes: ['/vendors'], defaults: { accounts: 'approve', production: 'view' } },
-  { id: 'expenses', label: 'Expenses', group: 'Finance', hint: 'Submit and review expenses', routes: ['/expense'], defaults: { marketing: 'edit', accounts: 'approve', hr: 'edit', user: 'edit' } },
+  { id: 'expenses', label: 'Expenses', group: 'Finance', hint: 'Submit and review expenses', routes: ['/expense'], defaults: { marketing: 'edit', accounts: 'approve', hr: 'approve', user: 'edit' } },
   { id: 'finance', label: 'Bank & audit', group: 'Finance', hint: 'Reconciliation and AI auditor', routes: ['/reconciliation', '/auditor'], defaults: { accounts: 'approve' } },
   { id: 'reports', label: 'Reports', group: 'Finance', hint: 'Business reports', routes: ['/reports'], defaults: { marketing: 'view', accounts: 'view', hr: 'view' } },
   { id: 'products', label: 'Product library', group: 'Libraries', hint: 'Products and prices', routes: ['/library/products'], defaults: { marketing: 'view', sales: 'view', accounts: 'edit', design: 'view', production: 'view', user: 'view' } },
-  { id: 'customers', label: 'Customer library', group: 'Libraries', hint: 'Customers', routes: ['/library/customers'], defaults: { marketing: 'view', sales: 'edit', accounts: 'edit' } },
+  { id: 'customers', label: 'Customer library', group: 'Libraries', hint: 'Customers', routes: ['/library/customers'], defaults: { marketing: 'view', sales: 'edit', accounts: 'approve' } },
   { id: 'team', label: 'Team & roles', group: 'People', hint: 'Add members, roles, departments', routes: ['/team', '/hr'], defaults: { hr: 'approve' } },
   { id: 'payroll', label: 'Salary sheet', group: 'People', hint: 'Monthly pay from attendance; HR approves and downloads', routes: ['/salary-sheet'], defaults: { hr: 'approve' } },
   { id: 'attendance', label: 'Attendance & leave', group: 'People', hint: 'Everyone checks in; HR sees all and approves', routes: [], defaults: { marketing: 'edit', hr: 'approve', sales: 'edit', design: 'edit', production: 'edit', accounts: 'edit', user: 'edit' } },

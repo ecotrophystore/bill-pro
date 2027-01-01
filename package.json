@@ -20,7 +20,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist"
+    "deploy": "gh-pages -d dist",
+    "test:rules": "PATH=\"/opt/homebrew/opt/openjdk/bin:$PATH\" firebase emulators:exec --only firestore --project demo-bill-pro-rules \"npx tsx --test tests/firestore-rules.test.ts\""
   },
   "dependencies": {
     "@google/genai": "^2.27.0",
@@ -56,6 +57,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/file-saver": "^2.0.7",
     "@types/node": "^24.12.0",
     "@types/papaparse": "^5.5.2",

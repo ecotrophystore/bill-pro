@@ -59,3 +59,4 @@ serviceAccount*.json
 
 # Silero VAD assets, copied from node_modules by scripts/copy-vad-assets.mjs
 public/vad/
+firestore-debug.log
