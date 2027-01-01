@@ -111,6 +111,7 @@ export function WhatsAppAiInbox() {
             leadId: selectedConv.leadId,
             senderPhone: finalPhone,
             direction: 'outbound',
+            sentBy: 'ai',
             type: 'text',
             content: editableReply.trim(),
             metaMessageId: msgId,

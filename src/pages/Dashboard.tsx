@@ -35,9 +35,11 @@ import {
   generateLeadsByPipeline,
   generatePurchaseExpenseTrends,
   getDocAmount,
-  getItemDate
+  getItemDate,
+  defaultGranularityFor
 } from '../utils/dashboardMetrics';
 import { useAuth } from '../contexts/AuthContext';
+import { computeAdvancesHeld, computeCashReceived, moneyInEvents, normalizeReceipt, type Receipt } from '../utils/receipts';
 import { fetchScopedLeads, subscribeScopedLeads } from '../utils/leadVisibility';
 
 export default function Dashboard() {
@@ -52,6 +54,10 @@ export default function Dashboard() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [purchases, setPurchases] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  // Stage id -> label across every pipeline, so "Not Now" / "Lost" custom
+  // stages are recognised as closed when counting Total Leads.
+  const [stageLabels, setStageLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date>(new Date());
@@ -64,6 +70,18 @@ export default function Dashboard() {
   // Drill-down Modal states
   const [drillDownType, setDrillDownType] = useState<DrillDownType | string | null>(null);
   const [isDrillDownOpen, setIsDrillDownOpen] = useState(false);
+
+  useEffect(() => {
+    if (!db) return;
+    return onSnapshot(collection(db, 'pipelines'), (snap) => {
+      const map: Record<string, string> = {};
+      snap.docs.forEach(d => {
+        const stages = (d.data().stages || []) as { id?: string; label?: string }[];
+        stages.forEach(st => { if (st?.id) map[st.id] = st.label || ''; });
+      });
+      setStageLabels(map);
+    }, (err) => console.warn('Pipelines sync notice:', err));
+  }, []);
 
   // 1. Real-time Multi-Collection Firestore Sync
   useEffect(() => {
@@ -119,6 +137,13 @@ export default function Dashboard() {
         console.warn("Proforma invoices sync notice:", err);
         checkAllLoaded();
       }
+    );
+
+    // C2. Sync money received (payments rows: advances, bill payments, unallocated)
+    const payUnsub = onSnapshot(
+      collection(db, 'payments'),
+      (snap) => setReceipts(snap.docs.map(d => normalizeReceipt({ id: d.id, ...d.data() }))),
+      (err) => console.warn("Payments sync notice:", err)
     );
 
     // D. Sync Quotations
@@ -201,6 +226,7 @@ export default function Dashboard() {
       invUnsub();
       memoUnsub();
       piUnsub();
+      payUnsub();
       qtnUnsub();
       leadUnsub();
       purchaseUnsub();
@@ -254,17 +280,35 @@ export default function Dashboard() {
     return getDateRangeBounds(dateFilter, customStart, customEnd);
   }, [dateFilter, customStart, customEnd]);
 
+  // Cash received = receipts by the day money came in + older bills' paid amounts
+  // that have no receipt row (see src/utils/receipts.ts). Advances are counted once.
+  const cashReceived = useMemo(
+    () => computeCashReceived({ receipts, invoices, cashMemos, proformas: proformaInvoices, bounds }),
+    [receipts, invoices, cashMemos, proformaInvoices, bounds]
+  );
+  const advancesHeld = useMemo(
+    () => computeAdvancesHeld(receipts, quotations, proformaInvoices),
+    [receipts, quotations, proformaInvoices]
+  );
+
   const metrics = useMemo(() => {
-    return calculateExecutiveMetrics(leads, invoices, cashMemos, proformaInvoices, bounds);
-  }, [leads, invoices, cashMemos, proformaInvoices, bounds]);
+    const base = calculateExecutiveMetrics(leads, invoices, cashMemos, proformaInvoices, bounds, stageLabels);
+    return { ...base, paymentsReceived: cashReceived.total };
+  }, [leads, invoices, cashMemos, proformaInvoices, bounds, cashReceived, stageLabels]);
+
+  // Every advance and payment, on the day the money came in (for the graphs' "Money received" line).
+  const moneyIn = useMemo(
+    () => moneyInEvents({ receipts, invoices, cashMemos, proformas: proformaInvoices }),
+    [receipts, invoices, cashMemos, proformaInvoices]
+  );
 
   const salesTrends = useMemo(() => {
-    return generateSalesTrends(invoices, cashMemos, bounds);
-  }, [invoices, cashMemos, bounds]);
+    return generateSalesTrends(invoices, cashMemos, bounds, moneyIn);
+  }, [invoices, cashMemos, bounds, moneyIn]);
 
   const monthlyComparison = useMemo(() => {
-    return generateMonthlyComparison(invoices, cashMemos, proformaInvoices);
-  }, [invoices, cashMemos, proformaInvoices]);
+    return generateMonthlyComparison(invoices, cashMemos, proformaInvoices, moneyIn);
+  }, [invoices, cashMemos, proformaInvoices, moneyIn]);
 
   const pipelineDistribution = useMemo(() => {
     return generateLeadsByPipeline(leads);
@@ -272,11 +316,15 @@ export default function Dashboard() {
 
   // Purchases & Expenses Trends
   const purchaseExpenseResult = useMemo(() => {
-    return generatePurchaseExpenseTrends(purchases, expenses, bounds);
+    return generatePurchaseExpenseTrends(purchases, expenses, bounds, defaultGranularityFor(bounds));
   }, [purchases, expenses, bounds]);
 
   // Handle Card & Chart Drill-downs
   const handleDrillDown = (type: DrillDownType | string) => {
+    if (type === 'advances_held') {
+      navigate('/payments');
+      return;
+    }
     setDrillDownType(type);
     setIsDrillDownOpen(true);
   };
@@ -467,6 +515,7 @@ export default function Dashboard() {
           metrics={metrics}
           totalPurchases={purchaseExpenseResult.totalPurchases}
           totalExpenses={purchaseExpenseResult.totalExpenses}
+          advancesHeld={advancesHeld}
           onCardClick={handleDrillDown}
         />
       </section>
@@ -511,6 +560,7 @@ export default function Dashboard() {
         onClose={() => setIsDrillDownOpen(false)}
         type={drillDownType}
         leads={leads}
+        stageLabels={stageLabels}
         invoices={invoices}
         cashMemos={cashMemos}
         proformaInvoices={proformaInvoices}

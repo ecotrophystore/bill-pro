@@ -1,7 +1,7 @@
 import html2pdf from 'html2pdf.js';
 import { calculateBillingTotals } from '../billingCalculator';
 import type { DocumentKind, DocumentData, PdfTheme, PdfRenderContext } from './types';
-import { getDocumentMode } from './layout';
+import { getDocumentMode, getPrintedPayment } from './layout';
 
 function numToWords(n: number) {
   const a = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
@@ -76,7 +76,9 @@ function buildPaymentDetailsHtml(docData: DocumentData, settings: any, isGstBill
     detailsList += `<li><strong>UPI ID:</strong> ${escapeHtml(settings.upiId)}</li>`;
   }
   if ((docData as any).payment_status) {
-    detailsList += `<li><strong>Payment Status:</strong> ${escapeHtml(String((docData as any).payment_status).toUpperCase())}</li>`;
+    const st = String((docData as any).payment_status);
+    const partly = st !== 'paid' && (st === 'partial' || Number((docData as any).advance_amount) > 0);
+    detailsList += `<li><strong>Payment Status:</strong> ${escapeHtml(partly ? 'PARTLY PAID' : st.toUpperCase())}</li>`;
   }
 
   if (detailsList) {
@@ -134,12 +136,15 @@ function buildDocumentHtml(theme: PdfTheme, ctx: PdfRenderContext) {
   const sgst = calc.sgst;
   const igst = calc.igst;
   const isIgst = calc.igst > 0;
+  const { received, balanceDue } = getPrintedPayment(docData, grandTotal, docType);
 
   let termsContent = '';
   if (isGstBill) {
     termsContent = settings?.gstTermsAndConditions || settings?.termsAndConditions || `1. 50% Advance payment required to confirm order.\n2. Balance payment to be made before dispatch.\n3. Goods once sold cannot be returned.\n4. Delivery timeline subject to artwork approval.`;
   } else {
-    termsContent = settings?.nonGstTermsAndConditions || `1. Goods once sold cannot be returned.\n2. Payment received in full.`;
+    termsContent = settings?.nonGstTermsAndConditions || (balanceDue > 0
+      ? `1. Goods once sold cannot be returned.\n2. Balance amount to be paid before delivery.`
+      : `1. Goods once sold cannot be returned.\n2. Payment received in full.`);
   }
 
   const termsHtml = termsContent
@@ -208,6 +213,7 @@ function buildDocumentHtml(theme: PdfTheme, ctx: PdfRenderContext) {
         .total-value { font-weight: 600; white-space: nowrap; }
         .grand-total-row { background: ${theme.primary}; color: white; }
         .grand-total-row td { padding: 8px; font-size: 13px; font-weight: bold; }
+        .balance-due-row td { padding: 7px 8px; font-size: 13px; font-weight: 800; color: ${theme.primary}; border-top: 1px solid ${theme.primary}; border-bottom: 2px solid ${theme.primary}; }
         .amount-words { border-top: 1px solid #ddd; padding-top: 8px; font-size: 12px; margin-bottom: 20px; font-style: italic; color: #555; }
         .amount-words span { font-weight: 700; color: #333; font-style: normal; }
         .footer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: auto; border-top: 2px solid ${theme.primary}; padding-top: 15px; }
@@ -306,6 +312,16 @@ function buildDocumentHtml(theme: PdfTheme, ctx: PdfRenderContext) {
                       <td>Grand Total</td>
                       <td>${formatCurrency(grandTotal)}</td>
                   </tr>
+                  ${received > 0 ? `
+                  <tr>
+                      <td class="total-label">${docType === 'Quotation' || balanceDue > 0 ? 'Less: Advance Received' : 'Less: Amount Received'}</td>
+                      <td class="total-value">-${formatCurrency(received)}</td>
+                  </tr>
+                  <tr class="balance-due-row">
+                      <td>${balanceDue > 0 ? 'Balance Due' : 'Balance Due (Paid in full)'}</td>
+                      <td>${formatCurrency(balanceDue)}</td>
+                  </tr>
+                  ` : ''}
               </table>
           </div>
 

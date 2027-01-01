@@ -25,7 +25,18 @@ export interface VoiceListenHandlers {
     onFatal: (message: string) => void;
     /** A one-off problem; it keeps listening. */
     onNotice: (message: string) => void;
+    /**
+     * Called once when you start talking while Bill Pro is speaking (listen with `bargeIn`).
+     * The caller stops the speech; your words keep recording and arrive in onFinal as usual.
+     */
+    onBargeIn?: () => void;
 }
+
+/** While Bill Pro is speaking, speech must be this much louder than the room (its own voice leaks into the mic). */
+const BARGE_IN_FACTOR = 5;
+const BARGE_IN_MIN_LEVEL = 0.045;
+/** And last at least this long, so a single echo burst doesn't cut it off. */
+const BARGE_IN_SPEECH_MS = 450;
 
 /** Silence after speech that ends a request. */
 const END_PAUSE_MS = 1100;
@@ -36,6 +47,13 @@ const MAX_REQUEST_MS = 60_000;
 /** Recording kept while nobody speaks is thrown away and restarted after this long. */
 const IDLE_RESTART_MS = 20_000;
 const TICK_MS = 50;
+/** Silero's "this is speech" score needed to count a moment as talking (normal / while Bill Pro speaks). */
+const VAD_SPEECH = 0.5;
+const VAD_SPEECH_BARGE_IN = 0.8;
+/** A Silero score older than this is stale (model paused or failed): fall back to loudness. */
+const VAD_STALE_MS = 400;
+
+type MicVadLike = { start: () => Promise<void>; pause: () => Promise<void>; destroy: () => Promise<void> };
 /** How often the words-so-far are refreshed while you speak. */
 const INTERIM_EVERY_MS = 1800;
 
@@ -82,6 +100,8 @@ export class BillProInputEngine {
     private active = false;
     /** Bumped whenever a recording is abandoned, so its late data is ignored. */
     private take = 0;
+    /** True while Bill Pro is speaking: only clear, sustained speech counts (and interrupts it). */
+    private bargeIn = false;
 
     // Voice-activity state for the current recording
     private noiseFloor = 0.01;
@@ -92,13 +112,22 @@ export class BillProInputEngine {
     private lastInterimAt = 0;
     private interimInFlight = false;
 
+    // Silero voice detection (open source, runs in the browser). Loudness alone can't tell a voice
+    // from a fan, traffic or Bill Pro's own speech; Silero can. If it can't load, loudness is used.
+    private vad: MicVadLike | null = null;
+    private vadLoading: Promise<void> | null = null;
+    private vadFailed = false;
+    private speechProb = 0;
+    private speechProbAt = 0;
+
     get supported(): boolean {
         return isVoiceInputSupported() && Boolean(this.mimeType);
     }
 
     /** Opens the mic (asks permission the first time) and starts listening for a request. */
-    async listen(handlers: VoiceListenHandlers): Promise<void> {
+    async listen(handlers: VoiceListenHandlers, options: { bargeIn?: boolean } = {}): Promise<void> {
         this.handlers = handlers;
+        this.bargeIn = Boolean(options.bargeIn);
         if (!this.supported) {
             handlers.onFatal('Voice is not supported in this browser. Use the latest Google Chrome, Microsoft Edge or Safari.');
             return;
@@ -119,7 +148,20 @@ export class BillProInputEngine {
             return;
         }
         if (!this.active) return; // stopped while the permission prompt was open
+        void this.loadVad();
         this.startRecording();
+    }
+
+    /** True while a request is being recorded or written down. */
+    get listening(): boolean {
+        return this.active;
+    }
+
+    /** Bill Pro finished speaking without being interrupted: carry on listening with normal sensitivity. */
+    endBargeIn(): void {
+        if (!this.bargeIn) return;
+        this.bargeIn = false;
+        this.recordingMs = 0; // the idle restart counts from now
     }
 
     /** Stops listening and drops anything half-recorded. The mic stays open for the next turn. */
@@ -137,6 +179,10 @@ export class BillProInputEngine {
     /** Stops listening and closes the microphone (the browser's mic indicator goes off). */
     release(): void {
         this.stop();
+        const vad = this.vad;
+        this.vad = null;
+        this.vadLoading = null;
+        void vad?.destroy().catch(() => undefined);
         this.stream?.getTracks().forEach(t => t.stop());
         this.stream = null;
         void this.audioCtx?.close().catch(() => undefined);
@@ -160,6 +206,52 @@ export class BillProInputEngine {
         source.connect(this.analyser);
         this.samples = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4));
         if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
+    }
+
+    /** Loads Silero once per open mic, sharing the same mic stream. */
+    private loadVad(): Promise<void> {
+        if (this.vad || this.vadFailed || !this.stream) return this.vadLoading || Promise.resolve();
+        if (this.vadLoading) return this.vadLoading;
+        const stream = this.stream;
+        const base = `${import.meta.env.BASE_URL || '/'}vad/`;
+        this.vadLoading = (async () => {
+            try {
+                const { MicVAD } = await import('@ricky0123/vad-web');
+                const vad = await MicVAD.new({
+                    model: 'v5',
+                    baseAssetPath: base,
+                    // The dev server won't let code import modules from public/, so in dev the
+                    // runtime comes straight from node_modules; the built app serves public/vad.
+                    onnxWASMBasePath: import.meta.env.DEV ? '/node_modules/onnxruntime-web/dist/' : base,
+                    getStream: async () => stream,
+                    // The mic belongs to this engine: Silero must never stop its tracks.
+                    pauseStream: async () => undefined,
+                    resumeStream: async () => stream,
+                    startOnLoad: true,
+                    onFrameProcessed: (probs) => {
+                        this.speechProb = probs.isSpeech;
+                        this.speechProbAt = performance.now();
+                    },
+                });
+                if (this.stream !== stream) {
+                    void vad.destroy();
+                    return;
+                }
+                this.vad = vad;
+            } catch (err) {
+                this.vadFailed = true;
+                console.warn('Silero voice detection unavailable; using loudness instead.', err);
+            } finally {
+                this.vadLoading = null;
+            }
+        })();
+        return this.vadLoading;
+    }
+
+    /** Silero's latest speech score, or null when it isn't running. */
+    private vadScore(): number | null {
+        if (!this.vad || performance.now() - this.speechProbAt > VAD_STALE_MS) return null;
+        return this.speechProb;
     }
 
     private startRecording(): void {
@@ -201,16 +293,31 @@ export class BillProInputEngine {
         if (!this.active || !this.recorder) return;
         this.recordingMs += TICK_MS;
         const rms = this.level();
-        const threshold = Math.max(0.012, this.noiseFloor * 3);
-        const loud = rms > threshold;
+        const threshold = this.bargeIn
+            ? Math.max(BARGE_IN_MIN_LEVEL, this.noiseFloor * BARGE_IN_FACTOR)
+            : Math.max(0.012, this.noiseFloor * 3);
+        const overThreshold = rms > threshold;
+        const score = this.vadScore();
+        // With Silero: it must sound like a voice. While Bill Pro speaks, it must also be loud
+        // (its own voice leaking from the speakers is a voice too, but quieter than you).
+        const loud = score === null
+            ? overThreshold
+            : this.bargeIn
+                ? score >= VAD_SPEECH_BARGE_IN && overThreshold
+                : score >= VAD_SPEECH && rms > 0.006;
         // Track background noise only while quiet, so speech doesn't raise the bar.
-        if (!loud) this.noiseFloor = this.noiseFloor * 0.95 + rms * 0.05;
+        if (!overThreshold) this.noiseFloor = this.noiseFloor * 0.95 + rms * 0.05;
 
         if (loud) {
             this.speechMs += TICK_MS;
             this.silenceMs = 0;
-            if (!this.heardSpeech && this.speechMs >= MIN_SPEECH_MS) {
+            if (!this.heardSpeech && this.speechMs >= (this.bargeIn ? BARGE_IN_SPEECH_MS : MIN_SPEECH_MS)) {
                 this.heardSpeech = true;
+                if (this.bargeIn) {
+                    // You started talking over Bill Pro: it goes quiet and the rest of your words are normal speech.
+                    this.bargeIn = false;
+                    this.handlers?.onBargeIn?.();
+                }
                 this.handlers?.onPhase('hearing');
             }
         } else {
@@ -227,7 +334,7 @@ export class BillProInputEngine {
             this.lastInterimAt = this.recordingMs;
             void this.refreshInterim();
         }
-        if (!this.heardSpeech && this.recordingMs >= IDLE_RESTART_MS) {
+        if (!this.heardSpeech && this.recordingMs >= IDLE_RESTART_MS && !this.bargeIn) {
             // Nobody spoke: throw this recording away and start a fresh one.
             this.take += 1;
             try { this.recorder.stop(); } catch { /* ignore */ }

@@ -25,7 +25,7 @@ import {
 export type ToolKind = "read" | "write" | "risky" | "ui";
 
 export interface UiAction {
-    type: "navigate" | "prefill_document" | "draft_whatsapp" | "fill_form";
+    type: "navigate" | "prefill_document" | "draft_whatsapp" | "fill_form" | "operate_screen";
     path: string;
     state?: Record<string, unknown>;
     label: string;
@@ -34,6 +34,53 @@ export interface UiAction {
 export interface ToolRunContext {
     actor: Actor;
     sessionId: string;
+    /** Controls on the user's current screen (sent by the browser with each request). */
+    screen?: ScreenControl[];
+    /** True while running a call the user just approved on an Approve card. */
+    approved?: boolean;
+}
+
+export interface ScreenControl {
+    ref: string;
+    kind: string;
+    label: string;
+    state?: string;
+    options?: string[];
+    disabled?: boolean;
+    protected?: boolean;
+}
+
+/** Buttons whose label means they save, send, delete, pay or submit: pressing one needs the user's OK. */
+export const PROTECTED_LABEL =
+    /\b(save|saving|send|submit|delete|remove|pay|paid|confirm|create|convert|approve|publish|post|share|whatsapp|e-?mail|place order|checkout|log ?out|sign ?out|discard|void|refund|record|import|upload|reset|clear all|archive|update)\b/i;
+
+interface ScreenStepInput {
+    ref: string;
+    label?: string;
+    action: "click" | "check" | "uncheck" | "toggle" | "select" | "type" | "point";
+    value?: string;
+    say?: string;
+}
+
+function screenStepNeedsOk(step: ScreenStepInput, screen: ScreenControl[] | undefined): boolean {
+    const control = screen?.find((c) => c.ref === step.ref);
+    if (control?.protected) return true;
+    const label = control?.label || step.label || "";
+    const pressable = !control || control.kind === "button" || control.kind === "option";
+    return pressable && (step.action === "click" || step.action === "toggle") && PROTECTED_LABEL.test(label);
+}
+
+function describeScreenStep(step: ScreenStepInput, screen: ScreenControl[] | undefined): string {
+    const label = screen?.find((c) => c.ref === step.ref)?.label || step.label || "a control";
+    switch (step.action) {
+        case "check": return `tick “${label}”`;
+        case "uncheck": return `untick “${label}”`;
+        case "select": return `choose “${step.value}” in “${label}”`;
+        case "type": return `type “${String(step.value || "").slice(0, 40)}” into “${label}”`;
+        case "toggle": return `switch “${label}”`;
+        case "point": return `show where “${label}” is`;
+        default: return `press “${label}”`;
+    }
 }
 
 export interface ToolOutcome {
@@ -1053,6 +1100,68 @@ const tools: AgentTool[] = [
             if (!lead) return LEAD_NOT_FOUND;
             const label = `Open ${lead.name}`;
             return { result: { ok: true }, label, uiAction: { type: "navigate", path: `/leads/${lead.id}`, label } };
+        },
+    },
+    {
+        kind: "ui",
+        definition: {
+            name: "operate_screen",
+            description:
+                "Use the controls on the user's current screen while they watch: press a button, tick/untick a box, switch something on/off, pick an option, type into a field. Use the refs from the 'Controls on screen' list in the latest context note; copy each control's label too. Steps run in order after your reply. Buttons marked [needs OK] (saving, sending, deleting, paying) automatically ask the user to approve first — never say something is saved or sent before they approve. A pointer and bubble show the user each step. Use action \"point\" to show the user where something is or what to press next without touching it (e.g. when they ask 'where do I…' or 'how do I…').",
+            input_schema: obj(
+                {
+                    steps: {
+                        type: "array",
+                        description: "What to do, in order.",
+                        items: obj(
+                            {
+                                ref: { type: "string", description: "The control's ref from the list." },
+                                label: { type: "string", description: "The control's label, as listed." },
+                                action: { type: "string", enum: ["click", "check", "uncheck", "toggle", "select", "type", "point"] },
+                                value: { type: "string", description: "Option to choose (select), text to enter (type), or what to tell the user (point)." },
+                                say: { type: "string", description: "Short bubble shown on screen while doing it, in the user's language, e.g. \"Non-GST செலக்ட் பண்றேன்\"." },
+                            },
+                            ["ref", "label", "action"]
+                        ),
+                    },
+                },
+                ["steps"]
+            ),
+        },
+        describe: (i) => `Using the screen: ${((i?.steps || []) as ScreenStepInput[]).map((s) => describeScreenStep(s, undefined)).join(", ")}`,
+        async isRiskyFor(input, ctx) {
+            return ((input?.steps || []) as ScreenStepInput[]).some((s) => screenStepNeedsOk(s, ctx.screen));
+        },
+        async preview(input, ctx) {
+            const steps = (input?.steps || []) as ScreenStepInput[];
+            if (!steps.length) return { ok: false, summary: "No steps given." };
+            const text = steps.map((s) => describeScreenStep(s, ctx.screen)).join(", then ");
+            return { ok: true, summary: `On this screen: ${text.charAt(0).toUpperCase()}${text.slice(1)}.` };
+        },
+        async run(input, ctx) {
+            const steps = ((input?.steps || []) as ScreenStepInput[]).filter((s) => s && s.ref);
+            if (!steps.length) return { result: { error: "No steps given." }, isError: true, label: "Nothing to do on screen" };
+            if (ctx.screen?.length) {
+                const unknown = steps.filter((s) => !ctx.screen!.some((c) => c.ref === s.ref));
+                if (unknown.length) {
+                    return {
+                        result: { error: `Not on screen: ${unknown.map((s) => s.label || s.ref).join(", ")}. Use refs from the latest Controls on screen list, or ask the user.` },
+                        isError: true,
+                        label: "Control not found on screen",
+                    };
+                }
+                const disabled = steps.filter((s) => ctx.screen!.find((c) => c.ref === s.ref)?.disabled);
+                if (disabled.length) {
+                    return { result: { error: `Disabled right now: ${disabled.map((s) => s.label || s.ref).join(", ")}.` }, isError: true, label: "Control is disabled" };
+                }
+            }
+            const text = steps.map((s) => describeScreenStep(s, ctx.screen)).join(", then ");
+            const label = `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+            return {
+                result: { ok: true, note: "These steps run on screen right after your reply. Say what you did in one short line." },
+                label,
+                uiAction: { type: "operate_screen", path: "", state: { steps, approved: Boolean(ctx.approved) }, label },
+            };
         },
     },
     {

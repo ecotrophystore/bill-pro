@@ -94,6 +94,7 @@ import {
   DEFAULT_PRODUCTION_PIPELINE,
 } from '../types';
 import toast from 'react-hot-toast';
+import { stepChangeForBoardMove } from '../utils/productionSteps';
 import { ProductionJobCardModal } from '../components/Production/ProductionJobCardModal';
 import { ProductionSpecsModal } from '../components/Production/ProductionSpecsModal';
 import { ProductionProgressModal } from '../components/Production/ProductionProgressModal';
@@ -1075,6 +1076,8 @@ export default function PipelineBoard() {
       try {
         const updates: any = {
           production_stage_id: targetStageId,
+          // Keep the order's own step list (lead page) in step with the board.
+          ...(stepChangeForBoardMove(lead, targetStageId, dbUser?.name || 'Production') || {}),
           updated_at: serverTimestamp(),
         };
 

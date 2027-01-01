@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Loader2, Sparkles, FileText, Download, Trash2, Edit, Share2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { db, functions } from '../lib/firebase';
-import { collection, query, orderBy, onSnapshot, doc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { Plus, Loader2, Sparkles, FileText, Download, Trash2, Edit, Share2, Wallet } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { db, functions, auth } from '../lib/firebase';
+import { collection, query, orderBy, onSnapshot, doc, getDoc, updateDoc, deleteDoc, arrayUnion, Timestamp } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import type { Quotation, Customer } from '../types';
 import { downloadPDF } from '../utils/pdfGenerator';
@@ -13,6 +13,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import autoTable from 'jspdf-autotable';
 import ExportReportModal from '../components/Shared/ExportReportModal';
 import ConvertDocumentModal, { type ConvertSourceDoc } from '../components/Billing/ConvertDocumentModal';
+import PaymentModal from '../components/Billing/PaymentModal';
 import FilterBar from '../components/Shared/filters/FilterBar';
 import { BILL_SORT_OPTIONS, useListFilters, type FilterField, type QuickView } from '../components/Shared/filters/listFilters';
 import { applyBillFilters, createdAtOf, formatINR, useCreatedByField, useUserNames } from '../components/Shared/filters/billFilters';
@@ -35,17 +36,33 @@ const QUOTE_STATUS_FIELD: FilterField = {
   ],
 };
 const AMOUNT_FIELD: FilterField = { type: 'amount', key: 'amount', label: 'Amount' };
+const ADVANCE_FIELD: FilterField = {
+  type: 'select',
+  key: 'adv',
+  label: 'Advance',
+  allLabel: 'Any advance',
+  options: [
+    { value: 'yes', label: 'Advance received' },
+    { value: 'no', label: 'No advance yet' },
+  ],
+};
+/** Advance recorded as real receipts (counted in money received). */
+const advanceReceived = (q: Quotation) => Number(q.advance_received_total) || 0;
+/** Older quotations: advance typed into the form only (not a receipt). */
+const typedOnlyAdvance = (q: Quotation) => (advanceReceived(q) > 0 ? 0 : Number(q.advance_amount) || 0);
 const QUOTE_QUICK_VIEWS: QuickView[] = [
   { id: 'month', label: 'This month', params: { date: 'month' } },
   { id: 'sent', label: 'Sent, waiting for reply', params: { status: 'sent' } },
   { id: 'accepted', label: 'Accepted, not converted', params: { status: 'accepted' } },
   { id: 'open', label: 'All open', params: { status: 'open' } },
+  { id: 'advance', label: 'Advance received', params: { adv: 'yes' } },
 ];
 const isQuoteConverted = (q: Quotation) => q.status === 'converted' || (q as any).conversion_status === 'converted';
 const quoteStatusOf = (q: Quotation) => (isQuoteConverted(q) ? 'converted' : q.status || 'draft');
 
 export default function Quotations() {
   const navigate = useNavigate();
+  const [sendParams, setSendParams] = useSearchParams();
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [customers, setCustomers] = useState<Record<string, Customer>>({});
   const [loading, setLoading] = useState(true);
@@ -54,11 +71,12 @@ export default function Quotations() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [convertModalDoc, setConvertModalDoc] = useState<ConvertSourceDoc | null>(null);
+  const [advanceQuote, setAdvanceQuote] = useState<Quotation | null>(null);
   const { settings } = useSettings();
 
   const userNames = useUserNames();
   const createdByField = useCreatedByField(quotations, userNames);
-  const filterFields: FilterField[] = useMemo(() => [QUOTE_STATUS_FIELD, AMOUNT_FIELD, createdByField], [createdByField]);
+  const filterFields: FilterField[] = useMemo(() => [QUOTE_STATUS_FIELD, ADVANCE_FIELD, AMOUNT_FIELD, createdByField], [createdByField]);
   const filters = useListFilters({ fields: filterFields, defaultSort: 'date_desc', legacySearchKeys: ['customer'] });
   const { values: filterValues, dateRange } = filters;
 
@@ -76,6 +94,8 @@ export default function Quotations() {
           if (v.status === 'open' && !['draft', 'sent', 'accepted'].includes(st)) return false;
           if (v.status && v.status !== 'open' && st !== v.status) return false;
           if (v.by && q.created_by !== v.by) return false;
+          if (v.adv === 'yes' && !(advanceReceived(q) > 0)) return false;
+          if (v.adv === 'no' && advanceReceived(q) > 0) return false;
           return true;
         },
       }),
@@ -133,6 +153,8 @@ export default function Quotations() {
       customer_name: customers[quotation.customer_id]?.name || quotation.customer_name,
       customer_type: quotation.customer_type,
       grand_total: quotation.grand_total,
+      advance_amount: Number(quotation.advance_amount) || 0,
+      advance_is_receipt: advanceReceived(quotation) > 0,
     });
   };
 
@@ -169,9 +191,42 @@ export default function Quotations() {
     setIsShareModalOpen(true);
   };
 
+  // "?send=<id>" (right after saving a quotation) opens the WhatsApp send step for it.
+  const sendId = sendParams.get('send');
+  useEffect(() => {
+    if (!sendId) return;
+    const q = quotations.find(x => x.id === sendId);
+    if (!q) return;
+    openShareModal(q);
+    const next = new URLSearchParams(sendParams);
+    next.delete('send');
+    next.delete('lead');
+    setSendParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendId, quotations]);
+
   const updateStatus = async (q: Quotation, newStatus: string) => {
+    // Accepted / Rejected can carry a short note (e.g. "advance ₹5,000 by GPay", "price too high").
+    let note = '';
+    if (newStatus === 'accepted' || newStatus === 'rejected') {
+      const answer = window.prompt(
+        newStatus === 'accepted' ? 'Marking as Accepted. Add a note (optional), e.g. "advance received by GPay":' : 'Marking as Rejected. Add a reason (optional):',
+        ''
+      );
+      if (answer === null) return;
+      note = answer.trim();
+    }
     try {
-      await updateDoc(doc(db, 'quotations', q.id), { status: newStatus });
+      await updateDoc(doc(db, 'quotations', q.id), {
+        status: newStatus,
+        ...(note ? { status_note: note } : {}),
+        status_history: arrayUnion({
+          status: newStatus,
+          note,
+          at: Timestamp.now(),
+          by: auth?.currentUser?.displayName || auth?.currentUser?.email || '',
+        }),
+      });
     } catch (err) {
       console.error("Error updating status:", err);
       alert("Failed to update status.");
@@ -272,11 +327,14 @@ export default function Quotations() {
       );
     }
     
+    const statusNote = (q as { status_note?: string }).status_note;
     return (
+      <div className="flex flex-col gap-0.5">
       <select 
         value={status} 
         onChange={(e) => updateStatus(q, e.target.value)}
         className="neo-input py-1 px-2 text-xs bg-transparent cursor-pointer min-w-[100px]"
+        title={statusNote || undefined}
       >
         <option value="draft">Draft</option>
         <option value="sent">Sent</option>
@@ -285,6 +343,10 @@ export default function Quotations() {
         <option value="expired">Expired</option>
         <option value="convert_requested">Convert Requested</option>
       </select>
+      {statusNote && (status === 'accepted' || status === 'rejected') && (
+        <span className="text-[10px] text-secondary leading-tight max-w-[160px] truncate" title={statusNote}>{statusNote}</span>
+      )}
+      </div>
     );
   };
 
@@ -489,6 +551,7 @@ export default function Quotations() {
                   <td className="py-4 px-4 text-secondary">{q.created_at ? q.created_at.toDate().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Syncing...'}</td>
                   <td className="py-4 px-4 font-bold text-primary-dark text-right">
                     {q.grand_total ? q.grand_total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
+                    <AdvanceBadge q={q} onClick={() => setAdvanceQuote(q)} />
                   </td>
                   <td className="py-4 px-4 text-center">{getStatusBadge(q)}</td>
                   <td className="py-4 px-4 pr-0 text-right">
@@ -511,6 +574,9 @@ export default function Quotations() {
                             <span>View {q.linked_invoice_id || (q as any).invoiceId ? 'Invoice' : (q.linked_memo_id ? 'Memo' : 'PI')}</span>
                             <span>→</span>
                           </button>
+                        )}
+                        {!isQuoteConverted(q) && (
+                          <button onClick={() => setAdvanceQuote(q)} className="p-2 text-secondary hover:text-primary transition-colors" title="Record advance received" aria-label={`Record advance for ${q.number}`}><Wallet size={18} /></button>
                         )}
                         <button onClick={() => navigate(`/quotations/edit/${q.id}`)} className="p-2 text-secondary hover:text-primary transition-colors" title="Edit Quotation"><Edit size={18} /></button>
                         <button onClick={() => downloadPDF(q, customers[q.customer_id] || 'Unknown Customer', 'Quotation', 'view', settings)} className="p-2 neo-btn !px-3 !py-2 text-secondary hover:text-primary-dark" title="View PDF"><FileText size={18} /></button>
@@ -572,6 +638,7 @@ export default function Quotations() {
                     <div className="font-black text-lg text-primary-dark tracking-tight">
                       ₹ {q.grand_total ? q.grand_total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
                     </div>
+                    <AdvanceBadge q={q} onClick={() => setAdvanceQuote(q)} />
                     <div className="mt-1">{getStatusBadge(q)}</div>
                   </div>
                 </div>
@@ -599,6 +666,9 @@ export default function Quotations() {
                   </div>
                   
                   <div className="flex items-center gap-1 w-full mt-1">
+                    {!isQuoteConverted(q) && (
+                      <button onClick={() => setAdvanceQuote(q)} className="flex-1 flex justify-center py-2 bg-shadow-darker/5 rounded-lg text-secondary hover:text-primary transition-colors" title="Record advance received" aria-label={`Record advance for ${q.number}`}><Wallet size={16} /></button>
+                    )}
                     <button onClick={() => navigate(`/quotations/edit/${q.id}`)} className="flex-1 flex justify-center py-2 bg-shadow-darker/5 rounded-lg text-secondary hover:text-primary transition-colors"><Edit size={16} /></button>
                     <button onClick={() => downloadPDF(q, customers[q.customer_id] || 'Unknown Customer', 'Quotation', 'view', settings)} className="flex-1 flex justify-center py-2 bg-shadow-darker/5 rounded-lg text-secondary hover:text-primary-dark transition-colors"><FileText size={16} /></button>
                     <button onClick={() => downloadPDF(q, customers[q.customer_id] || 'Unknown Customer', 'Quotation', 'download', settings)} className="flex-1 flex justify-center py-2 bg-shadow-darker/5 rounded-lg text-secondary hover:text-primary-dark transition-colors"><Download size={16} /></button>
@@ -626,6 +696,16 @@ export default function Quotations() {
         />
       )}
 
+      {advanceQuote && (
+        <PaymentModal
+          isOpen={!!advanceQuote}
+          onClose={() => setAdvanceQuote(null)}
+          document={{ ...advanceQuote, customer_name: customers[advanceQuote.customer_id]?.name || advanceQuote.customer_name }}
+          documentType="quotation"
+          onPaymentUpdated={() => { /* list re-syncs through onSnapshot */ }}
+        />
+      )}
+
       {convertModalDoc && (
         <ConvertDocumentModal
           isOpen={!!convertModalDoc}
@@ -639,3 +719,22 @@ export default function Quotations() {
   );
 }
 
+function AdvanceBadge({ q, onClick }: { q: Quotation; onClick: () => void }) {
+  const received = advanceReceived(q);
+  const typed = typedOnlyAdvance(q);
+  if (received > 0) {
+    return (
+      <button type="button" onClick={onClick} className="block ml-auto mt-1 text-[11px] font-semibold text-primary bg-primary/10 rounded-full px-2 py-0.5 hover:bg-primary/20" title="Advances received (counted in money received)">
+        Advance {formatINR(received)}
+      </button>
+    );
+  }
+  if (typed > 0) {
+    return (
+      <button type="button" onClick={onClick} className="block ml-auto mt-1 text-[11px] font-semibold text-secondary bg-shadow-darker/10 rounded-full px-2 py-0.5 hover:bg-shadow-darker/20" title="Advance typed on the quotation only. Record it to count it in money received.">
+        Advance {formatINR(typed)} · not recorded
+      </button>
+    );
+  }
+  return null;
+}

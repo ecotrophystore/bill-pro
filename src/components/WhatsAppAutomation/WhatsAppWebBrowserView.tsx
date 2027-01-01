@@ -536,6 +536,8 @@ export function WhatsAppWebBrowserView({
         message: string;
         sourceWhatsappNumber?: string;
         sourceSessionId?: string;
+        media?: { bytes: Uint8Array; fileName: string; mimeType: string };
+        timeoutMs?: number;
         callback: (res: { ok: boolean; error?: string; fromNumber?: string; tabLabel?: string; resolvedPhone?: string }) => void;
       }>).detail;
       if (!detail || typeof detail.callback !== 'function') return;
@@ -583,7 +585,9 @@ export function WhatsAppWebBrowserView({
       dispatchPayloadViaWebviewTab(chosenTab, {
         phone: detail.targetPhone,
         contactName: detail.contactName || '',
-        message: detail.message
+        message: detail.message,
+        // Documents (quotation/invoice PDFs) are attached with the message as caption.
+        ...(detail.media ? { media: detail.media, timeoutMs: detail.timeoutMs || 55000 } : {})
       }).then(detail.callback);
     };
 
@@ -594,6 +598,8 @@ export function WhatsAppWebBrowserView({
       message: string;
       sourceWhatsappNumber?: string;
       sourceSessionId?: string;
+      media?: { bytes: Uint8Array; fileName: string; mimeType: string };
+      timeoutMs?: number;
     }) =>
       new Promise<{ ok: boolean; error?: string; fromNumber?: string; tabLabel?: string; resolvedPhone?: string }>((resolve) => {
         window.dispatchEvent(
@@ -603,9 +609,16 @@ export function WhatsAppWebBrowserView({
         );
       });
 
+    // Lets other screens (e.g. "Send on WhatsApp" for bills) show which WhatsApp numbers are connected.
+    (window as any).__ecobillWhatsAppStatus = () =>
+      tabsRef.current
+        .filter((t) => t.partition.startsWith('persist:wa_') && webviewRefs.current[t.id] && tabStatesRef.current[t.id]?.isConnected)
+        .map((t) => ({ id: t.id, label: t.label, ownPhone: tabStatesRef.current[t.id]?.ownPhone || '', active: t.id === activeTabIdRef.current }));
+
     return () => {
       window.removeEventListener('ecobill:wa-send-message', handleSendRequest);
       delete (window as any).__ecobillRemoteSendWhatsapp;
+      delete (window as any).__ecobillWhatsAppStatus;
     };
   }, []);
 

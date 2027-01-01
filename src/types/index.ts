@@ -1,15 +1,32 @@
 import { Timestamp } from 'firebase/firestore';
 
+/**
+ * One amount received from a customer (`payments` collection). Linked to a bill,
+ * to a quotation (advance before any bill), or to nothing yet ('none' = unallocated).
+ * See src/utils/receipts.ts for how these are counted.
+ */
 export interface PaymentRecord {
   id: string;
+  /** Empty string when linked_document_type is 'none'. */
   linked_document_id: string;
-  linked_document_type: 'invoice' | 'cash_memo' | 'proforma_invoice';
+  linked_document_type: 'invoice' | 'cash_memo' | 'proforma_invoice' | 'quotation' | 'none';
+  linked_document_number?: string;
+  customer_id?: string;
+  customer_name?: string;
+  kind?: 'advance' | 'payment';
   amount: number;
   method: string;
   date: string;
   reference_number?: string;
+  note?: string;
   status: 'completed' | 'voided';
   void_reason?: string;
+  source?: 'manual' | 'ai_agent' | 'reconciliation' | 'migration';
+  /** Trail kept after a quotation / proforma is converted and the receipt moves to the bill. */
+  quotation_id?: string;
+  quotation_number?: string;
+  proforma_id?: string;
+  proforma_number?: string;
   created_at: Timestamp;
   created_by: string;
 }
@@ -26,6 +43,9 @@ export interface User {
   designation?: string;
   phone?: string;
   joined_date?: string;
+  manager_id?: string;
+  access_overrides?: Partial<Record<string, 'none' | 'view' | 'edit' | 'approve'>>;
+  offboarded_at?: unknown;
   invited?: boolean;
   created_at: Timestamp;
 }
@@ -132,6 +152,9 @@ export interface Quotation {
   advance_payment_method?: string;
   advance_payment_date?: any;
   advance_reference_number?: string;
+  /** Sum of completed advance receipts (payments rows) on this quotation. */
+  advance_received_total?: number;
+  advance_count?: number;
   terms?: string;
   notes?: string;
   validity_days?: number;

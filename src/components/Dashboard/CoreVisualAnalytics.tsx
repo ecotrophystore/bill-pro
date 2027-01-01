@@ -29,12 +29,14 @@ import {
   ArrowUpRight
 } from 'lucide-react';
 import type { PurchaseExpensePoint, TrendGranularity, DateRangeBounds } from '../../utils/dashboardMetrics';
-import { generatePurchaseExpenseTrends, getDateRangeBounds } from '../../utils/dashboardMetrics';
+import { generatePurchaseExpenseTrends, getDateRangeBounds, defaultGranularityFor } from '../../utils/dashboardMetrics';
 
 interface SalesTrendPoint {
   date: string;
   displayDate: string;
   sales: number;
+  /** Advances + payments received that day */
+  received?: number;
   orders: number;
 }
 
@@ -42,6 +44,8 @@ interface MonthlyPoint {
   month: string;
   displayMonth: string;
   revenue: number;
+  /** Advances + payments received that month */
+  received?: number;
   orders: number;
 }
 
@@ -103,16 +107,24 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
   const navigate = useNavigate();
 
   // Separate granularity and custom range states for Purchases Graph
-  const [purchaseGranularity, setPurchaseGranularity] = React.useState<TrendGranularity>('daily');
+  const [purchaseGranularity, setPurchaseGranularity] = React.useState<TrendGranularity>(() => defaultGranularityFor(globalBounds));
   const [purchaseCustomStart, setPurchaseCustomStart] = React.useState('');
   const [purchaseCustomEnd, setPurchaseCustomEnd] = React.useState('');
   const [showPurchaseCustom, setShowPurchaseCustom] = React.useState(false);
 
   // Separate granularity and custom range states for Expenses Graph
-  const [expenseGranularity, setExpenseGranularity] = React.useState<TrendGranularity>('daily');
+  const [expenseGranularity, setExpenseGranularity] = React.useState<TrendGranularity>(() => defaultGranularityFor(globalBounds));
   const [expenseCustomStart, setExpenseCustomStart] = React.useState('');
   const [expenseCustomEnd, setExpenseCustomEnd] = React.useState('');
   const [showExpenseCustom, setShowExpenseCustom] = React.useState(false);
+
+  // When the dashboard date filter changes, go back to the view that fits it:
+  // daily for short ranges, monthly for long ranges and "All time".
+  React.useEffect(() => {
+    const g = defaultGranularityFor(globalBounds);
+    setPurchaseGranularity(g);
+    setExpenseGranularity(g);
+  }, [globalBounds]);
 
   // Compute reactive Purchase trends if raw data provided, else fallback to passed trends
   const effectiveBounds = React.useMemo(() => {
@@ -173,7 +185,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-sm text-primary-dark group-hover:text-primary transition-colors">Sales Trends Over Time</h3>
-              <p className="text-[11px] text-secondary">Daily revenue velocity & volume fluctuations</p>
+              <p className="text-[11px] text-secondary">Bills raised vs money received (advances + payments), by day</p>
             </div>
           </div>
           <button
@@ -215,7 +227,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
                   tickLine={false}
                 />
                 <Tooltip
-                  formatter={(val: any) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Revenue']}
+                  formatter={(val: any, name: any) => [`₹${Number(val).toLocaleString('en-IN')}`, name === 'received' ? 'Money received' : 'Sales (billed)']}
                   labelFormatter={(lbl) => `Date: ${lbl}`}
                   contentStyle={{ backgroundColor: '#F3E9DD', borderRadius: '12px', border: '1px solid #D1C4B2', fontSize: '11px', boxShadow: '2px 2px 5px #D1C4B2' }}
                 />
@@ -228,6 +240,22 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
                   fill="url(#salesGrad)"
                   dot={{ r: 4, strokeWidth: 2, fill: '#F59E0B', stroke: '#006766' }}
                   activeDot={{ r: 6, stroke: '#004D40', strokeWidth: 2, fill: '#F59E0B' }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="received"
+                  stroke="#16A34A"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                  fill="none"
+                  dot={{ r: 3, strokeWidth: 0, fill: '#16A34A' }}
+                  activeDot={{ r: 5, stroke: '#14532D', strokeWidth: 2, fill: '#16A34A' }}
+                />
+                <Legend
+                  verticalAlign="top"
+                  align="right"
+                  wrapperStyle={{ fontSize: '11px', paddingBottom: '6px' }}
+                  formatter={(val) => val === 'received' ? 'Money received' : 'Sales (billed)'}
                 />
               </AreaChart>
             </ResponsiveContainer>
@@ -248,7 +276,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-sm text-primary-dark group-hover:text-primary transition-colors">Monthly Sales & Orders</h3>
-              <p className="text-[11px] text-secondary">Comparing revenue against order volume month-over-month</p>
+              <p className="text-[11px] text-secondary">Billed vs money received (incl. advances) and orders, month by month</p>
             </div>
           </div>
           <button
@@ -289,8 +317,8 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
               />
               <Tooltip
                 formatter={(val: any, name: any) => [
-                  name === 'revenue' ? `₹${Number(val).toLocaleString('en-IN')}` : val,
-                  name === 'revenue' ? 'Revenue' : 'Order Volume'
+                  name === 'orders' ? val : `₹${Number(val).toLocaleString('en-IN')}`,
+                  name === 'revenue' ? 'Sales (billed)' : name === 'received' ? 'Money received' : 'Order Volume'
                 ]}
                 contentStyle={{ backgroundColor: '#F3E9DD', borderRadius: '12px', border: '1px solid #D1C4B2', fontSize: '11px', boxShadow: '2px 2px 5px #D1C4B2' }}
               />
@@ -298,14 +326,21 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
                 verticalAlign="top"
                 align="right"
                 wrapperStyle={{ fontSize: '11px', paddingBottom: '6px' }}
-                formatter={(val) => val === 'revenue' ? 'Sales (₹)' : 'Order Volume'}
+                formatter={(val) => val === 'revenue' ? 'Sales (₹)' : val === 'received' ? 'Money received (₹)' : 'Order Volume'}
               />
               <Bar
                 yAxisId="left"
                 dataKey="revenue"
                 fill="#006766"
                 radius={[6, 6, 0, 0]}
-                maxBarSize={36}
+                maxBarSize={28}
+              />
+              <Bar
+                yAxisId="left"
+                dataKey="received"
+                fill="#16A34A"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={28}
               />
               <Line
                 yAxisId="right"
@@ -748,6 +783,22 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
                   fill="url(#expensesGrad)"
                   dot={{ r: 4, strokeWidth: 2, fill: '#F59E0B', stroke: '#006766' }}
                   activeDot={{ r: 6, stroke: '#004D40', strokeWidth: 2, fill: '#F59E0B' }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="received"
+                  stroke="#16A34A"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                  fill="none"
+                  dot={{ r: 3, strokeWidth: 0, fill: '#16A34A' }}
+                  activeDot={{ r: 5, stroke: '#14532D', strokeWidth: 2, fill: '#16A34A' }}
+                />
+                <Legend
+                  verticalAlign="top"
+                  align="right"
+                  wrapperStyle={{ fontSize: '11px', paddingBottom: '6px' }}
+                  formatter={(val) => val === 'received' ? 'Money received' : 'Sales (billed)'}
                 />
               </AreaChart>
             </ResponsiveContainer>

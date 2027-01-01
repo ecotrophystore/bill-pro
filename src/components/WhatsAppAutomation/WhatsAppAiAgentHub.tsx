@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { markWhatsAppMessageSender } from '../../services/leadChatLogService';
 import {
   ArrowLeft,
   Bot,
@@ -735,6 +736,8 @@ export function WhatsAppAiAgentHub() {
     setSending(false);
 
     if (result.success) {
+      // A reply sent from the AI suggestion is labelled "AI" in the lead chat.
+      markWhatsAppMessageSender(selectedThread.sessionId, result.messageId || result.message?.id, textOverride ? 'ai' : 'team');
       if (!textOverride) {
         setMessageInput('');
         setPendingAttachment(null);

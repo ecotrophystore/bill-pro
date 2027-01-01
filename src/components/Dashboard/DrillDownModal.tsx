@@ -29,7 +29,9 @@ import {
   getDocAmount, 
   getItemDate,
   getPurchaseAmount,
-  getExpenseAmount 
+  getExpenseAmount,
+  getExpenseDate,
+  isOpenLead
 } from '../../utils/dashboardMetrics';
 
 interface UnifiedSalesRecord {
@@ -84,6 +86,7 @@ interface DrillDownModalProps {
   onClose: () => void;
   type: DrillDownType | string | null;
   leads: Lead[];
+  stageLabels?: Record<string, string>;
   invoices: Invoice[];
   cashMemos: CashMemo[];
   proformaInvoices?: ProformaInvoice[];
@@ -97,6 +100,7 @@ export const DrillDownModal: React.FC<DrillDownModalProps> = ({
   onClose,
   type,
   leads,
+  stageLabels = {},
   invoices,
   cashMemos,
   proformaInvoices = [],
@@ -232,7 +236,7 @@ export const DrillDownModal: React.FC<DrillDownModalProps> = ({
   const allExpenseRecords = useMemo<UnifiedExpenseRecord[]>(() => {
     return expenses.map((e: any) => {
       const amt = getExpenseAmount(e);
-      const d = getItemDate(e);
+      const d = getExpenseDate(e);
       return {
         id: e.id,
         purpose: e.purpose || e.description || 'General Expense',
@@ -337,7 +341,9 @@ export const DrillDownModal: React.FC<DrillDownModalProps> = ({
     endOfToday.setHours(23, 59, 59, 999);
 
     let base = leads;
-    if (type === 'active_orders') {
+    if (type === 'total_leads') {
+      base = leads.filter(l => isOpenLead(l, stageLabels));
+    } else if (type === 'active_orders') {
       base = leads.filter(l => 
         ['advance_payment', 'production', 'quality_check', 'ready_for_dispatch', 'dispatch', 'design_stage', 'design_approval', 'requirement_confirmed'].includes(l.status || '')
       );
@@ -360,7 +366,7 @@ export const DrillDownModal: React.FC<DrillDownModalProps> = ({
       l.phone?.includes(q) ||
       l.requirement?.toLowerCase().includes(q)
     );
-  }, [leads, type, search]);
+  }, [leads, type, search, stageLabels]);
 
   if (!isOpen || !type) return null;
 

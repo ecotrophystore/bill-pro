@@ -33,6 +33,16 @@ const MEMO_QUICK_VIEWS: QuickView[] = [
   { id: 'collect', label: 'Money to collect', params: { pay: 'due' } },
   { id: 'walk_in', label: 'Walk-in', params: { kind: 'walk_in' } },
 ];
+// Changing the status from the list keeps a recorded advance for "partial";
+// only "unpaid" clears it and "paid" fills it to the total.
+const memoStatusMoney = (memo: CashMemo, status: string) => {
+  const total = Number(memo.grand_total) || 0;
+  if (status === 'paid') return { advance_amount: total, balance_amount: 0 };
+  if (status === 'unpaid') return { advance_amount: 0, balance_amount: total };
+  const advance = Math.min(total, Math.max(0, Number((memo as any).advance_amount) || 0));
+  return { advance_amount: advance, balance_amount: Math.max(0, total - advance) };
+};
+
 const isWalkIn = (m: CashMemo) => m.customer_id === 'walk_in' || !!(m as any).walk_in_customer;
 
 export default function CashMemos() {
@@ -380,8 +390,7 @@ export default function CashMemos() {
                           await updateDoc(doc(db, 'cash_memos', memo.id), {
                             payment_status: newStatus,
                             payment_date: isPaid ? new Date().toISOString().split('T')[0] : null,
-                            advance_amount: isPaid ? (memo.grand_total || 0) : 0,
-                            balance_amount: isPaid ? 0 : (memo.grand_total || 0),
+                            ...memoStatusMoney(memo, newStatus),
                           });
                         } catch (err) {
                           console.error("Failed to update status:", err);
@@ -448,8 +457,7 @@ export default function CashMemos() {
                           await updateDoc(doc(db, 'cash_memos', memo.id), {
                             payment_status: newStatus,
                             payment_date: isPaid ? new Date().toISOString().split('T')[0] : null,
-                            advance_amount: isPaid ? (memo.grand_total || 0) : 0,
-                            balance_amount: isPaid ? 0 : (memo.grand_total || 0),
+                            ...memoStatusMoney(memo, newStatus),
                           });
                         } catch (err) {
                           alert("Failed to update payment status.");

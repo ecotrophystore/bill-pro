@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Mic, MicOff } from 'lucide-react';
 import { useAi } from '../../contexts/AiContext';
 import { AiChatHistorySidebar } from './AiChatHistorySidebar';
 import { formatMessageTime } from '../../services/aiChatHistoryService';
@@ -77,7 +78,7 @@ export const VoiceAssistantPanel: React.FC = () => {
     const {
         isOpen, toggleAi, status, messages,
         agentBusy, respondToAgentApproval, undoAgentStep,
-        sendText, voiceOn, toggleVoice, liveTranscript, voicePhase, voiceError,
+        sendText, voiceOn, toggleVoice, interruptSpeaking, micMuted, toggleMute, liveTranscript, voicePhase, voiceError,
         activeSession, startNewChat, isHistoryOpen, setIsHistoryOpen, toggleHistory,
     } = useAi();
 
@@ -119,7 +120,8 @@ export const VoiceAssistantPanel: React.FC = () => {
     const voiceMode: 'listening' | 'speaking' | 'working' =
         status === 'speaking' ? 'speaking' : agentBusy || status === 'working' ? 'working' : 'listening';
     const voiceLabel =
-        voiceMode === 'speaking' ? 'Speaking…'
+        micMuted && voiceMode !== 'speaking' && voiceMode !== 'working' ? 'Mic muted. Tap Unmute to talk'
+        : voiceMode === 'speaking' ? 'Speaking… talk or tap Stop to cut in'
             : voiceMode === 'working' ? 'Working on it…'
                 : voicePhase === 'transcribing' ? 'Writing down what you said…'
                     : voicePhase === 'hearing' ? 'Listening…'
@@ -132,6 +134,7 @@ export const VoiceAssistantPanel: React.FC = () => {
 
     return (
         <div
+            data-billpro-ai
             role="dialog"
             aria-label="Bill Pro AI"
             className={`fixed z-50 flex flex-col overflow-hidden rounded-[20px] bg-paper text-ink shadow-[0_0_0_1px_rgba(31,46,45,0.08),0_12px_32px_-8px_rgba(31,46,45,0.28),0_4px_8px_-4px_rgba(31,46,45,0.12)] ${isExpanded
@@ -294,6 +297,23 @@ export const VoiceAssistantPanel: React.FC = () => {
                             <div className="flex items-center gap-3 rounded-2xl bg-primary text-paper pl-3.5 pr-1.5 py-1.5">
                                 <VoiceBars mode={voiceMode} />
                                 <span className="flex-1 min-w-0 truncate text-[13px] font-semibold" aria-live="polite">{voiceLabel}</span>
+                                {voiceMode === 'speaking' && (
+                                    <button
+                                        onClick={interruptSpeaking}
+                                        className="h-8 px-3.5 rounded-full bg-paper text-primary-dark hover:bg-paper/90 text-[12.5px] font-bold active:scale-[0.97] transition-[background-color,transform] duration-150"
+                                    >
+                                        Stop
+                                    </button>
+                                )}
+                                <button
+                                    onClick={toggleMute}
+                                    aria-pressed={micMuted}
+                                    title={micMuted ? 'Unmute your microphone' : 'Mute your microphone'}
+                                    className={`h-8 px-3.5 rounded-full text-[12.5px] font-semibold active:scale-[0.97] transition-[background-color,transform] duration-150 inline-flex items-center gap-1.5 ${micMuted ? 'bg-paper text-primary-dark hover:bg-paper/90' : 'bg-paper/15 hover:bg-paper/25'}`}
+                                >
+                                    {micMuted ? <MicOff size={14} aria-hidden /> : <Mic size={14} aria-hidden />}
+                                    {micMuted ? 'Unmute' : 'Mute'}
+                                </button>
                                 <button
                                     onClick={toggleVoice}
                                     className="h-8 px-3.5 rounded-full bg-paper/15 hover:bg-paper/25 text-[12.5px] font-semibold active:scale-[0.97] transition-[background-color,transform] duration-150"

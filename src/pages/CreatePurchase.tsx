@@ -4,7 +4,7 @@ import { Upload, Camera, FileText, CheckCircle, AlertTriangle, Loader2, Edit3, T
 import SpeechInput from '../components/Shared/SpeechInput';
 import { db, functions } from '../lib/firebase';
 import { getStorage, ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { collection, addDoc, query, where, getDocs, Timestamp, doc, updateDoc } from 'firebase/firestore';
+import { collection, addDoc, query, where, getDocs, Timestamp, doc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { useAuth } from '../contexts/AuthContext';
 import { extractDataFromDocument, getApiKey, setApiKey } from '../services/ai';
@@ -267,6 +267,30 @@ export default function CreatePurchase() {
       setErrorMsg(err.message || "Extraction failed. You can continue with manual entry.");
       setStep('review'); // Allow manual entry fallback
     }
+  };
+
+  // Vendor list (Vendors page): suggest names and fill GST/address from it.
+  const [vendorMaster, setVendorMaster] = useState<{ id: string; name: string; legal_name?: string; gstin?: string; address?: string; phone?: string; status: string }[]>([]);
+  useEffect(() => {
+    if (!db) return;
+    return onSnapshot(collection(db, 'vendors'), (snap) => setVendorMaster(snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }))), () => setVendorMaster([]));
+  }, []);
+  const findVendor = (name?: string) => {
+    const n = (name || '').trim().toLowerCase();
+    return n ? vendorMaster.find((v) => (v.legal_name || v.name).trim().toLowerCase() === n || v.name.trim().toLowerCase() === n) : undefined;
+  };
+  const vendorMatch = findVendor(formData.vendor?.name);
+  const blockedMatch = vendorMatch?.status === 'blocked';
+  const pickVendor = (name: string) => {
+    const v = findVendor(name);
+    setFormData({
+      ...formData,
+      vendor: {
+        ...(formData.vendor as any),
+        name,
+        ...(v && v.status !== 'blocked' ? { gst_number: v.gstin || formData.vendor?.gst_number || '', address: v.address || formData.vendor?.address || '', phone: v.phone || formData.vendor?.phone || '', vendor_id: v.id } : {}),
+      },
+    });
   };
 
   const handleFieldChange = (section: 'vendor' | 'invoice', field: string, value: any) => {
@@ -606,7 +630,12 @@ export default function CreatePurchase() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="text-xs font-bold text-secondary uppercase mb-1 block">Vendor Name</label>
-                    <SpeechInput type="text" className="neo-input w-full" value={formData.vendor?.name || ''} onChange={(e) => handleFieldChange('vendor', 'name', e.target.value)} />
+                    <SpeechInput type="text" list="vendor-master" className="neo-input w-full" value={formData.vendor?.name || ''} onChange={(e) => pickVendor(e.target.value)} />
+                    <datalist id="vendor-master">
+                      {vendorMaster.filter((v) => v.status !== 'blocked').map((v) => <option key={v.id} value={v.legal_name || v.name}>{v.status === 'verified' ? 'Verified' : 'Basic'}{v.gstin ? ` · ${v.gstin}` : ''}</option>)}
+                    </datalist>
+                    {blockedMatch && <p className="mt-1 text-xs font-semibold text-error">This vendor is blocked in Vendors. Check with accounts before buying.</p>}
+                    {!blockedMatch && formData.vendor?.name && !vendorMatch && <p className="mt-1 text-[11px] text-secondary">Not in the vendor list yet. Accounts can add it in Vendors.</p>}
                   </div>
                   <div>
                     <label className="text-xs font-bold text-secondary uppercase mb-1 block">GST Number</label>

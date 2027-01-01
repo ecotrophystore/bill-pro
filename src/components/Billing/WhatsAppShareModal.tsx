@@ -1,14 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { X, Send, Loader2, MessageSquare, ExternalLink, Download, FileText, CheckCircle2, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { X, Send, Loader2, MessageSquare, ExternalLink, Download, FileText, CheckCircle2, AlertCircle, Share2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import type { Customer, Invoice, Quotation, CashMemo, ProformaInvoice, Settings } from '../../types';
+import { generateDefaultShareMessage, formatIndianPhoneNumber } from '../../services/inbuiltWhatsAppShareService';
 import {
-  sendDocumentViaInbuiltWhatsApp,
-  generateDefaultShareMessage,
-  formatIndianPhoneNumber
-} from '../../services/inbuiltWhatsAppShareService';
+  billFileName,
+  getWhatsAppConnection,
+  offerQuotationSentStage,
+  recordDocumentSent,
+  sendDocumentOnWhatsApp,
+  sharePdfWithSystem,
+  type WhatsAppConnection
+} from '../../services/whatsappDocumentSend';
 import { downloadPDF } from '../../utils/pdfGenerator';
-import { useNavigate } from 'react-router-dom';
 
 export interface WhatsAppShareModalProps {
   isOpen: boolean;
@@ -17,6 +21,10 @@ export interface WhatsAppShareModalProps {
   documentType: 'Invoice' | 'Quotation' | 'Cash Memo' | 'Proforma Invoice';
   customer?: Customer | string;
   settings?: Settings;
+  /** Phone to prefill when the bill has none (e.g. the lead's number). */
+  fallbackPhone?: string;
+  /** Called after a successful send, e.g. to refresh the list. */
+  onSent?: () => void;
 }
 
 export default function WhatsAppShareModal({
@@ -25,10 +33,13 @@ export default function WhatsAppShareModal({
   document: docData,
   documentType,
   customer,
-  settings
+  settings,
+  fallbackPhone,
+  onSent
 }: WhatsAppShareModalProps) {
-  const navigate = useNavigate();
   const [phone, setPhone] = useState('');
+  const [connection, setConnection] = useState<WhatsAppConnection | null | undefined>(undefined);
+  const [sendError, setSendError] = useState<{ text: string; uncertain?: boolean } | null>(null);
   const [message, setMessage] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
@@ -39,14 +50,20 @@ export default function WhatsAppShareModal({
   const docNumber = (docData as any).number || (docData as any).quote_number || 'DOC';
   const totalAmount = Number((docData as any).grand_total || 0);
   const paymentStatus = ((docData as any).payment_status || 'unpaid').toUpperCase();
+  const fileName = billFileName(documentType, docNumber, customerName);
+  const previewUrl = useMemo(() => (pdfBlob ? URL.createObjectURL(pdfBlob) : ''), [pdfBlob]);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
   // Initialize phone & message when modal opens
   useEffect(() => {
     if (!isOpen) {
       setSentSuccess(false);
       setPdfBlob(null);
+      setSendError(null);
+      setConnection(undefined);
       return;
     }
+    getWhatsAppConnection().then(setConnection).catch(() => setConnection(null));
 
     let initialPhone = '';
     if (typeof customer === 'object' && customer !== null) {
@@ -54,7 +71,8 @@ export default function WhatsAppShareModal({
     } else if ((docData as any).customer_phone || (docData as any).phone) {
       initialPhone = (docData as any).customer_phone || (docData as any).phone || '';
     }
-    setPhone(initialPhone.replace(/\D/g, ''));
+    if (!initialPhone) initialPhone = (docData as any).customer_phone || fallbackPhone || '';
+    setPhone(initialPhone.replace(/\D/g, '').slice(-10));
 
     const initialMsg = generateDefaultShareMessage(docData, customerName, documentType);
     setMessage(initialMsg);
@@ -88,37 +106,61 @@ export default function WhatsAppShareModal({
       toast.error('Please enter a valid 10-digit WhatsApp number');
       return;
     }
+    if (!pdfBlob) {
+      toast.error('The PDF is still being prepared. Try again in a moment.');
+      return;
+    }
 
     setIsSending(true);
-    const toastId = toast.loading('Sending via in-built WhatsApp...');
-
+    setSendError(null);
+    const toastId = toast.loading(`Sending ${documentType} on WhatsApp...`);
     try {
-      const result = await sendDocumentViaInbuiltWhatsApp({
-        docData,
-        customer: customer || 'Customer',
+      const result = await sendDocumentOnWhatsApp({ phone: clean, contactName: customerName, caption: message, blob: pdfBlob, fileName });
+      await recordDocumentSent({
         docType: documentType,
-        phone: clean,
-        messageText: message,
-        settings,
-        existingBlob: pdfBlob || undefined
+        docId: (docData as any).id,
+        docNumber,
+        currentStatus: (docData as any).status,
+        leadId: (docData as any).lead_id || (docData as any).leadId,
+        to: clean,
+        result
       });
-
-      if (result.success) {
+      if (result.ok) {
         setSentSuccess(true);
-        toast.success(`Successfully sent ${documentType} to +${formatIndianPhoneNumber(clean)}!`, {
-          id: toastId,
-          duration: 4000
+        toast.success(`${documentType} sent to +${formatIndianPhoneNumber(clean)} on WhatsApp`, { id: toastId, duration: 4000 });
+        onSent?.();
+        const leadId = (docData as any).lead_id || (docData as any).leadId;
+        if (documentType === 'Quotation' && leadId) {
+          try {
+            const moved = await offerQuotationSentStage(leadId);
+            if (moved) toast.success(moved);
+          } catch (stageErr) {
+            console.warn('Could not move the lead stage', stageErr);
+          }
+        }
+        setTimeout(() => onClose(), 800);
+      } else {
+        toast.dismiss(toastId);
+        setSendError({
+          text: result.uncertain
+            ? `${result.error || 'No reply from WhatsApp.'} It may still have gone through, so check the chat before sending again.`
+            : result.error || 'WhatsApp could not send the file.',
+          uncertain: result.uncertain
         });
-        setTimeout(() => {
-          onClose();
-        }, 1500);
       }
     } catch (err: any) {
-      console.error('In-built WhatsApp dispatch error:', err);
-      toast.error(err.message || 'Failed to send via in-built WhatsApp', { id: toastId });
+      console.error('WhatsApp document send error:', err);
+      toast.dismiss(toastId);
+      setSendError({ text: err?.message || 'WhatsApp could not send the file.' });
     } finally {
       setIsSending(false);
     }
+  };
+
+  const handleSharePdf = async () => {
+    if (!pdfBlob) return;
+    const shared = await sharePdfWithSystem(pdfBlob, fileName, message);
+    if (!shared) handleDirectDownload();
   };
 
   const handleOpenWhatsAppWeb = () => {
@@ -144,10 +186,10 @@ export default function WhatsAppShareModal({
             </div>
             <div>
               <h2 className="text-base font-bold text-primary-dark">
-                Share {documentType} via In-Built WhatsApp
+                Send {documentType} on WhatsApp
               </h2>
               <p className="text-xs text-secondary">
-                Dispatches PDF document directly using Meta Cloud integration
+                Check the details, then press Send. The PDF goes from your logged-in WhatsApp.
               </p>
             </div>
           </div>
@@ -183,6 +225,26 @@ export default function WhatsAppShareModal({
                 {paymentStatus}
               </span>
             </div>
+          </div>
+
+          {/* Which WhatsApp sends */}
+          <div
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold ${
+              connection === undefined
+                ? 'bg-shadow-darker/5 text-secondary'
+                : connection
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/70'
+                : 'bg-amber-50 text-amber-800 border border-amber-200/70'
+            }`}
+            role="status"
+          >
+            {connection === undefined ? (
+              <><Loader2 size={14} className="animate-spin" /> Checking WhatsApp...</>
+            ) : connection ? (
+              <><CheckCircle2 size={14} /> Sends from your WhatsApp {connection.label}</>
+            ) : (
+              <><AlertCircle size={14} /> WhatsApp isn't connected on this device. Open the WhatsApp tab in Bill Pro and log in, or use Share PDF below.</>
+            )}
           </div>
 
           {/* Recipient Phone Input */}
@@ -223,13 +285,29 @@ export default function WhatsAppShareModal({
             />
           </div>
 
+          {/* PDF preview */}
+          {previewUrl && (
+            <iframe
+              title={`${documentType} preview`}
+              src={`${previewUrl}#toolbar=0&view=FitH`}
+              className="w-full h-56 rounded-lg border border-shadow-darker/10 bg-white"
+            />
+          )}
+
+          {sendError && (
+            <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-200/70 text-xs text-red-800" role="alert">
+              <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />
+              <span>{sendError.text}</span>
+            </div>
+          )}
+
           {/* Attachment Preview Card */}
           <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-50/50 border border-emerald-200/60 text-xs text-emerald-900">
             <div className="flex items-center gap-2">
               <FileText size={16} className="text-emerald-600 flex-shrink-0" />
               <div className="truncate max-w-[260px]">
                 <span className="font-semibold">{documentType} PDF: </span>
-                <span className="opacity-80 font-mono text-[11px]">{docNumber}.pdf</span>
+                <span className="opacity-80 font-mono text-[11px]">{fileName}</span>
               </div>
             </div>
             {isGeneratingPdf ? (
@@ -256,6 +334,15 @@ export default function WhatsAppShareModal({
               <Download size={14} /> Download
             </button>
             <button
+              onClick={handleSharePdf}
+              type="button"
+              disabled={!pdfBlob}
+              className="p-2 text-secondary hover:text-primary-dark hover:bg-shadow-darker/10 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              title="Share the PDF with another app (phones)"
+            >
+              <Share2 size={14} /> Share PDF
+            </button>
+            <button
               onClick={handleOpenWhatsAppWeb}
               type="button"
               className="p-2 text-secondary hover:text-emerald-700 hover:bg-emerald-50 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
@@ -275,13 +362,13 @@ export default function WhatsAppShareModal({
             </button>
             <button
               onClick={handleSendViaInbuiltWhatsApp}
-              disabled={isSending || !phone}
+              disabled={isSending || sentSuccess || !phone || !pdfBlob || !connection}
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg flex items-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSending ? (
                 <>
                   <Loader2 size={14} className="animate-spin" />
-                  Sending via In-Built WA...
+                  Sending...
                 </>
               ) : sentSuccess ? (
                 <>
@@ -291,7 +378,7 @@ export default function WhatsAppShareModal({
               ) : (
                 <>
                   <Send size={14} />
-                  Send via In-Built WhatsApp
+                  {sendError ? 'Try again' : 'Send on WhatsApp'}
                 </>
               )}
             </button>

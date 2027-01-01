@@ -14,7 +14,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { type Actor } from "./leadWrites.js";
 export type ToolKind = "read" | "write" | "risky" | "ui";
 export interface UiAction {
-    type: "navigate" | "prefill_document" | "draft_whatsapp" | "fill_form";
+    type: "navigate" | "prefill_document" | "draft_whatsapp" | "fill_form" | "operate_screen";
     path: string;
     state?: Record<string, unknown>;
     label: string;
@@ -22,7 +22,22 @@ export interface UiAction {
 export interface ToolRunContext {
     actor: Actor;
     sessionId: string;
+    /** Controls on the user's current screen (sent by the browser with each request). */
+    screen?: ScreenControl[];
+    /** True while running a call the user just approved on an Approve card. */
+    approved?: boolean;
 }
+export interface ScreenControl {
+    ref: string;
+    kind: string;
+    label: string;
+    state?: string;
+    options?: string[];
+    disabled?: boolean;
+    protected?: boolean;
+}
+/** Buttons whose label means they save, send, delete, pay or submit: pressing one needs the user's OK. */
+export declare const PROTECTED_LABEL: RegExp;
 export interface ToolOutcome {
     /** What Claude reads back (kept short). */
     result: unknown;

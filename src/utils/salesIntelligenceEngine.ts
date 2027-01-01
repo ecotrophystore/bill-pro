@@ -732,6 +732,46 @@ export const STAGE_PLAYBOOKS: Record<string, StagePlaybook> = {
     ],
   },
 
+  dispatch: {
+    stageId: 'dispatch',
+    stageName: 'Ready for Dispatch',
+    phaseName: '4. Delivery',
+    objective: 'Pack safely, collect any balance due, and send the trophies so they reach well before the event.',
+    primaryOwner: 'Dispatch + Sales',
+    isAutomated: false,
+    questions: [
+      {
+        english: 'Could you confirm the delivery address and a phone number for the courier?',
+        tanglish: 'Delivery address-um courier-ku contact number-um confirm pannunga sir.',
+        purpose: 'Avoid a failed delivery'
+      }
+    ],
+    pitchTechniques: ['Send a photo of the packed boxes on WhatsApp before dispatch.'],
+    objections: [],
+    nextActions: ['Collect the balance payment, then share the tracking number with the customer'],
+    checklist: ['Balance payment received', 'Packed and photographed', 'Tracking number shared with customer']
+  },
+
+  completed: {
+    stageId: 'completed',
+    stageName: 'Delivered',
+    phaseName: '5. After sale',
+    objective: 'Make sure the customer is happy, then ask for a review and photos from the event.',
+    primaryOwner: 'Sales',
+    isAutomated: false,
+    questions: [
+      {
+        english: 'Did everything reach you in good condition? We would love a photo from the event.',
+        tanglish: 'Ellam nalla vandhucha sir? Event photo irundha share pannunga.',
+        purpose: 'Check happiness and get social proof'
+      }
+    ],
+    pitchTechniques: ['Offer a small discount on the next order for a Google review.'],
+    objections: [],
+    nextActions: ['Ask for a Google review and event photos'],
+    checklist: ['Customer confirmed delivery', 'Review requested', 'Next event date noted for repeat order']
+  },
+
   lost_cancelled: {
     stageId: 'lost_cancelled',
     stageName: 'Lost / Cancelled Intelligence',
@@ -1136,11 +1176,32 @@ ${chatHistoryText || 'No direct chat messages recorded yet; rely on Requirement 
  * When a Lead is provided, the probing questions, pitch techniques, and objection scripts
  * dynamically adapt to the customer's actual chat, requirements, and deal context.
  */
+/**
+ * Which playbook fits a stage, from its id and label. Pipelines have custom
+ * stages ("Ready for Dispatch", "Printing"…) that are not playbook keys.
+ */
+export function playbookKeyFor(stageId: string, label = ''): string {
+  if (STAGE_PLAYBOOKS[stageId]) return stageId;
+  const t = `${stageId} ${label}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  if (/\b(lost|cancel|cancelled|not now|rejected|dropped|junk)\b/.test(t)) return 'lost_cancelled';
+  if (/\b(completed?|delivered|won|closed)\b/.test(t)) return 'completed';
+  if (/\b(dispatch|shipped|shipping|courier|ready)\b/.test(t)) return 'dispatch';
+  if (/\b(production|printing|making|manufactur|engrav|packing)/.test(t)) return 'production';
+  if (/\b(advance|payment|paid|order confirm)/.test(t)) return 'advance_payment';
+  if (/\b(quot|estimate|proposal)/.test(t)) return 'quotation_sent';
+  if (/\b(design|artwork|mockup|sample)/.test(t)) return 'design_stage';
+  if (/\b(follow)/.test(t)) return 'follow_up';
+  if (/\b(requirement|qualif|discovery)/.test(t)) return 'requirement_collection';
+  return 'new_enquiry';
+}
+
 export function getStagePlaybook(stageId: string, lead?: Lead, customQuestions?: Array<{ english: string; tanglish: string; purpose: string }>): StagePlaybook {
   let basePlaybook: StagePlaybook;
 
   if (STAGE_PLAYBOOKS[stageId]) {
     basePlaybook = STAGE_PLAYBOOKS[stageId];
+  } else if (playbookKeyFor(stageId) !== 'new_enquiry') {
+    basePlaybook = STAGE_PLAYBOOKS[playbookKeyFor(stageId)];
   } else if (stageId === 'fits_qualification') {
     basePlaybook = STAGE_PLAYBOOKS['requirement_collection'];
   } else if (stageId === 'requirement_design_finalization') {

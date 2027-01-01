@@ -6,6 +6,11 @@ export * from './enrichment.js';
 export * from './ai/gateway.js';
 export * from './ai/agent.js';
 export * from './ai/voice.js';
+export * from './team/push.js';
+export * from './team/productionNotify.js';
+export * from './team/gmail.js';
+export * from './team/attendanceCleanup.js';
+export * from './team/vendors.js';
 /**
  * 1. Invoice Numbering & 3. Conversion Gate
  * Converts a quotation into a full, locked invoice with absolute atomicity.
@@ -30,10 +35,6 @@ export declare const convertProformaToInvoice: import("firebase-functions/v2/htt
     invoiceId: string;
     invoiceNumber: any;
 }>, unknown>;
-/**
- * 1. Invoice Numbering & 2. Immutability
- * Creates a direct invoice with atomicity.
- */
 export declare const createInvoice: import("firebase-functions/v2/https").CallableFunction<any, Promise<{
     success: boolean;
     invoiceId: string;

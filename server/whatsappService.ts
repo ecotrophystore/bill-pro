@@ -1827,6 +1827,20 @@ export async function initSession(sessionId: string, label: string) {
 
 // Express App
 const app = express();
+// Chrome asks before a public website may call this local service. Say yes
+// only to the hosted Bill Pro, so the live app's lead chat can read and log
+// WhatsApp messages; any other website stays blocked by the browser.
+const BILL_PRO_ORIGINS = new Set([
+  'https://ecotrophy-inventory.web.app',
+  'https://ecotrophy-inventory.firebaseapp.com'
+]);
+app.use((req, res, next) => {
+  const origin = String(req.headers.origin || '');
+  if (req.headers['access-control-request-private-network'] && BILL_PRO_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  }
+  next();
+});
 app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 

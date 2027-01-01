@@ -9,7 +9,8 @@ import {
   ArrowUpRight,
   IndianRupee,
   ShoppingBag,
-  Receipt
+  Receipt,
+  Wallet
 } from 'lucide-react';
 import type { DashboardMetrics } from '../../utils/dashboardMetrics';
 
@@ -21,12 +22,15 @@ export type DrillDownType =
   | 'outstanding_amounts' 
   | 'pending_followups'
   | 'purchases'
-  | 'expenses';
+  | 'expenses'
+  | 'advances_held';
 
 interface ExecutiveSummaryCardsProps {
   metrics: DashboardMetrics;
   totalPurchases?: number;
   totalExpenses?: number;
+  /** Money received but not billed yet (advances on quotations / proformas, unallocated). */
+  advancesHeld?: { total: number; count: number };
   onCardClick: (type: DrillDownType) => void;
 }
 
@@ -34,17 +38,18 @@ export const ExecutiveSummaryCards: React.FC<ExecutiveSummaryCardsProps> = ({
   metrics,
   totalPurchases = 0,
   totalExpenses = 0,
+  advancesHeld,
   onCardClick
 }) => {
   const cards = [
     {
       type: 'total_leads' as DrillDownType,
       title: 'Total Leads',
-      description: 'Captured inquiries across channels',
+      description: 'Open leads (not completed, lost or not now)',
       value: metrics.totalLeads.toLocaleString('en-IN'),
       icon: Users,
       accent: 'border-primary/20 text-primary-dark bg-primary/10',
-      badge: 'All Channels',
+      badge: 'Open',
       badgeStyle: 'bg-primary/10 text-primary-dark border-primary/20',
       isHighlight: false,
       isCurrency: false
@@ -100,12 +105,24 @@ export const ExecutiveSummaryCards: React.FC<ExecutiveSummaryCardsProps> = ({
     {
       type: 'payments_received' as DrillDownType,
       title: 'Payments Received',
-      description: 'Cleared collections & realized cash flow',
+      description: 'Money in, incl. advances, by date received',
       value: `₹${metrics.paymentsReceived.toLocaleString('en-IN')}`,
       icon: CheckCircle2,
       accent: 'border-emerald-600/30 text-emerald-900 bg-emerald-500/15',
       badge: 'Cleared Cash',
       badgeStyle: 'bg-emerald-500/10 text-emerald-900 border-emerald-600/20',
+      isHighlight: false,
+      isCurrency: true
+    },
+    {
+      type: 'advances_held' as DrillDownType,
+      title: 'Advances Held',
+      description: `${advancesHeld?.count || 0} advance${advancesHeld?.count === 1 ? '' : 's'} not yet billed`,
+      value: `₹${(advancesHeld?.total || 0).toLocaleString('en-IN')}`,
+      icon: Wallet,
+      accent: 'border-primary/30 text-primary-dark bg-primary/15',
+      badge: 'Not Billed',
+      badgeStyle: 'bg-primary/10 text-primary-dark border-primary/20',
       isHighlight: false,
       isCurrency: true
     },
@@ -136,7 +153,7 @@ export const ExecutiveSummaryCards: React.FC<ExecutiveSummaryCardsProps> = ({
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-8 gap-3.5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-9 gap-3.5">
       {cards.map((card) => {
         const Icon = card.icon;
         return (

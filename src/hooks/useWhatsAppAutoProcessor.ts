@@ -1,3 +1,4 @@
+import { recordWhatsAppChatMessage, forgetLeadLookup } from '../services/leadChatLogService';
 import { useEffect, useRef, useState } from 'react';
 import { collection, query, where, onSnapshot, updateDoc, doc, getDoc, limit } from 'firebase/firestore';
 import toast from 'react-hot-toast';
@@ -33,6 +34,34 @@ export function useWhatsAppAutoProcessor() {
     return subscribeAutoCrmSyncChange((enabled) => {
       setAutoCrmEnabled(enabled);
     });
+  }, []);
+
+  // 0. Chat log: save every live WhatsApp Web message (customer's and ours)
+  // against its lead, so the lead page shows the whole conversation. Runs
+  // whether or not auto lead creation is switched on; it never creates leads.
+  useEffect(() => {
+    if (!db) return;
+    let disposed = false;
+    let unsubscribe: (() => void) | null = null;
+    fetch(resolveApiUrl('/api/whatsapp/health'))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((health) => {
+        if (disposed || !health) return;
+        unsubscribe = subscribeToWhatsAppEvents({
+          onIncomingMessage: ({ sessionId, remoteJid, conversation, message }) => {
+            recordWhatsAppChatMessage({ sessionId, remoteJid, conversation, message }).catch((err) =>
+              console.warn('[ChatLog] message not saved:', err)
+            );
+          }
+        });
+      })
+      .catch(() => {
+        // Local WhatsApp service not running: nothing to log.
+      });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
   }, []);
 
   // 1. Live Baileys Multi-WhatsApp Web -> Automatic CRM Pipeline Sync
@@ -93,6 +122,9 @@ export function useWhatsAppAutoProcessor() {
           triggeredBy: 'auto'
         });
 
+        if (outcome.action === 'created' || outcome.action === 'updated') {
+          forgetLeadLookup(payload.phone || effectiveInsight.phone);
+        }
         if (outcome.action === 'created') {
           toast.success(
             `New WhatsApp Contact & Lead saved: ${outcome.leadName} → ${outcome.pipelineName} (${outcome.stageLabel})`,
