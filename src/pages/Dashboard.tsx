@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../lib/firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { ChevronDown, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { Invoice, CashMemo, ProformaInvoice, Quotation, Lead } from '../types';
@@ -55,8 +55,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
 
   // Global Date Filter states (defaulting to 'all' so all real historical records appear immediately)
-  const [dateFilter, setDateFilter] = useState<DashboardDateFilter>('month');
-  const [showTrends, setShowTrends] = useState(() => localStorage.getItem('dash_trends') === '1');
+  const [dateFilter, setDateFilter] = useState<DashboardDateFilter>('fy');
   const customStart = '';
   const customEnd = '';
 
@@ -305,7 +304,6 @@ export default function Dashboard() {
   }, [bounds, invoices, cashMemos, cashReceived, receipts, proformaInvoices, seesSpending, seesMoney, purchaseExpenseResult, baseMoves, leads, role]);
 
   const runAction = (a: MoveAction) => { if (a.kind === 'go') navigate(a.to); else handleDrillDown(a.type); };
-  const toggleTrends = () => setShowTrends((v) => { localStorage.setItem('dash_trends', v ? '0' : '1'); return !v; });
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const rawFirst = String(dbUser?.name || '').trim().split(/\s+/)[0];
@@ -432,19 +430,7 @@ export default function Dashboard() {
         )}
       </div>
 
-      {role !== 'hr' && role !== 'marketing' && <section aria-label="Working lists">
-        <ActionableOperationalTables leads={leads} invoices={invoices} cashMemos={cashMemos} proformaInvoices={proformaInvoices} />
-      </section>}
-
-      {seesMoney && <div>
-        <button type="button" onClick={toggleTrends} aria-expanded={showTrends}
-          className="inline-flex h-10 items-center gap-1.5 rounded-btn bg-paper px-4 text-sm font-semibold text-ink shadow-card">
-          {showTrends ? 'Hide trends' : 'Show trends and charts'} <ChevronDown size={15} className={`transition-transform ${showTrends ? 'rotate-180' : ''}`} aria-hidden />
-        </button>
-      </div>}
-
-      {/* 3. Core Visual Analytics & Charts (Including Purchases & Expenses Graph) */}
-      {seesMoney && showTrends && <section aria-label="Trends and charts">
+      {seesMoney && <section aria-label="Trends and charts">
         <CoreVisualAnalytics 
           salesTrends={salesTrends}
           monthlyComparison={monthlyComparison}
@@ -466,6 +452,13 @@ export default function Dashboard() {
           onExpensesClick={() => handleDrillDown('expenses')}
         />
       </section>}
+
+      {role !== 'hr' && role !== 'marketing' && <section aria-label="Working lists">
+        <ActionableOperationalTables leads={leads} invoices={invoices} cashMemos={cashMemos} proformaInvoices={proformaInvoices} />
+      </section>}
+
+
+      {/* 3. Core Visual Analytics & Charts (Including Purchases & Expenses Graph) */}
 
       {/* 5. Interactive Drill-Down Modal */}
       <DrillDownModal 
