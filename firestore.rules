@@ -375,6 +375,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Bill of materials per job (keyed by lead id). Teams that make or cost the
+    // job edit it; everyone on the team can read the materials list.
+    match /job_boms/{leadId} {
+      allow read: if getUserRole() != null;
+      allow create, update: if isAdmin() || isProduction() || isAccounts();
+      allow delete: if isAdmin();
+    }
+
     // Pricing calculator. The rate card (selling prices, slabs, limits) is
     // readable by everyone; costs are admin-only. Approval requests are
     // created only by the priceQuote function; admin decides.

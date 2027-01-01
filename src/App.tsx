@@ -22,6 +22,7 @@ const TeamPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/TeamPre
 const PricingPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PricingPreview')) : null;
 const PayPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PayPreview')) : null;
 const SalarySheetPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/SalarySheetPreview')) : null;
+const BomPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/BomPreview')) : null;
 const PipelineBoard = lazy(() => import('./pages/PipelineBoard'));
 const LeadIntake = lazy(() => import('./pages/LeadIntake'));
 const LeadReview = lazy(() => import('./pages/LeadReview'));
@@ -119,6 +120,7 @@ export default function App() {
               {PricingPreview && <Route path="/dev/pricing" element={<PricingPreview />} />}
               {PayPreview && <Route path="/dev/pay" element={<PayPreview />} />}
               {SalarySheetPreview && <Route path="/dev/salary-sheet" element={<SalarySheetPreview />} />}
+              {BomPreview && <Route path="/dev/bom" element={<BomPreview />} />}
 
               <Route
                 path="/"

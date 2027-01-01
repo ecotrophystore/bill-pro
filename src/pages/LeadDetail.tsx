@@ -90,6 +90,7 @@ import { LeadNotesTab, collectLeadNotes } from '../components/CRM/LeadNotesTab';
 import { LeadArtworkGallery } from '../components/CRM/LeadArtworkGallery';
 import { LeadTimeline } from '../components/CRM/LeadTimeline';
 import { LeadDesignBrief, LeadProductionPanel } from '../components/CRM/LeadWorkTabs';
+import { BomCardLive } from '../components/Production/BomCardLive';
 import { ProductionStepper } from '../components/Production/ProductionStepper';
 import { EmailComposeDialog } from '../components/Team/EmailComposeDialog';
 import { LeadDetailsForm } from '../components/CRM/LeadDetailsForm';
@@ -947,6 +948,7 @@ export default function LeadDetail() {
       {activeTab === 'production' && (
         <div className="space-y-4">
         <ProductionStepper lead={lead} />
+        <BomCardLive lead={lead} />
         <LeadProductionPanel
           lead={lead}
           formatDate={formatDate}
