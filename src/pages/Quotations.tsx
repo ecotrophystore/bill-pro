@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { customerLabel } from '../hooks/useCustomerLookup';
+import { useCustomerLookup } from '../hooks/useCustomerLookup';
 import { Plus, Loader2, Sparkles, FileText, Download, Trash2, Edit, Share2, Wallet } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { db, functions, auth } from '../lib/firebase';
@@ -66,7 +68,7 @@ export default function Quotations() {
   const navigate = useNavigate();
   const [sendParams, setSendParams] = useSearchParams();
   const [quotations, setQuotations] = useState<Quotation[]>([]);
-  const [customers, setCustomers] = useState<Record<string, Customer>>({});
+  const customers = useCustomerLookup(quotations.map((x) => x.customer_id));
   const [loading, setLoading] = useState(true);
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [shareQuotation, setShareQuotation] = useState<Quotation | null>(null);
@@ -112,25 +114,6 @@ export default function Quotations() {
         const qts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Quotation));
         setQuotations(qts);
         
-        // Fetch missing customer objects
-        const newCustomerIds = qts
-          .map(q => q.customer_id)
-          .filter(id => id && !customers[id]);
-        
-        if (newCustomerIds.length > 0 && db) {
-          const loaded = { ...customers };
-          for (const id of newCustomerIds) {
-            try {
-              const cDoc = await getDoc(doc(db, 'customers', id));
-              if (cDoc.exists()) {
-                loaded[id] = { id, ...cDoc.data() } as Customer;
-              }
-            } catch (err) {
-              console.error("Error fetching customer", id, err);
-            }
-          }
-          setCustomers(loaded);
-        }
       } catch (err) {
         console.error("Firestore Mapping Error:", err);
       } finally {
@@ -141,7 +124,7 @@ export default function Quotations() {
       setLoading(false);
     });
     return () => unsubscribe();
-  }, [customers]);
+  }, []);
 
   const handleOpenConvertModal = (quotation: Quotation) => {
     if (!quotation.items || quotation.items.length === 0) {
@@ -548,7 +531,7 @@ export default function Quotations() {
                       </div>
                     )}
                   </td>
-                  <td className="py-4 px-4 font-semibold text-secondary">{customers[q.customer_id]?.name || 'Loading...'}</td>
+                  <td className="py-4 px-4 font-semibold text-secondary">{customerLabel(customers, q)}</td>
                   <td className="py-4 px-4 text-secondary">{q.created_at ? q.created_at.toDate().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Syncing...'}</td>
                   <td className="py-4 px-4 font-bold text-primary-dark text-right">
                     {q.grand_total ? q.grand_total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
@@ -630,7 +613,7 @@ export default function Quotations() {
                         ))}
                       </div>
                     )}
-                    <p className="text-secondary font-medium mt-0.5">{customers[q.customer_id]?.name || 'Loading...'}</p>
+                    <p className="text-secondary font-medium mt-0.5">{customerLabel(customers, q)}</p>
                     <p className="text-xs text-secondary/70 mt-1">
                       {q.created_at ? q.created_at.toDate().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Syncing...'}
                     </p>

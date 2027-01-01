@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { customerLabel } from '../hooks/useCustomerLookup';
+import { useCustomerLookup } from '../hooks/useCustomerLookup';
 import { Plus, FileText, Download, Loader2, Trash2, Edit, Share2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../lib/firebase';
@@ -42,7 +44,7 @@ const INVOICE_QUICK_VIEWS: QuickView[] = [
 export default function Invoices() {
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [customers, setCustomers] = useState<Record<string, Customer>>({});
+  const customers = useCustomerLookup(invoices.map((x) => x.customer_id));
   const [loading, setLoading] = useState(true);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [shareInvoice, setShareInvoice] = useState<Invoice | null>(null);
@@ -102,25 +104,6 @@ export default function Invoices() {
         const invs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Invoice));
         setInvoices(invs);
         
-        // Fetch missing customer objects
-        const newCustomerIds = invs
-          .map(i => i.customer_id)
-          .filter(id => id && !customers[id]);
-        
-        if (newCustomerIds.length > 0 && db) {
-          const loaded = { ...customers };
-          for (const id of newCustomerIds) {
-            try {
-              const cDoc = await getDoc(doc(db, 'customers', id));
-              if (cDoc.exists()) {
-                loaded[id] = { id, ...cDoc.data() } as Customer;
-              }
-            } catch (err) {
-              console.error("Error fetching customer", id, err);
-            }
-          }
-          setCustomers(loaded);
-        }
       } catch (err) {
         console.error("Firestore Mapping Error:", err);
       } finally {
@@ -131,7 +114,7 @@ export default function Invoices() {
       setLoading(false);
     });
     return () => unsubscribe();
-  }, [customers]);
+  }, []);
 
   const openPaymentModal = (inv: Invoice) => {
     setSelectedInvoice(inv);
@@ -358,7 +341,7 @@ export default function Invoices() {
               ) : displayInvoices.map((inv) => (
                 <tr key={inv.id} className="hover:bg-shadow-darker/5 transition-colors">
                   <td className="p-4 font-medium text-primary-dark">{inv.number}</td>
-                  <td className="p-4 text-secondary">{customers[inv.customer_id]?.name || 'Loading...'}</td>
+                  <td className="p-4 text-secondary">{customerLabel(customers, inv)}</td>
                   <td className="p-4 text-secondary">{formatInvoiceDate(inv)}</td>
                   <td className="p-4 text-right font-medium text-primary-dark">
                     <div>₹ {inv.grand_total ? inv.grand_total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}</div>
@@ -404,7 +387,7 @@ export default function Invoices() {
                 <div className="flex justify-between items-start">
                   <div>
                     <h3 className="font-bold text-primary-dark text-lg leading-tight">{inv.number}</h3>
-                    <p className="text-secondary font-medium mt-0.5">{customers[inv.customer_id]?.name || 'Loading...'}</p>
+                    <p className="text-secondary font-medium mt-0.5">{customerLabel(customers, inv)}</p>
                     <p className="text-xs text-secondary/70 mt-1">
                       {formatInvoiceDate(inv)}
                     </p>

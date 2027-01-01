@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useCustomerLookup } from '../hooks/useCustomerLookup';
 import { Plus, FileText, Download, Loader2, User, Trash2, Edit, Share2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../lib/firebase';
@@ -50,7 +51,7 @@ const isWalkIn = (m: CashMemo) => m.customer_id === 'walk_in' || !!(m as any).wa
 export default function CashMemos() {
   const navigate = useNavigate();
   const [memos, setMemos] = useState<CashMemo[]>([]);
-  const [customers, setCustomers] = useState<Record<string, Customer>>({});
+  const customers = useCustomerLookup(memos.map((x) => x.customer_id));
   const [loading, setLoading] = useState(true);
   const [selectedMemo, setSelectedMemo] = useState<CashMemo | null>(null);
   const [shareMemo, setShareMemo] = useState<CashMemo | null>(null);
@@ -112,25 +113,6 @@ export default function CashMemos() {
         const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CashMemo));
         setMemos(docs);
         
-        // Fetch missing customer objects (skipping walk-in customers)
-        const newCustomerIds = docs
-          .map(m => m.customer_id)
-          .filter(id => id && id !== 'walk_in' && !customers[id]);
-        
-        if (newCustomerIds.length > 0 && db) {
-          const loaded = { ...customers };
-          for (const id of newCustomerIds) {
-            try {
-              const cDoc = await getDoc(doc(db, 'customers', id));
-              if (cDoc.exists()) {
-                loaded[id] = { id, ...cDoc.data() } as Customer;
-              }
-            } catch (err) {
-              console.error("Error fetching customer", id, err);
-            }
-          }
-          setCustomers(loaded);
-        }
       } catch (err) {
         console.error("Cash Memos Fetch Error:", err);
       } finally {
@@ -141,7 +123,7 @@ export default function CashMemos() {
       setLoading(false);
     });
     return () => unsubscribe();
-  }, [customers]);
+  }, []);
 
   const deleteCashMemo = async (id: string) => {
     if (await askConfirm("Are you sure you want to delete this cash memo?")) {

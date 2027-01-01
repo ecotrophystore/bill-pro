@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { customerLabel } from '../hooks/useCustomerLookup';
+import { useCustomerLookup } from '../hooks/useCustomerLookup';
 import { Plus, FileText, Download, Loader2, Trash2, Edit, Sparkles, Share2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { db, functions } from '../lib/firebase';
@@ -42,7 +44,7 @@ const isConverted = (p: ProformaInvoice) => p.status === 'converted' || (p as an
 export default function ProformaInvoices() {
   const navigate = useNavigate();
   const [proformaInvoices, setProformaInvoices] = useState<ProformaInvoice[]>([]);
-  const [customers, setCustomers] = useState<Record<string, Customer>>({});
+  const customers = useCustomerLookup(proformaInvoices.map((x) => x.customer_id));
   const [loading, setLoading] = useState(true);
   const [selectedInvoice, setSelectedInvoice] = useState<ProformaInvoice | null>(null);
   const [shareInvoice, setShareInvoice] = useState<ProformaInvoice | null>(null);
@@ -88,25 +90,6 @@ export default function ProformaInvoices() {
         invs.sort((a, b) => (b.number || '').localeCompare(a.number || ''));
         setProformaInvoices(invs);
         
-        // Fetch missing customer objects
-        const newCustomerIds = invs
-          .map(i => i.customer_id)
-          .filter(id => id && !customers[id]);
-        
-        if (newCustomerIds.length > 0 && db) {
-          const loaded = { ...customers };
-          for (const id of newCustomerIds) {
-            try {
-              const cDoc = await getDoc(doc(db, 'customers', id));
-              if (cDoc.exists()) {
-                loaded[id] = { id, ...cDoc.data() } as Customer;
-              }
-            } catch (err) {
-              console.error("Error fetching customer", id, err);
-            }
-          }
-          setCustomers(loaded);
-        }
       } catch (err) {
         console.error("Firestore Mapping Error:", err);
       } finally {
@@ -117,7 +100,7 @@ export default function ProformaInvoices() {
       setLoading(false);
     });
     return () => unsubscribe();
-  }, [customers]);
+  }, []);
 
   const openPaymentModal = (inv: ProformaInvoice) => {
     setSelectedInvoice(inv);
@@ -414,7 +397,7 @@ export default function ProformaInvoices() {
                       </div>
                     )}
                   </td>
-                  <td className="p-4 text-secondary">{customers[inv.customer_id]?.name || (inv as any).customer_name || 'Loading...'}</td>
+                  <td className="p-4 text-secondary">{customerLabel(customers, inv)}</td>
                   <td className="p-4 text-secondary">{inv.created_at ? inv.created_at.toDate().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Syncing...'}</td>
                   <td className="p-4 text-right font-medium text-primary-dark">
                     <div>₹ {inv.grand_total ? inv.grand_total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}</div>
@@ -495,7 +478,7 @@ export default function ProformaInvoices() {
                         ))}
                       </div>
                     )}
-                    <p className="text-secondary font-medium mt-0.5">{customers[inv.customer_id]?.name || (inv as any).customer_name || 'Loading...'}</p>
+                    <p className="text-secondary font-medium mt-0.5">{customerLabel(customers, inv)}</p>
                     <p className="text-xs text-secondary/70 mt-1">
                       {inv.created_at ? inv.created_at.toDate().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Syncing...'}
                     </p>
