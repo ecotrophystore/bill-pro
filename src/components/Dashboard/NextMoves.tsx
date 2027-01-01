@@ -35,7 +35,7 @@ export function TodayBrief({ moves, onAction, emptyText }: { moves: TeamMove[]; 
               <p id="brief-title" className="text-xs font-semibold uppercase tracking-wider text-white/60">
                 Do this first · {teamOf(first.id).label}
               </p>
-              <h2 className="mt-2 text-2xl font-semibold leading-tight tracking-tight !text-white [text-wrap:balance] sm:text-[32px]">{first.title}</h2>
+              <h2 className="mt-2 text-2xl font-semibold leading-tight tracking-tight !text-white [text-wrap:balance] sm:text-3xl">{first.title}</h2>
               <p className="mt-1.5 text-sm text-white/70">{first.detail}</p>
             </div>
             <div className="flex shrink-0 flex-col items-start gap-2 md:items-end">
