@@ -25,22 +25,30 @@ export const AGENT_EVENTS = [
 ] as const;
 export type AgentEvent = typeof AGENT_EVENTS[number];
 
-/** Tools the engine already has (functions/src/ai/agentTools.ts). */
+/** Tools the engine already has (functions/src/ai/agentTools.ts and agentToolsOps.ts). */
 export const AVAILABLE_TOOLS = [
   'search_leads', 'get_lead', 'list_pipelines', 'get_followups', 'search_customers', 'search_invoices',
   'search_quotations', 'search_products', 'business_summary',
   'add_lead', 'update_lead', 'move_lead_stage', 'set_follow_up', 'add_lead_note', 'assign_lead', 'add_customer',
   'mark_invoice_paid', 'record_expense', 'update_stock',
   'open_page', 'open_lead', 'prefill_document', 'draft_whatsapp_message',
+  // Step-agent tools: reads
+  'search_jobs', 'search_stock', 'search_vendors', 'search_purchases', 'search_expenses',
+  'search_attendance', 'search_leave', 'search_users', 'check_capacity', 'price_calculator',
+  // Step-agent tools: drafts a person approves, hand-overs and alerts inside Bill Pro
+  'draft_po', 'draft_post', 'draft_salary_sheet', 'create_task', 'raise_andon', 'update_job',
 ] as const;
 
 /** Tools still to build. A card that needs one cannot be switched on yet. */
-export const PLANNED_TOOLS = [
-  'price_calculator', 'check_capacity', 'search_jobs', 'update_job', 'search_stock', 'draft_po',
-  'search_vendors', 'search_purchases', 'search_expenses', 'read_bank_lines', 'search_story_library',
-  'draft_post', 'read_ads', 'send_meta_event', 'search_attendance', 'search_leave', 'draft_salary_sheet',
-  'search_users', 'create_task', 'raise_andon',
-] as const;
+export const PLANNED_TOOLS = ['read_bank_lines', 'search_story_library', 'read_ads', 'send_meta_event'] as const;
+
+/** Why each planned tool is not built yet (same list as BLOCKED_TOOLS in functions/src/ai/agentEngineCore.ts). */
+export const BLOCKED_REASON: Record<typeof PLANNED_TOOLS[number], string> = {
+  read_bank_lines: 'needs bank statement import (no bank account feed in Bill Pro yet)',
+  search_story_library: 'the Story library (finished-trophy photos with customer OK) is not built yet',
+  read_ads: 'needs Meta Ads reporting access (ads account token with ads_read)',
+  send_meta_event: 'needs the Meta Conversions API dataset and token; also sends data outside Bill Pro',
+};
 
 export type AgentTool = typeof AVAILABLE_TOOLS[number] | typeof PLANNED_TOOLS[number];
 

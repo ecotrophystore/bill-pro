@@ -91,7 +91,7 @@ interface AgentRequest {
     pageContext?: { path?: string; title?: string; leadId?: string; controls?: ScreenControl[] };
 }
 
-function clip(text: string, max = MAX_TOOL_RESULT_CHARS): string {
+export function clip(text: string, max = MAX_TOOL_RESULT_CHARS): string {
     return text.length > max ? `${text.slice(0, max)}… [truncated]` : text;
 }
 
@@ -104,7 +104,7 @@ function costOf(usage: Anthropic.Usage): number {
     );
 }
 
-function todayIst(): string {
+export function todayIst(): string {
     return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
 
@@ -116,7 +116,7 @@ async function loadActor(uid: string, email: string | undefined): Promise<Actor>
     return { uid, role: String(u.role || "user").toLowerCase(), name: String(u.name || email || "Team member"), email: String(u.email || email || "") };
 }
 
-async function checkBudget(): Promise<{ ref: FirebaseFirestore.DocumentReference; capUsd: number }> {
+export async function checkBudget(): Promise<{ ref: FirebaseFirestore.DocumentReference; capUsd: number }> {
     const ref = db.collection("system_config").doc("claude_budget");
     const snap = await ref.get();
     const data = (snap.data() || {}) as any;
@@ -128,7 +128,7 @@ async function checkBudget(): Promise<{ ref: FirebaseFirestore.DocumentReference
     return { ref, capUsd };
 }
 
-async function addSpend(ref: FirebaseFirestore.DocumentReference, usd: number, tokens: { in: number; out: number }) {
+export async function addSpend(ref: FirebaseFirestore.DocumentReference, usd: number, tokens: { in: number; out: number }) {
     if (usd <= 0) return;
     await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);

@@ -5,6 +5,7 @@ export * from './meta/instagram.js';
 export * from './enrichment.js';
 export * from './ai/gateway.js';
 export * from './ai/agent.js';
+export * from './ai/agentEngine.js';
 export * from './ai/voice.js';
 export * from './team/push.js';
 export * from './team/productionNotify.js';
