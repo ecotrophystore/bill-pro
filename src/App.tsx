@@ -59,6 +59,7 @@ const TrophyCreator = lazy(() => import('./pages/TrophyCreator'));
 const MyAccount = lazy(() => import('./pages/MyAccount'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Vendors = lazy(() => import('./pages/Vendors'));
+const Agents = lazy(() => import('./pages/Agents'));
 const Pricing = lazy(() => import('./pages/Pricing'));
 const SalarySheet = lazy(() => import('./pages/SalarySheet'));
 const VendorForm = lazy(() => import('./pages/VendorForm'));
@@ -151,6 +152,7 @@ export default function App() {
                 <Route path="me" element={<MyAccount />} />
                 <Route path="attendance" element={<Attendance />} />
                 <Route path="vendors" element={<Vendors />} />
+                <Route path="agents" element={<Agents />} />
                 <Route path="pricing" element={<Pricing />} />
                 <Route path="salary-sheet" element={<SalarySheet />} />
                 <Route path="hr" element={<Navigate to="/settings?tab=hr_team" replace />} />

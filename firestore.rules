@@ -329,6 +329,12 @@ service cloud.firestore {
       allow delete: if isMember();
     }
 
+    // AGENT REGISTRY: every AI agent is a card; only admins change them
+    match /agent_registry/{agentId} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
     // SYSTEM CONFIG COLLECTION
     match /system/{docId} {
       allow read: if isMember();

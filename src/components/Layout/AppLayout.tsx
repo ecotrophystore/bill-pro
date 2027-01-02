@@ -134,6 +134,7 @@ const navCategories: NavCategory[] = [
       { path: '/library/products', label: 'Product Library', icon: Receipt },
       { path: '/library/customers', label: 'Customer Library', icon: Building2 },
       { path: '/reports', label: 'Reports', icon: BarChart3 },
+      { path: '/agents', label: 'Agents', icon: Bot },
       { path: '/settings', label: 'Settings', icon: Settings },
     ],
   },

@@ -114,6 +114,7 @@ export const ROUTE_ACCESS_RULES: RouteRule[] = [
   { prefix: '/auditor', roles: ['admin', 'accounts'] },
   { prefix: '/audit-logs', roles: ['admin', 'hr', 'accounts'] },
   { prefix: '/settings', roles: ['admin', 'hr'] },
+  { prefix: '/agents', roles: ['admin'] },
 ];
 
 export function normalizeRole(role?: string | null): UserRole {
