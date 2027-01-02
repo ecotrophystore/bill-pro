@@ -28,8 +28,11 @@ export interface AgentSop {
 
 export const MAX_FIX_ROUNDS = 2;
 
+/** Where a card goes when fix rounds run out: the team head first, then the owner. */
+export const ESCALATION = ['team-head', 'owner'] as const;
+
 /** Agents whose SOP the owner has confirmed. Only these are enforced by the Inspector. */
-export const APPROVED_SOPS = new Set<string>([]);
+export const APPROVED_SOPS = new Set<string>(['production-job-card-maker']);
 
 /** Rules every agent follows, checked on every card. */
 export const COMMON_CHECKS = [
@@ -193,9 +196,10 @@ export const AGENT_SOPS: Record<string, AgentSop> = {
     ['Approval is recorded', 'Every item has a machine file and material', 'Quantities match the order'], 'Production: job card maker'),
 
   // ------------------------------------------------------------------ Production
-  'production-job-card-maker': S(['Production pack'],
-    ['Job card: items, size, material, thickness, finish, quantity, product images, customer text/names, machine steps, deadline, delivery place'],
-    ['Every item has size, material, quantity and image', 'Deadline is present and before the delivery date', 'Quantities match the order brief', 'Machine steps listed in order'], 'Material calculator'),
+  // Owner-confirmed (voice + answers).
+  'production-job-card-maker': S(['Production pack from Design (customer-approved)'],
+    ['Job card: product, size, material, thickness, finish', 'Quantity per item', 'Product and design images', 'Customer names, logos and text exactly as approved', 'Machine steps in order', 'Job deadline, delivery date, delivery place'],
+    ['STOP if any of these fields is empty: product, size, material, thickness, finish, quantity, images, customer text, machine steps, deadline, delivery date, delivery place', 'Deadline is at least 1 day before the delivery date'], 'Material calculator'),
   'production-material-calculator': S(['Job card'],
     ['Sheets needed per material/thickness, layout on sheet, usable offcuts'],
     ['Sheet count covers the quantity with waste allowance'], 'Stock checker'),
