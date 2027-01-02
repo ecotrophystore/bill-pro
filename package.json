@@ -26,6 +26,8 @@
   "dependencies": {
     "@google/genai": "^2.27.0",
     "@google/generative-ai": "^0.24.1",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "@ricky0123/vad-web": "^0.0.31",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -52,6 +54,7 @@
     "react-easy-crop": "^6.2.4",
     "react-hot-toast": "^2.6.1",
     "recharts": "^3.10.1",
+    "three": "^0.188.0",
     "tsx": "^4.23.15",
     "xlsx": "^0.18.5"
   },
@@ -63,6 +66,7 @@
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.4.27",
     "clsx": "^2.1.1",

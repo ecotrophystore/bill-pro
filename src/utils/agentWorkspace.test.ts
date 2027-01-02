@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AGENT_SEED } from './agentRegistry';
-import { DEMO_STEPS, ISLANDS, demoTask, islandStats, seatAgents } from './agentWorkspace';
+import { DEMO_STEPS, ISLANDS, PROP_ZONE, demoTask, islandStats, seatAgents } from './agentWorkspace';
 
 test('every demo step names a real agent', () => {
   const ids = new Set(AGENT_SEED.map((c) => c.id));
@@ -14,7 +14,7 @@ test('every agent gets a desk inside its island, no two on one spot', () => {
   const spots = new Set<string>();
   for (const s of seats) {
     const isl = ISLANDS.find((i) => i.id === s.island)!;
-    assert.ok(s.x > isl.x && s.x < isl.x + isl.w && s.y > isl.y && s.y < isl.y + isl.d, s.agentId);
+    assert.ok(s.x > isl.x && s.x + 0.7 < isl.x + isl.w - PROP_ZONE && s.y > isl.y && s.y + 0.8 < isl.y + isl.d, s.agentId);
     const k = `${s.x.toFixed(2)},${s.y.toFixed(2)}`;
     assert.ok(!spots.has(k), k); spots.add(k);
   }

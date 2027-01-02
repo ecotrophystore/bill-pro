@@ -26,15 +26,18 @@ export interface Island { id: IslandId; label: string; x: number; y: number; w: 
 
 /** Floor in grid units. Colours are warm tints of the Bill Pro palette. */
 export const ISLANDS: Island[] = [
-  { id: 'sales',      label: 'Sales',      x: 0,  y: 0,  w: 8, d: 7, tint: '#2E5F5C', edge: '#1F4341' },
-  { id: 'marketing',  label: 'Marketing',  x: 10, y: 0,  w: 8, d: 7, tint: '#6B4A5E', edge: '#4B3342' },
-  { id: 'leaders',    label: 'Chief & managers', x: 20, y: 0, w: 6, d: 5, tint: '#4A4F6B', edge: '#33374B' },
-  { id: 'design',     label: 'Design',     x: 0,  y: 9,  w: 8, d: 6, tint: '#7A5A3A', edge: '#573F28' },
-  { id: 'production', label: 'Production', x: 10, y: 9,  w: 8, d: 6, tint: '#6E4A33', edge: '#4E3424' },
-  { id: 'purchase',   label: 'Purchase',   x: 20, y: 9,  w: 6, d: 5, tint: '#5E5A3A', edge: '#423F28' },
-  { id: 'accounts',   label: 'Accounts',   x: 4,  y: 17, w: 7, d: 5, tint: '#3E5A44', edge: '#2B3F30' },
-  { id: 'hr',         label: 'HR',         x: 14, y: 17, w: 7, d: 5, tint: '#5A4A6B', edge: '#3F344B' },
+  { id: 'sales',      label: 'Sales',      x: 0,  y: 0,  w: 12, d: 8, tint: '#2F6B66', edge: '#1D4441' },
+  { id: 'marketing',  label: 'Marketing',  x: 14, y: 0,  w: 12, d: 8, tint: '#7A4E67', edge: '#4D3141' },
+  { id: 'leaders',    label: 'Chief & managers', x: 28, y: 0, w: 8, d: 7, tint: '#4E5478', edge: '#31354C' },
+  { id: 'design',     label: 'Design',     x: 0,  y: 10, w: 12, d: 7, tint: '#8A6640', edge: '#574029' },
+  { id: 'production', label: 'Production', x: 14, y: 10, w: 12, d: 8, tint: '#7B5138', edge: '#4D3323' },
+  { id: 'purchase',   label: 'Purchase',   x: 28, y: 10, w: 8, d: 7, tint: '#6A6540', edge: '#433F28' },
+  { id: 'accounts',   label: 'Accounts',   x: 5,  y: 20, w: 10, d: 6, tint: '#44684C', edge: '#2B4230' },
+  { id: 'hr',         label: 'HR',         x: 18, y: 20, w: 10, d: 6, tint: '#64527A', edge: '#3F344D' },
 ];
+
+/** Width kept free on the right of every island for that team's own things (machines, shelves, boards). */
+export const PROP_ZONE = 2.8;
 
 export const islandOf = (c: Pick<AgentCard, 'team' | 'level'>): IslandId =>
   c.level === 'chief' || c.level === 'manager' ? 'leaders' : (c.team as TeamId);
@@ -47,12 +50,15 @@ export function seatAgents(cards: AgentCard[]): Seat[] {
   for (const isl of ISLANDS) {
     const here = cards.filter((c) => islandOf(c) === isl.id)
       .sort((a, b) => rank(a) - rank(b) || a.step - b.step);
-    const cols = Math.max(1, Math.floor((isl.w - 0.6) / 1.7));
+    const colGap = 2.1;
+    const deskW = isl.w - PROP_ZONE;
+    const cols = Math.max(1, Math.floor((deskW - 0.8) / colGap));
     const rows = Math.max(1, Math.ceil(here.length / cols));
-    const rowGap = Math.min(1.5, (isl.d - 1.2) / rows);
+    const rowGap = Math.min(1.8, (isl.d - 1.6) / rows);
+    const left = isl.x + (deskW - (cols - 1) * colGap) / 2;
     here.forEach((c, i) => {
       const col = i % cols, row = Math.floor(i / cols);
-      seats.push({ agentId: c.id, island: isl.id, x: isl.x + 0.9 + col * 1.7, y: isl.y + 0.9 + row * rowGap });
+      seats.push({ agentId: c.id, island: isl.id, x: left + col * colGap, y: isl.y + 1.0 + row * rowGap });
     });
   }
   return seats;
