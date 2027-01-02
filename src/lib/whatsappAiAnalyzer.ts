@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { geminiJson } from './geminiServer';
 import {
   WHATSAPP_PAYMENT_TERM_RE,
   WHATSAPP_SPAM_OR_ALERT_RE,
@@ -52,16 +52,7 @@ export interface WhatsAppAiAnalysisResult {
   internal_audit_log: string;
 }
 
-const DEFAULT_GEMINI_KEY = 'AIzaSyADF4qRiXl1HavHy8GAXVx6XaweqQkq6Yk';
 
-function getGeminiApiKey(): string {
-  if (typeof window !== 'undefined') {
-    const customKey = localStorage.getItem('VITE_GEMINI_API_KEY') || localStorage.getItem('GEMINI_API_KEY');
-    if (customKey) return customKey;
-  }
-  const envKey = ((import.meta as any).env?.VITE_GEMINI_API_KEY as string);
-  return envKey || DEFAULT_GEMINI_KEY;
-}
 
 
 /**
@@ -196,7 +187,6 @@ function heuristicAnalysis(messageText: string, senderPhone: string, senderName:
   };
 }
 
-const GEMINI_MODEL_CANDIDATES = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
 
 /**
  * Main AI Analyzer using Google Gemini with Tamil + Tanglish + English understanding
@@ -207,15 +197,7 @@ export async function analyzeIncomingWhatsAppMessage(
   senderName: string = '',
   chatHistory: Array<{ direction: 'inbound' | 'outbound'; content: string; timestamp?: any }> = []
 ): Promise<WhatsAppAiAnalysisResult> {
-  const apiKey = getGeminiApiKey();
-
-  if (!apiKey) {
-    console.warn('[AI Analyzer] Gemini API key not found in env/localStorage, using intelligent heuristic analyzer.');
-    return heuristicAnalysis(messageText, senderPhone, senderName);
-  }
-
   try {
-    const genAI = new GoogleGenerativeAI(apiKey);
     const historyFormatted = chatHistory.slice(-6).map(m => `[${m.direction.toUpperCase()}]: ${m.content}`).join('\n');
 
     const prompt = `
@@ -276,30 +258,7 @@ Respond with a JSON object strictly matching this schema:
 }
 `;
 
-    let responseText = '';
-    let lastErr: any = null;
-    for (const modelName of GEMINI_MODEL_CANDIDATES) {
-      try {
-        const model = genAI.getGenerativeModel({
-          model: modelName,
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.2,
-          },
-        });
-        const result = await model.generateContent(prompt);
-        responseText = result.response.text();
-        if (responseText) break;
-      } catch (err) {
-        lastErr = err;
-      }
-    }
-    if (!responseText) {
-      throw lastErr || new Error('Empty Gemini response');
-    }
-
-    const cleanJson = responseText.replace(/```json/gi, '').replace(/```/g, '').trim();
-    const parsed = JSON.parse(cleanJson);
+    const parsed: any = await geminiJson(prompt, { temperature: 0.2 });
 
     const inferredBusinessLead =
       typeof parsed.is_business_lead === 'boolean'

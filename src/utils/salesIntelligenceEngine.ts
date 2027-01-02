@@ -1,5 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { getApiKey } from '../services/ai';
+import { geminiJson } from '../lib/geminiServer';
 import type {
   Lead,
   FITSQualificationData,
@@ -1089,10 +1088,8 @@ export async function generateContextualProbingQuestions(
     chatHistoryText ? `Chat History:\n${chatHistoryText}` : ''
   ].filter(Boolean).join('\n');
 
-  const apiKey = getApiKey();
-  if (apiKey) {
+  {
     try {
-      const genAI = new GoogleGenerativeAI(apiKey);
       const stageName = lead.status ? lead.status.replace(/_/g, ' ') : 'new enquiry';
       const prompt = `You are the Lead Sales & Production Strategist at EcoTrophy (leading manufacturer of premium sustainable awards, optical crystal trophies, and wooden mementos).
 Analyze this customer's ACTUAL conversation history, their stated requirements, design notes, and current deal stage.
@@ -1134,33 +1131,13 @@ Last Message: ${lead.last_message || 'None'}
 === RECENT CHAT MESSAGES ===
 ${chatHistoryText || 'No direct chat messages recorded yet; rely on Requirement & Notes.'}`;
 
-      const candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
-      for (const modelName of candidateModels) {
-        try {
-          const model = genAI.getGenerativeModel({
-            model: modelName,
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0.2
-            }
-          });
-          const result = await model.generateContent(prompt);
-          const responseText = result.response.text();
-          const parsed = JSON.parse(responseText);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.map((item) => ({
-              purpose: String(item.purpose || 'Contextual probing'),
-              english: String(item.english || ''),
-              tanglish: String(item.tanglish || '')
-            })).filter(q => q.english.length > 5);
-          }
-        } catch (err: any) {
-          const msg = err?.message || '';
-          if (msg.includes('404') || msg.includes('not found') || msg.includes('no longer available')) {
-            continue;
-          }
-          break;
-        }
+      const parsed = await geminiJson<unknown>(prompt, { temperature: 0.2 });
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((item) => ({
+          purpose: String(item.purpose || 'Contextual probing'),
+          english: String(item.english || ''),
+          tanglish: String(item.tanglish || '')
+        })).filter(q => q.english.length > 5);
       }
     } catch (e) {
       console.warn('[salesIntelligenceEngine] Gemini probing question error, falling back to semantic analysis', e);

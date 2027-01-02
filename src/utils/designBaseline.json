@@ -348,10 +348,9 @@
   "oddTextSize": 1
  },
  "src/components/Reconciliation/StatementUploadModal.tsx": {
-  "rawColor": 5,
-  "neoShadow": 12,
-  "genericShadow": 3,
-  "rawRadius": 6,
+  "rawColor": 3,
+  "neoShadow": 8,
+  "rawRadius": 1,
   "clickableDiv": 1
  },
  "src/components/Shared/ExportReportModal.tsx": {
@@ -720,10 +719,9 @@
   "gradient": 1
  },
  "src/pages/CreatePurchase.tsx": {
-  "rawColor": 55,
-  "neoShadow": 21,
-  "genericShadow": 2,
-  "rawRadius": 2,
+  "rawColor": 40,
+  "neoShadow": 20,
+  "genericShadow": 1,
   "oddTextSize": 4,
   "transitionAll": 1,
   "clickableDiv": 2
@@ -746,11 +744,11 @@
   "oddTextSize": 2
  },
  "src/pages/Expense.tsx": {
-  "rawColor": 38,
+  "rawColor": 32,
   "hexClass": 8,
-  "neoShadow": 70,
-  "genericShadow": 14,
-  "rawRadius": 46,
+  "neoShadow": 67,
+  "genericShadow": 12,
+  "rawRadius": 42,
   "oddTextSize": 27,
   "heavyWeight": 11,
   "transitionAll": 11,

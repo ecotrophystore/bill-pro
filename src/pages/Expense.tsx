@@ -47,7 +47,7 @@ import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import ExportReportModal from '../components/Shared/ExportReportModal';
-import { extractDataFromDocument, getApiKey, setApiKey } from '../services/ai';
+import { extractDataFromDocument } from '../services/ai';
 
 import { db, auth } from '../lib/firebase';
 import { 
@@ -161,8 +161,6 @@ export default function ExpensePage() {
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
 
   // Gemini API Key Modal state
-  const [showApiKeyModal, setShowApiKeyModal] = useState(false);
-  const [apiKeyInput, setApiKeyInput] = useState(() => getApiKey());
 
   // Ledger Presentation states
   const [ledgerViewMode, setLedgerViewMode] = useState<'flat' | 'grouped'>('flat');
@@ -599,11 +597,7 @@ export default function ExpensePage() {
           } catch(err: any) {
             console.error(err);
             const msg = err?.message || String(err);
-            if (msg.includes('API key') || msg.includes('401') || msg.includes('402')) {
-              setShowApiKeyModal(true);
-            } else {
-              notify.error("Failed to extract data with AI.\n\nReason: " + msg);
-            }
+            notify.error("Failed to extract data with AI.\n\nReason: " + msg);
           } finally {
             setIsParsing(false);
           }
@@ -1084,18 +1078,6 @@ export default function ExpensePage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setApiKeyInput(getApiKey());
-              setShowApiKeyModal(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface border border-shadow-dark/40 text-primary-dark text-xs font-bold hover:bg-primary/10 transition-colors shadow-xs"
-            title="Configure Gemini API Key"
-          >
-            <Key size={13} className="text-primary" />
-            AI Key Settings
-          </button>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 text-primary-dark text-xs font-bold shadow-xs">
             <Cloud size={14} className="text-primary" />
             Cloud Synced (Firestore)
@@ -2876,85 +2858,7 @@ export default function ExpensePage() {
         </div>
       )}
 
-      {/* GEMINI API KEY MODAL */}
 
-      {showApiKeyModal && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
-          <div className="w-full max-w-md bg-surface border border-shadow-dark/40 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-            <div className="p-4 border-b border-shadow-dark/20 flex items-center justify-between bg-amber-500/10">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-700 dark:text-amber-300">
-                  <Key size={16} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base text-primary-dark">Configure Gemini API Key</h3>
-                  <p className="text-[11px] text-secondary">Required for OCR & receipt extraction</p>
-                </div>
-              </div>
-              <button 
-                type="button" 
-                onClick={() => setShowApiKeyModal(false)} 
-                className="p-1.5 rounded-lg text-secondary hover:text-primary-dark hover:bg-surface transition-colors"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-4">
-              <div className="p-3 bg-amber-500/10 rounded-xl text-xs text-secondary leading-relaxed border border-amber-500/20">
-                The current Gemini API key is invalid, depleted, or expired.
-                <br />
-                Get a free API key at{' '}
-                <a 
-                  href="https://aistudio.google.com/app/apikey" 
-                  target="_blank" 
-                  rel="noreferrer" 
-                  className="text-primary font-bold underline"
-                >
-                  aistudio.google.com
-                </a>{' '}
-                and paste it below. It will be saved securely in your browser.
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-secondary uppercase tracking-wider">Gemini API Key</label>
-                <input 
-                  type="password"
-                  placeholder="AIzaSy..." 
-                  value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  className="neo-input w-full font-mono text-xs" 
-                />
-              </div>
-            </div>
-
-            <div className="p-4 border-t border-shadow-dark/20 bg-surface flex items-center justify-end gap-3">
-              <button 
-                type="button"
-                onClick={() => setShowApiKeyModal(false)}
-                className="neo-btn text-xs py-2 px-4 font-semibold text-secondary"
-              >
-                Cancel
-              </button>
-              <button 
-                type="button"
-                onClick={() => {
-                  if (!apiKeyInput.trim()) {
-                    notify.error("Please enter a valid Gemini API key.");
-                    return;
-                  }
-                  setApiKey(apiKeyInput.trim());
-                  setShowApiKeyModal(false);
-                  notify.error("Gemini API key saved successfully! Please try uploading the receipt image again.");
-                }}
-                className="neo-btn-primary flex items-center gap-2 text-xs py-2 px-5 font-bold shadow-md"
-              >
-                <Save size={15} /> Save & Apply
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

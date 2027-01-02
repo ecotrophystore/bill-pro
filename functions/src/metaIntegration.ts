@@ -392,16 +392,10 @@ export const metaWebhook = onRequest(
       const token = req.query["hub.verify_token"];
       const challenge = req.query["hub.challenge"];
 
-      let verifyToken = "ecotrophy_billpro_verify_2026_eco";
-      try {
-        if (metaVerifyToken.value()) {
-          verifyToken = metaVerifyToken.value();
-        }
-      } catch (e) {
-        // Fallback to default verify token if secret not set
-      }
+      let verifyToken = "";
+      try { verifyToken = metaVerifyToken.value() || ""; } catch { verifyToken = ""; }
 
-      if (mode === "subscribe" && token === verifyToken) {
+      if (verifyToken && mode === "subscribe" && token === verifyToken) {
         await db.collection("meta_integrations").doc("default").set({
             whatsappWebhookVerified: true
         }, { merge: true });
@@ -415,56 +409,25 @@ export const metaWebhook = onRequest(
 
     // 2. Webhook Event Processing (POST)
     if (req.method === "POST") {
+      // Only Meta may post here: every request must carry a valid signature
+      // made with our app secret. Anything else is refused.
       let secret = "";
-      try {
-        if (metaAppSecret.value()) secret = metaAppSecret.value();
-      } catch (e) {
-        // App secret not configured via CLI yet
+      try { secret = metaAppSecret.value() || ""; } catch { secret = ""; }
+      const signature = String(req.headers["x-hub-signature-256"] || "");
+      const rawBody: Buffer | undefined = (req as any).rawBody;
+      let signatureOk = false;
+      if (secret && signature && rawBody) {
+        const expected = Buffer.from(`sha256=${crypto.createHmac("sha256", secret).update(rawBody).digest("hex")}`);
+        const actual = Buffer.from(signature);
+        signatureOk = expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
       }
-
-      // Verify Signature if secret is configured
-      if (secret) {
-        const signature = req.headers["x-hub-signature-256"] as string;
-        const rawBody = (req as any).rawBody;
-        if (signature && rawBody) {
-          const hmac = crypto.createHmac("sha256", secret);
-          hmac.update(rawBody);
-          const expectedSignature = `sha256=${hmac.digest("hex")}`;
-          try {
-            const expectedBuffer = Buffer.from(expectedSignature);
-            const actualBuffer = Buffer.from(signature);
-            if (expectedBuffer.length !== actualBuffer.length || !crypto.timingSafeEqual(expectedBuffer, actualBuffer)) {
-              console.warn("Signature verification mismatch, accepting for test mode");
-            }
-          } catch (err) {
-            console.warn("Signature verification warning:", err);
-          }
-        }
-      }
-      
-      // Temporary Debug dump
-      if (req.query.debug === 'dump_leads') {
-          const snap = await db.collection("leads").get();
-          res.json(snap.docs.map(d => ({id: d.id, ...d.data()})));
-          return;
-      }
-      if (req.query.debug === 'dump_pipelines') {
-          const snap = await db.collection("pipelines").get();
-          res.json(snap.docs.map(d => ({id: d.id, ...d.data()})));
-          return;
-      }
-      if (req.query.debug === 'dump_events') {
-          const snap = await db.collection("meta_webhook_events").orderBy("receivedAt", "desc").limit(10).get();
-          res.json(snap.docs.map(d => ({id: d.id, ...d.data()})));
-          return;
-      }
-      if (req.query.debug === 'fix_leads') {
-          const snap = await db.collection("leads").where("pipeline_id", "==", "regular_order").where("status", "==", "new").get();
-          const batch = db.batch();
-          snap.docs.forEach(d => batch.update(d.ref, { status: "new_enquiry" }));
-          await batch.commit();
-          res.json({ fixed: snap.size });
-          return;
+      if (!signatureOk) {
+        console.error("[metaWebhook] refused: bad or missing signature", { hasSecret: !!secret, hasSignature: !!signature });
+        await db.collection("meta_integrations").doc("default").set({
+          lastSignatureRefusedAt: new Date().toISOString(),
+        }, { merge: true }).catch(() => undefined);
+        res.status(401).send("Invalid signature");
+        return;
       }
 
       const body = req.body;
@@ -490,7 +453,8 @@ export const metaWebhook = onRequest(
 
         if (entries.length > 0 || body.object) {
           await db.collection("meta_integrations").doc("default").set({
-              lastWebhookReceivedAt: new Date().toISOString()
+              lastWebhookReceivedAt: new Date().toISOString(),
+              lastSignatureOkAt: new Date().toISOString(),
           }, { merge: true });
 
           const batch = db.batch();

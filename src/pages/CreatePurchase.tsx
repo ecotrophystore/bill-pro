@@ -7,7 +7,7 @@ import { getStorage, ref, uploadBytesResumable, getDownloadURL } from 'firebase/
 import { collection, addDoc, query, where, getDocs, Timestamp, doc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { useAuth } from '../contexts/AuthContext';
-import { extractDataFromDocument, getApiKey, setApiKey } from '../services/ai';
+import { extractDataFromDocument } from '../services/ai';
 import type { Purchase, PurchaseItem } from '../types';
 import { ImageCropperModal } from '../components/ImageCropperModal';
 import { notify } from '../lib/notify';
@@ -30,8 +30,6 @@ export default function CreatePurchase() {
   const [duplicateWarning, setDuplicateWarning] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [originalData, setOriginalData] = useState<any>(null);
-  const [showKeyModal, setShowKeyModal] = useState(false);
-  const [inputKey, setInputKey] = useState(getApiKey());
   const [isDragging, setIsDragging] = useState(false);
 
   const [formData, setFormData] = useState<Partial<Purchase>>({
@@ -533,12 +531,6 @@ export default function CreatePurchase() {
                 <p className="text-sm mt-1">{errorMsg}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button 
-                  onClick={() => setShowKeyModal(true)} 
-                  className="px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-800 text-xs font-semibold rounded border border-red-300 transition-colors"
-                >
-                  Configure Key
-                </button>
                 {lastProcessedDataRef.current && (
                   <button 
                     onClick={retryExtraction} 
@@ -547,44 +539,6 @@ export default function CreatePurchase() {
                     Retry Extraction
                   </button>
                 )}
-              </div>
-            </div>
-          )}
-
-          {showKeyModal && (
-            <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-              <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full shadow-2xl space-y-4 border border-gray-200 dark:border-gray-700 animate-scale-up">
-                <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Configure Gemini API Key</h3>
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  Enter your Google Gemini API key from Google AI Studio (<a href="https://ai.google.dev/" target="_blank" rel="noreferrer" className="text-primary underline">ai.google.dev</a>). This key is saved in your browser and automatically used for OCR invoice extraction.
-                </p>
-                <input 
-                  type="password"
-                  value={inputKey}
-                  onChange={(e) => setInputKey(e.target.value)}
-                  placeholder="AQ.Ab8... or AIzaSy..."
-                  className="w-full px-3 py-2 border rounded-lg text-sm font-mono dark:bg-gray-900 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-                <div className="flex justify-end gap-2 pt-2">
-                  <button 
-                    onClick={() => setShowKeyModal(false)}
-                    className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 dark:text-gray-300"
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={() => {
-                      setApiKey(inputKey);
-                      setShowKeyModal(false);
-                      if (lastProcessedDataRef.current) {
-                        retryExtraction();
-                      }
-                    }}
-                    className="neo-btn-primary px-4 py-2 text-sm font-semibold"
-                  >
-                    Save & Apply
-                  </button>
-                </div>
               </div>
             </div>
           )}

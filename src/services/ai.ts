@@ -1,87 +1,21 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-
-const DEFAULT_GEMINI_KEY = 'AIzaSyADF4qRiXl1HavHy8GAXVx6XaweqQkq6Yk';
-
-export function getApiKey(): string {
-  if (typeof window !== 'undefined') {
-    const customKey = localStorage.getItem('VITE_GEMINI_API_KEY') || localStorage.getItem('GEMINI_API_KEY');
-    if (customKey) return customKey;
-  }
-  const envKey = ((import.meta as any).env?.VITE_GEMINI_API_KEY as string);
-  return envKey || DEFAULT_GEMINI_KEY;
-}
-
-
-export function setApiKey(key: string): void {
-  if (typeof window !== 'undefined') {
-    localStorage.setItem('VITE_GEMINI_API_KEY', key.trim());
-    localStorage.setItem('GEMINI_API_KEY', key.trim());
-  }
-}
-
-const CANDIDATE_MODELS = ['gemini-2.0-flash', 'gemini-1.5-flash'];
+// Reads purchase bills, expense receipts and bank statements with Gemini,
+// through the server (see src/lib/geminiServer.ts). No API key in the website.
+import { geminiJson } from '../lib/geminiServer';
 
 export async function extractDataFromDocument(
   base64Data: string,
   mimeType: string,
   type: 'purchase' | 'expense' | 'statement'
-): Promise<any> {
-  const apiKey = getApiKey();
-  if (!apiKey) {
-    throw new Error('Gemini API key is not configured. Please configure your API key in AI Key Settings or add VITE_GEMINI_API_KEY in .env.');
+): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any -- callers read many shapes
+  try {
+    return await geminiJson(getPromptForType(type), { file: { data: base64Data, mimeType }, temperature: 0.1 });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('AI extraction failed:', msg);
+    if (msg.includes('Daily AI limit')) throw new Error(msg);
+    if (msg.includes('too large') || msg.includes('Only PDF')) throw new Error(msg);
+    throw new Error('Could not read this document. Please try again, or enter the details by hand.');
   }
-
-  const prompt = getPromptForType(type);
-  const genAI = new GoogleGenerativeAI(apiKey);
-
-  const imagePart = {
-    inlineData: {
-      data: base64Data,
-      mimeType: mimeType
-    }
-  };
-
-  let lastError: any = null;
-
-  for (const modelName of CANDIDATE_MODELS) {
-    try {
-      const model = genAI.getGenerativeModel({
-        model: modelName,
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.1
-        }
-      });
-
-      const result = await model.generateContent([prompt, imagePart]);
-      const text = result.response.text();
-      const cleaned = text
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/i, '')
-        .trim();
-      return JSON.parse(cleaned);
-    } catch (error: any) {
-      lastError = error;
-      const msg = error?.message || '';
-      // If model not found or deprecated (404), try next candidate
-      if (msg.includes('404') || msg.includes('not found') || msg.includes('no longer available')) {
-        console.warn(`[AI] Model ${modelName} not available, trying next fallback...`);
-        continue;
-      }
-      // If payment (402) or auth (401), stop model looping
-      break;
-    }
-  }
-
-  console.error('Gemini AI Extraction Error details:', lastError);
-  const errMsg = lastError?.message || 'Failed to extract data';
-  if (errMsg.includes('402') || errMsg.includes('prepayment') || errMsg.includes('credits are depleted')) {
-    throw new Error('AI Error (402): Prepayment credits are depleted for this Gemini API key in Google AI Studio. Please check your billing at ai.studio/projects or enter a new API key.');
-  }
-  if (errMsg.includes('401') || errMsg.includes('API key not valid') || errMsg.includes('API_KEY_INVALID')) {
-    throw new Error('AI Error: Gemini API key is invalid or expired. Please click "AI Key Settings" to update your key from Google AI Studio (aistudio.google.com).');
-  }
-  throw new Error('AI Error: ' + errMsg);
 }
 
 function getPromptForType(type: 'purchase' | 'expense' | 'statement'): string {
