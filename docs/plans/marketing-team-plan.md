@@ -54,7 +54,7 @@ marketing is built yet.
 
 All of them report to the **Marketing head agent**, whose human boss is the
 marketing person (or you until one is hired). See
-[agent-org-plan.md](agent-org-plan.md) for how the levels fit together.
+[agent-org-plan.md](agent-org-plan.md) for how the levels fit together (Marketing head → Revenue manager → Chief → you).
 
 | Agent | What it does | Waits for a press before |
 |---|---|---|
@@ -66,7 +66,7 @@ marketing person (or you until one is hired). See
 | **Reviews** | Finds delivered orders without a review request and drafts the message; summarises new reviews; drafts replies. | Sending requests or replies |
 | **Win-back** | Builds the win-back list from last year's orders and hands each customer to their salesperson with a draft. | Message goes out |
 | **Competitor watch** | Once a week checks the competitor list (pages we add) and notes changes. | None |
-| **Marketing head** | Reads all of the above, checks their work against the rules (budget caps, brand voice, no made-up claims), keeps the marketing scorecard, and writes the weekly marketing report to the Manager agent. | Escalates anything over the limits to the marketing person |
+| **Marketing head** | Reads all of the above, checks their work against the rules (budget caps, brand voice, no made-up claims), keeps the marketing scorecard, and writes the weekly marketing report to the Revenue manager agent. | Escalates anything over the limits to the marketing person |
 
 ---
 
