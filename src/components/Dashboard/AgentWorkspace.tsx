@@ -41,7 +41,7 @@ export const AgentWorkspace: React.FC = () => {
 
   useEffect(() => {
     if (!demo || !playing) return;
-    const t = setTimeout(() => setDemoStep((s) => (s + 1) % DEMO_STEPS.length), demoStep === DEMO_STEPS.length - 1 ? 5000 : 3200);
+    const t = setTimeout(() => setDemoStep((s) => (s + 1) % DEMO_STEPS.length), demoStep === DEMO_STEPS.length - 1 ? 7000 : 6500);
     return () => clearTimeout(t);
   }, [demo, playing, demoStep]);
 

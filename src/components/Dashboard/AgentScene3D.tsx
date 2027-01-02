@@ -2,20 +2,35 @@
 // a desk, chair and small figure per agent, and each department's own
 // equipment. Tap a department to fly in; tap a figure to see its work.
 // Loaded lazily, only when the workspace is on screen.
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Html, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitImpl } from 'three-stdlib';
 import type { AgentCard } from '../../utils/agentRegistry';
+import { SeatedPerson, Walker, tripTimes, usePeopleKit, type Outfit, type Trip } from './agentPeople';
 import { ISLANDS, PROP_ZONE, type AgentTask, type Island, type IslandId, type Seat } from '../../utils/agentWorkspace';
 
 const STATUS_COLOR: Record<AgentTask['status'], string> = {
   queued: '#9FB3B1', working: '#5FD3C6', waiting_person: '#F5B547', stuck: '#F07A6A', done: '#8FB98A',
 };
-const SHIRTS = ['#E8A5A0', '#8FC3BD', '#E9C58F', '#B7A6D6', '#A9C99A', '#E3B3C8', '#9DB8E0'];
-const HAIR = ['#3B2419', '#5A3522', '#1E1512', '#7A4A2A', '#2C1C14'];
-const SKIN = ['#C98B62', '#B87A52', '#D9A27A', '#A86B45'];
+/** Shirt colours per team; trousers and shoes stay office-neutral. */
+const TEAM_SHIRTS: Record<IslandId, string[]> = {
+  sales: ['#F3F1EC', '#BFD9E8', '#2F6B66'],
+  marketing: ['#E9B8C9', '#F3F1EC', '#7A4E67'],
+  leaders: ['#1F2A44', '#2B2F3A', '#F3F1EC'],
+  design: ['#F2D08A', '#F3F1EC', '#C98A4B'],
+  production: ['#4A6A86', '#5B6B73', '#3E5568'],
+  purchase: ['#C7C19A', '#F3F1EC', '#6A6540'],
+  accounts: ['#DDE7DF', '#F3F1EC', '#44684C'],
+  hr: ['#CDBFE0', '#F3F1EC', '#64527A'],
+};
+const TROUSERS = ['#2A2F36', '#3A3F46', '#4B4238', '#23262B'];
+function outfitFor(team: IslandId, idx: number, lead: boolean): Outfit {
+  const shirts = TEAM_SHIRTS[team];
+  return { shirt: lead ? '#1F2A44' : shirts[idx % shirts.length], trousers: TROUSERS[(idx * 7) % TROUSERS.length], shoes: '#1A1614' };
+}
+const bodyFor = (idx: number): 0 | 1 => ((idx * 5 + 3) % 7 < 3 ? 1 : 0);
 
 const SLAB_H = 0.5;
 const reduce = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -52,11 +67,12 @@ function useCompact() {
 const LabelsOn = React.createContext(true);
 
 // ---------- small building blocks ----------
-function Box({ p, s, c, e, ei = 0, r = 0.04, cast = true }: { p: [number, number, number]; s: [number, number, number]; c: string; e?: string; ei?: number; r?: number; cast?: boolean }) {
+function Box({ p, s, c, e, ei = 0, cast = true }: { p: [number, number, number]; s: [number, number, number]; c: string; e?: string; ei?: number; r?: number; cast?: boolean }) {
   return (
-    <RoundedBox args={s} radius={Math.min(r, ...s.map((v) => v / 2.2))} smoothness={2} position={p} castShadow={cast} receiveShadow>
+    <mesh position={p} castShadow={cast} receiveShadow>
+      <boxGeometry args={s} />
       <meshStandardMaterial color={c} roughness={0.72} metalness={0.05} emissive={e ?? '#000000'} emissiveIntensity={ei} />
-    </RoundedBox>
+    </mesh>
   );
 }
 
@@ -88,17 +104,9 @@ function IslandSlab({ isl, focused, onPick }: { isl: Island; focused: boolean; o
 function AgentDesk({ seat, card, task, idx, picked, onPick }: {
   seat: Seat; card: AgentCard; task?: AgentTask; idx: number; picked: boolean; onPick: (id: string) => void;
 }) {
-  const body = useRef<THREE.Group>(null);
   const active = !!task;
-  const lead = card.level !== 'worker';
   const screenColor = task ? STATUS_COLOR[task.status] : card.enabled ? '#CFEDEA' : '#9FB7B5';
   const team = seat.island;
-  useFrame(({ clock }) => {
-    if (!body.current) return;
-    body.current.position.y = active && !reduce ? Math.sin(clock.elapsedTime * 5 + idx) * 0.025 : 0;
-    body.current.rotation.y = active && !reduce ? Math.sin(clock.elapsedTime * 1.6 + idx) * 0.12 : 0;
-  });
-  const shirt = lead ? '#F2C28B' : SHIRTS[idx % SHIRTS.length];
   return (
     <group position={[seat.x, 0, seat.y]}
       onClick={(e) => { e.stopPropagation(); onPick(card.id); }}
@@ -139,16 +147,9 @@ function AgentDesk({ seat, card, task, idx, picked, onPick }: {
       )}
       {/* chair */}
       <Box p={[0, 0.3, 0.55]} s={[0.46, 0.06, 0.44]} c="#3C4A4C" r={0.03} />
-      <Box p={[0, 0.58, 0.78]} s={[0.46, 0.5, 0.06]} c="#3C4A4C" r={0.03} />
+      <Box p={[0, 0.45, 0.82]} s={[0.4, 0.22, 0.05]} c="#3C4A4C" r={0.02} />
       <mesh position={[0, 0.15, 0.55]} castShadow><cylinderGeometry args={[0.03, 0.03, 0.3, 8]} /><meshStandardMaterial color="#222" /></mesh>
-      {/* person, back to the viewer, facing the desk */}
-      <group ref={body} position={[0, 0, 0.5]} scale={lead ? 1.12 : 1}>
-        <mesh position={[0, 0.62, 0]} castShadow><capsuleGeometry args={[0.17, 0.26, 6, 14]} /><meshStandardMaterial color={shirt} roughness={0.8} /></mesh>
-        <mesh position={[0, 1.02, 0]} castShadow><sphereGeometry args={[0.15, 20, 16]} /><meshStandardMaterial color={SKIN[idx % SKIN.length]} roughness={0.6} /></mesh>
-        <mesh position={[0, 1.06, 0.02]} castShadow><sphereGeometry args={[0.158, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.55]} /><meshStandardMaterial color={HAIR[idx % HAIR.length]} roughness={0.9} /></mesh>
-        {team === 'sales' && <mesh position={[0, 1.05, 0]} rotation={[0, 0, 0]}><torusGeometry args={[0.17, 0.018, 8, 20, Math.PI]} /><meshStandardMaterial color="#222" /></mesh>}
-        {picked && <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.34, 0.42, 32]} /><meshBasicMaterial color="#5FD3C6" /></mesh>}
-      </group>
+      {picked && <mesh position={[0, 0.02, 0.5]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.38, 0.46, 32]} /><meshBasicMaterial color="#5FD3C6" /></mesh>}
       {active && <pointLight color={screenColor} intensity={1.6} distance={1.8} decay={2} position={[0, 0.9, -0.1]} />}
       {task && (task.status === 'waiting_person' || task.status === 'stuck') && <Warning color={STATUS_COLOR[task.status]} />}
     </group>
@@ -328,40 +329,70 @@ function Pill({ at, text, active, visible = true }: { at: [number, number, numbe
   );
 }
 
-// ---------- the moving order ----------
-function Parcel({ from, to, label }: { from: Seat | null; to: Seat; label?: string }) {
-  const ref = useRef<THREE.Group>(null);
-  const start = useRef(0);
-  const path = useMemo(() => {
-    const end = new THREE.Vector3(to.x + 0.75, 0.25, to.y + 0.45);
-    if (!from || from.agentId === to.agentId) return [end, end, end];
-    const a = new THREE.Vector3(from.x + 0.75, 0.25, from.y + 0.45);
-    return [a, new THREE.Vector3(end.x, 0.25, a.z), end];
-  }, [from, to]);
-  useEffect(() => { start.current = performance.now(); }, [path]);
-  useFrame(() => {
-    if (!ref.current) return;
-    const [a, m, b] = path;
-    const l1 = a.distanceTo(m), l2 = m.distanceTo(b), L = l1 + l2 || 1;
-    const dur = Math.min(2200, 700 + L * 60);
-    const k = reduce ? 1 : Math.min(1, (performance.now() - start.current) / dur);
-    const e = 1 - (1 - k) ** 3, s = e * L;
-    const p = s <= l1 ? a.clone().lerp(m, l1 ? s / l1 : 1) : m.clone().lerp(b, l2 ? (s - l1) / l2 : 1);
-    p.y += Math.abs(Math.sin(k * Math.PI * 8)) * 0.12 * (1 - k);
-    ref.current.position.copy(p);
-    ref.current.rotation.y = reduce ? 0 : performance.now() / 900;
-  });
+// ---------- the job box ----------
+function JobBox({ label }: { label?: string }) {
   return (
-    <group ref={ref}>
-      <Box p={[0, 0, 0]} s={[0.32, 0.26, 0.32]} c="#F5B547" e="#F5B547" ei={0.35} r={0.04} />
-      <Box p={[0, 0.001, 0]} s={[0.34, 0.05, 0.08]} c="#8A5300" r={0.01} cast={false} />
-      <pointLight color="#F5B547" intensity={2.5} distance={2.2} />
+    <group>
+      <Box p={[0, 0, 0]} s={[0.3, 0.24, 0.3]} c="#F5B547" e="#F5B547" ei={0.35} r={0.04} />
+      <Box p={[0, 0.001, 0]} s={[0.32, 0.05, 0.08]} c="#8A5300" r={0.01} cast={false} />
+      <pointLight color="#F5B547" intensity={2.2} distance={2} />
       {label && (
-        <Html position={[0, 0.45, 0.5]} center style={{ pointerEvents: 'none' }}>
+        <Html position={[0, 0.4, 0]} center style={{ pointerEvents: 'none' }}>
           <div className="rounded-btn bg-signal-wait px-2 py-0.5 text-xs font-bold text-ink shadow-card">{label}</div>
         </Html>
       )}
     </group>
+  );
+}
+
+const groundAt = (x: number, z: number) => (ISLANDS.some((i) => x > i.x + 0.1 && x < i.x + i.w - 0.1 && z > i.y + 0.1 && z < i.y + i.d - 0.1) ? 0 : -SLAB_H);
+function walkPath(a: Seat, b: Seat) {
+  const V = (x: number, z: number) => new THREE.Vector3(x, 0, z);
+  const aisle = a.y + 1.15, lane = b.x + 1.05;
+  return [V(a.x, a.y + 0.5), V(a.x, aisle), V(lane, aisle), V(lane, b.y + 0.2), V(b.x + 0.72, b.y + 0.2)];
+}
+
+/** Everyone in the office: seated at their desks, plus whoever is walking work over. */
+function People({ seats, byId, taskAt, lead, leadSeat }: {
+  seats: Seat[]; byId: Map<string, AgentCard>; taskAt: Map<string, AgentTask>; lead?: AgentTask; leadSeat?: Seat;
+}) {
+  const kit = usePeopleKit();
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [carrying, setCarrying] = useState(false);
+  const prev = useRef<Seat | null>(null);
+  const idxOf = useMemo(() => new Map(seats.map((s, i) => [s.agentId, i])), [seats]);
+  useEffect(() => {
+    const from = prev.current; prev.current = leadSeat ?? null;
+    if (!from || !leadSeat || from.agentId === leadSeat.agentId || reduce) { setCarrying(false); return; }
+    const i = idxOf.get(from.agentId) ?? 0, c = byId.get(from.agentId);
+    const trip: Trip = {
+      id: `${from.agentId}-${leadSeat.agentId}-${performance.now()}`, fromAgent: from.agentId, body: bodyFor(i),
+      outfit: outfitFor(from.island, i, !!c && c.level !== 'worker'), path: walkPath(from, leadSeat), start: performance.now(),
+    };
+    setTrips((t) => [...t.filter((x) => x.fromAgent !== from.agentId), trip]);
+    setCarrying(true);
+    const t = setTimeout(() => setCarrying(false), tripTimes(trip.path).outDone * 1000);
+    return () => clearTimeout(t);
+  }, [leadSeat, idxOf, byId]);
+  const away = useMemo(() => new Set(trips.map((t) => t.fromAgent)), [trips]);
+  const finish = useCallback((id: string) => setTrips((t) => t.filter((x) => x.id !== id)), []);
+  return (
+    <>
+      {seats.map((s, i) => {
+        const c = byId.get(s.agentId); if (!c) return null;
+        return (
+          <group key={s.agentId} position={[s.x, 0, s.y + 0.5]}>
+            <SeatedPerson kit={kit} body={bodyFor(i)} outfit={outfitFor(s.island, i, c.level !== 'worker')} working={taskAt.has(s.agentId)} offset={i * 0.37} visible={!away.has(s.agentId)} />
+          </group>
+        );
+      })}
+      {trips.map((t) => (
+        <Walker key={t.id} kit={kit} trip={t} groundAt={groundAt} onDone={finish}>
+          {carrying && t === trips[trips.length - 1] ? <JobBox /> : null}
+        </Walker>
+      ))}
+      {leadSeat && !carrying && <group position={[leadSeat.x + 0.38, 0.6, leadSeat.y - 0.05]}><JobBox label={lead?.ref} /></group>}
+    </>
   );
 }
 
@@ -413,17 +444,16 @@ export interface SceneProps {
 export default function AgentScene3D({ cards, seats, taskAt, lead, picked, focus, onPickAgent, onFocus }: SceneProps) {
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const seatOf = useMemo(() => new Map(seats.map((s) => [s.agentId, s])), [seats]);
-  const prev = useRef<Seat | null>(null);
   const leadSeat = lead ? seatOf.get(lead.agentId) : undefined;
-  const from = useMemo(() => { const f = prev.current; if (leadSeat) prev.current = leadSeat; return f; }, [leadSeat]);
   const busy = useMemo(() => new Set(Array.from(taskAt.keys())), [taskAt]);
   const compact = useCompact();
   const labelsOn = !compact || !!focus;
   const hot = (station: string) => (STATION_AGENTS[station] ?? []).some((id) => busy.has(id));
 
   return (
-    <Canvas shadows dpr={[1, 2]} camera={{ fov: 32, near: 0.5, far: 400, position: HOME_TARGET.clone().add(HOME_OFFSET).toArray() }}
-      onPointerMissed={() => { onPickAgent(null); onFocus(null); }} gl={{ antialias: true }}>
+    <Canvas shadows dpr={[1, 1.5]} camera={{ fov: 32, near: 0.5, far: 400, position: HOME_TARGET.clone().add(HOME_OFFSET).toArray() }}
+      onPointerMissed={() => { onPickAgent(null); onFocus(null); }} gl={{ antialias: true }}
+      onCreated={(st) => { if (import.meta.env.DEV) (window as unknown as { __aw: unknown }).__aw = st; }}>
       <color attach="background" args={['#141C1D']} />
       <fog attach="fog" args={['#141C1D', BOUNDS.span * 1.6, BOUNDS.span * 3.2]} />
       <hemisphereLight args={['#FFF4E2', '#1B2426', 0.75]} />
@@ -438,7 +468,7 @@ export default function AgentScene3D({ cards, seats, taskAt, lead, picked, focus
         <planeGeometry args={[BOUNDS.span * 4, BOUNDS.span * 4]} />
         <meshStandardMaterial color="#182123" roughness={1} />
       </mesh>
-      <ContactShadows position={[BOUNDS.cx, -SLAB_H, BOUNDS.cz]} scale={BOUNDS.span * 1.6} blur={2.5} opacity={0.55} far={6} resolution={512} />
+      <ContactShadows position={[BOUNDS.cx, -SLAB_H, BOUNDS.cz]} scale={BOUNDS.span * 1.6} blur={2.5} opacity={0.55} far={6} resolution={512} frames={1} />
 
       <LabelsOn.Provider value={labelsOn}>
       {ISLANDS.map((isl) => (
@@ -470,7 +500,9 @@ export default function AgentScene3D({ cards, seats, taskAt, lead, picked, focus
         return <Pill at={ps ? [ps.x, 1.55, ps.y + 0.3] : [0, -50, 0]} text={pc?.name.replace(' agent', '') ?? ''} active={false} visible={!!ps && picked !== lead?.agentId} />;
       })()}
 
-      {leadSeat && <Parcel from={from} to={leadSeat} label={lead?.ref} />}
+      <Suspense fallback={null}>
+        <People seats={seats} byId={byId} taskAt={taskAt} lead={lead} leadSeat={leadSeat} />
+      </Suspense>
 
       <OrbitControls makeDefault enableDamping dampingFactor={0.08} enablePan={false}
         minDistance={6} maxDistance={BOUNDS.span * 1.9} minPolarAngle={0.35} maxPolarAngle={1.2} />
