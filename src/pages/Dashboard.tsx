@@ -15,6 +15,7 @@ import { normalizeRole } from '../config/roleAccess';
 import { CoreVisualAnalytics } from '../components/Dashboard/CoreVisualAnalytics';
 import { ActionableOperationalTables } from '../components/Dashboard/ActionableOperationalTables';
 import { DrillDownModal } from '../components/Dashboard/DrillDownModal';
+import { AgentWorkspace } from '../components/Dashboard/AgentWorkspace';
 import {
   type DashboardDateFilter,
   getDateRangeBounds,
@@ -491,6 +492,8 @@ export default function Dashboard() {
         <ActionableOperationalTables leads={leads} invoices={invoices} cashMemos={cashMemos} proformaInvoices={proformaInvoices} />
       </section>}
 
+
+      {role === 'admin' && <AgentWorkspace />}
 
       {/* 3. Core Visual Analytics & Charts (Including Purchases & Expenses Graph) */}
 

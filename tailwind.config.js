@@ -26,6 +26,9 @@ export default {
         secondary: '#607C7B',
         tertiary: '#894C2D',
         success: '#2E7D32',
+        // Agent workspace: the dark control-room panel and its status lights
+        night: { DEFAULT: '#141C1D', raised: '#1E2829', text: '#DCE7E5', soft: '#C7D5D3', muted: '#9FB3B1' },
+        signal: { live: '#5FD3C6', wait: '#F5B547', stuck: '#F07A6A' },
         warning: {
           DEFAULT: '#F59E0B',
           light: '#FDE7C2',

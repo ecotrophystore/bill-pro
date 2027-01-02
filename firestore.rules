@@ -335,6 +335,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // AGENT TASKS: written only by the agent engine (Admin SDK); admins watch them live
+    match /agent_tasks/{taskId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // SYSTEM CONFIG COLLECTION
     match /system/{docId} {
       allow read: if isMember();
