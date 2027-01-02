@@ -39,7 +39,7 @@ export function NewChatModal({ onClose, onChatCreated }: NewChatModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fade-in">
-      <div className="neo-card w-full max-w-sm bg-transparent flex flex-col p-5 shadow-2xl rounded-2xl">
+      <div className="neo-card w-full max-w-sm bg-paper flex flex-col p-5 shadow-2xl rounded-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
           <h3 className="font-bold text-slate-800 text-base">New Chat (Add Contact)</h3>
           <button onClick={onClose} className="p-1 text-slate-400 hover:bg-transparent rounded-full transition-colors">

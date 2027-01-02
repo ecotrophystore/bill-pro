@@ -667,7 +667,7 @@ export default function MetaIntegrationPanel() {
       {showTestModal && <SendTestMessageModal onClose={() => setShowTestModal(false)} onSuccess={() => { setShowTestModal(false); fetchStatus(); }} />}
       {showDiagnosticModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-transparent rounded-2xl w-full max-w-lg shadow-xl overflow-hidden border-2 border-shadow-darker/20 neo-shadow">
+          <div className="bg-paper rounded-2xl w-full max-w-lg shadow-xl overflow-hidden border-2 border-shadow-darker/20 neo-shadow">
             <div className="bg-transparent p-4 border-b border-shadow-darker/10 flex justify-between items-center">
               <h3 className="font-bold text-primary-dark flex items-center gap-2">
                 <Activity size={18} className="text-primary" /> Token Diagnostics

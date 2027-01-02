@@ -307,7 +307,7 @@ export function AIAuditor() {
       {/* Chat Drawer */}
       <div 
         className={clsx(
-          "fixed top-0 right-0 h-full w-full max-w-md bg-transparent shadow-[-10px_0_30px_rgba(0,0,0,0.1)] transition-transform duration-500 transform border-l border-shadow-darker/20 flex flex-col z-50",
+          "fixed top-0 right-0 h-full w-full max-w-md bg-paper shadow-[-10px_0_30px_rgba(0,0,0,0.1)] transition-transform duration-500 transform border-l border-shadow-darker/20 flex flex-col z-50",
           isOpen ? "translate-x-0" : "translate-x-full"
         )}
       >

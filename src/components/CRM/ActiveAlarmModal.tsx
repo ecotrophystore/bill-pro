@@ -1,236 +1,143 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  Bell,
-  BellOff,
-  Clock,
-  CheckCircle2,
-  X,
-  ExternalLink,
-  ChevronDown,
-  User,
-  Building,
-  Phone,
-  Calendar,
-  AlertCircle,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+// The follow-up reminder that pops up when a note's alarm time arrives.
+// One calm card: what it's about, who it's for, and three actions.
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Bell, CheckCircle2, ChevronDown, Clock, ExternalLink, Phone, User, VolumeX, X } from 'lucide-react';
 import { useReminderAlarm } from '../../contexts/ReminderAlarmContext';
 
-export function ActiveAlarmModal() {
-  const {
-    activeTriggeredAlarm,
-    triggeredAlarmsQueue,
-    isAlarmAudioPlaying,
-    muteAlarmSound,
-    dismissAlarm,
-    snoozeAlarm,
-    completeAlarm,
-  } = useReminderAlarm();
+const SNOOZE = [
+  { label: '5 minutes', mins: 5 },
+  { label: '15 minutes', mins: 15 },
+  { label: '30 minutes', mins: 30 },
+  { label: '1 hour', mins: 60 },
+  { label: 'Tomorrow, 10 AM', mins: 1440 },
+];
 
-  const [snoozeMenuOpen, setSnoozeMenuOpen] = useState(false);
+const BTN = 'inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-btn px-3 text-sm sm:px-4 font-semibold transition-transform active:scale-[0.97]';
+
+type AlarmApi = ReturnType<typeof useReminderAlarm>;
+type AlarmViewProps = Pick<AlarmApi, 'triggeredAlarmsQueue' | 'isAlarmAudioPlaying' | 'muteAlarmSound' | 'dismissAlarm' | 'snoozeAlarm' | 'completeAlarm'> & {
+  note: NonNullable<AlarmApi['activeTriggeredAlarm']>;
+};
+
+export function ActiveAlarmModal() {
+  const api = useReminderAlarm();
+  if (!api.activeTriggeredAlarm) return null;
+  return <AlarmView {...api} note={api.activeTriggeredAlarm} />;
+}
+
+/** The card itself, separate from the alarm state so it can be previewed. */
+export function AlarmView({ note, triggeredAlarmsQueue, isAlarmAudioPlaying, muteAlarmSound, dismissAlarm, snoozeAlarm, completeAlarm }: AlarmViewProps) {
+  const [snoozeOpen, setSnoozeOpen] = useState(false);
   const navigate = useNavigate();
 
-  if (!activeTriggeredAlarm) return null;
+  const urgent = note.priority === 'urgent' || note.priority === 'high';
+  const routine = note.lead_id === 'pipeline';
+  const more = triggeredAlarmsQueue.length - 1;
+  const title = routine ? 'Time for client follow-ups' : note.lead_name || 'Customer follow-up';
+  const kicker = routine ? 'Daily follow-up · 10:00–10:30 AM' : 'Follow-up reminder';
+  const facts = [
+    note.stage_name && { k: 'Stage', v: note.stage_name },
+    note.company && { k: 'Company', v: note.company },
+    note.author_name && { k: 'Set by', v: note.author_name },
+  ].filter(Boolean) as { k: string; v: string }[];
 
-  const note = activeTriggeredAlarm;
-  const isUrgent = note.priority === 'urgent' || note.priority === 'high';
-  const isPipelineRoutine = note.lead_id === 'pipeline';
-
-  const handleOpenLead = () => {
+  const open = () => {
     muteAlarmSound();
     dismissAlarm();
-    if (isPipelineRoutine) {
-      navigate('/pipeline');
-    } else {
-      navigate(`/leads/${note.lead_id}`);
-    }
+    navigate(routine ? '/pipeline' : `/leads/${note.lead_id}`);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <div
-        className={`relative w-full max-w-lg bg-transparent rounded-3xl shadow-2xl border ${
-          isUrgent ? 'border-rose-500 shadow-rose-500/20' : 'border-amber-500 shadow-amber-500/20'
-        } p-6 overflow-hidden animate-scale-up`}
-      >
-        {/* Animated Glow Header Stripe */}
-        <div
-          className={`absolute top-0 left-0 right-0 h-2 ${
-            isUrgent
-              ? 'bg-gradient-to-r from-rose-600 via-amber-500 to-rose-600 animate-pulse'
-              : 'bg-gradient-to-r from-amber-500 via-teal-500 to-emerald-500 animate-pulse'
-          }`}
-        />
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 animate-fade-in sm:items-center sm:p-4" role="alertdialog" aria-modal="true" aria-labelledby="alarm-title">
+      <div className="relative w-full max-w-md rounded-t-card bg-paper shadow-card-hover animate-scale-up sm:rounded-card">
+        <div className={`h-1 rounded-t-card ${urgent ? 'bg-error' : 'bg-primary'}`} aria-hidden />
 
-        {/* Top Header */}
-        <div className="flex items-start justify-between gap-3 pt-1 pb-3 border-b border-shadow-darker/10">
-          <div className="flex items-center gap-3">
-            <div
-              className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg animate-bounce ${
-                isUrgent
-                  ? 'bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-rose-500/30'
-                  : 'bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-amber-500/30'
-              }`}
-            >
-              <Bell size={24} className="animate-spin-slow" />
+        <div className="p-5 sm:p-6">
+          <header className="flex items-start gap-3">
+            <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${urgent ? 'bg-error/10 text-error' : 'bg-primary/10 text-primary'}`}>
+              <Bell size={20} className={isAlarmAudioPlaying ? 'motion-safe:animate-pulse' : ''} />
             </div>
-
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                  {isPipelineRoutine ? '⏰ Daily Sales Routine (10:00 - 10:30 AM)' : '⏰ Scheduled Reminder Alert'}
-                </span>
-                {note.priority && (
-                  <span
-                    className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${
-                      note.priority === 'urgent'
-                        ? 'bg-rose-100 text-rose-800 border-rose-300'
-                        : note.priority === 'high'
-                        ? 'bg-orange-100 text-orange-800 border-orange-300'
-                        : 'bg-blue-100 text-blue-800 border-blue-300'
-                    }`}
-                  >
-                    {note.priority} Priority
-                  </span>
-                )}
-                {triggeredAlarmsQueue.length > 1 && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-800">
-                    +{triggeredAlarmsQueue.length - 1} more
-                  </span>
-                )}
-              </div>
-              <h3 className="text-lg font-extrabold text-primary-dark mt-1">
-                {isPipelineRoutine ? 'Daily Client Follow-up Time' : (note.lead_name || 'Customer Follow-up')}
-              </h3>
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-secondary">
+                <span>{kicker}</span>
+                {urgent && <span className="rounded-full bg-error/10 px-2 py-0.5 font-semibold text-error">{note.priority === 'urgent' ? 'Urgent' : 'High priority'}</span>}
+                {more > 0 && <span className="rounded-full bg-well px-2 py-0.5 font-semibold tabular-nums text-ink">+{more} more</span>}
+              </p>
+              <h2 id="alarm-title" className="mt-1 text-xl font-bold leading-tight text-primary-dark [text-wrap:balance]">{title}</h2>
             </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {/* Mute Audio Button */}
-            {isAlarmAudioPlaying && (
-              <button
-                onClick={muteAlarmSound}
-                className="p-2 rounded-xl bg-transparent text-slate-700 hover:bg-slate-200 border border-slate-300 transition-colors"
-                title="Silence Alarm Sound"
-              >
-                <VolumeX size={18} className="text-rose-600" />
+            <div className="-mr-2 -mt-1 flex shrink-0">
+              {isAlarmAudioPlaying && (
+                <button onClick={muteAlarmSound} aria-label="Silence the alarm" title="Silence" className="flex h-10 w-10 items-center justify-center rounded-full text-secondary hover:bg-well hover:text-ink">
+                  <VolumeX size={18} />
+                </button>
+              )}
+              <button onClick={dismissAlarm} aria-label="Close" title="Close" className="flex h-10 w-10 items-center justify-center rounded-full text-secondary hover:bg-well hover:text-ink">
+                <X size={18} />
               </button>
-            )}
+            </div>
+          </header>
 
-            <button
-              onClick={dismissAlarm}
-              className="p-2 rounded-xl text-secondary hover:text-primary-dark hover:bg-transparent transition-colors"
-              title="Dismiss"
-            >
-              <X size={20} />
-            </button>
-          </div>
-        </div>
+          {(facts.length > 0 || note.phone) && (
+            <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+              {facts.map((f) => (
+                <div key={f.k} className="min-w-0">
+                  <dt className="text-xs text-secondary">{f.k}</dt>
+                  <dd className="truncate font-medium text-ink" title={f.v}>{f.v}</dd>
+                </div>
+              ))}
+              {note.phone && (
+                <div className="min-w-0">
+                  <dt className="text-xs text-secondary">Phone</dt>
+                  <dd><a href={`tel:${note.phone}`} className="inline-flex items-center gap-1 font-medium tabular-nums text-primary hover:underline"><Phone size={13} aria-hidden />{note.phone}</a></dd>
+                </div>
+              )}
+            </dl>
+          )}
 
-        {/* Customer Context Strip */}
-        <div className="grid grid-cols-2 gap-2 my-3.5 p-3 rounded-2xl bg-transparent border border-shadow-darker/5 text-xs">
-          {note.stage_name && (
-            <div>
-              <span className="text-secondary text-[10px] uppercase font-bold block">Pipeline Stage</span>
-              <span className="font-extrabold text-primary-dark">{note.stage_name}</span>
-            </div>
+          {note.content && (
+            <p className="mt-4 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-card bg-well p-4 text-sm leading-relaxed text-ink [text-wrap:pretty]">
+              {note.content.replace(/^⏰\s*/, '')}
+            </p>
           )}
-          {note.company && (
-            <div>
-              <span className="text-secondary text-[10px] uppercase font-bold block">Company</span>
-              <span className="font-bold text-slate-800 truncate block">{note.company}</span>
-            </div>
-          )}
-          {note.phone && (
-            <div>
-              <span className="text-secondary text-[10px] uppercase font-bold block">Phone</span>
-              <span className="font-mono font-bold text-emerald-700">{note.phone}</span>
-            </div>
-          )}
-          {note.author_name && (
-            <div>
-              <span className="text-secondary text-[10px] uppercase font-bold block">Created By</span>
-              <span className="font-semibold text-slate-700">{note.author_name}</span>
-            </div>
+
+          {note.tagged_users && note.tagged_users.length > 0 && (
+            <p className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-secondary">
+              For
+              {note.tagged_users.map((u) => (
+                <span key={u.id} className="inline-flex items-center gap-1 rounded-full bg-well px-2 py-0.5 font-medium text-ink"><User size={11} aria-hidden />{u.name}</span>
+              ))}
+            </p>
           )}
         </div>
 
-        {/* Note Content Body */}
-        <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 text-xs leading-relaxed text-slate-800 whitespace-pre-wrap max-h-36 overflow-y-auto mb-4 font-sans">
-          {note.content}
-        </div>
-
-        {/* Tagged Members Badges */}
-        {note.tagged_users && note.tagged_users.length > 0 && (
-          <div className="flex items-center gap-1.5 flex-wrap mb-4 text-xs">
-            <span className="text-[10px] font-bold text-secondary uppercase">Tagged Members:</span>
-            {note.tagged_users.map((u) => (
-              <span
-                key={u.id}
-                className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold inline-flex items-center gap-1"
-              >
-                <User size={10} /> {u.name}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* Action Controls */}
-        <div className="flex items-center justify-between gap-2.5 pt-3 border-t border-shadow-darker/10 flex-wrap">
+        <footer className="flex items-center gap-1 border-t border-black/5 p-4 sm:px-6">
           <div className="relative">
-            <button
-              onClick={() => setSnoozeMenuOpen(!snoozeMenuOpen)}
-              className="neo-btn text-xs px-3.5 py-2 font-bold inline-flex items-center gap-1.5 text-secondary hover:text-primary-dark"
-            >
-              <Clock size={14} /> Snooze <ChevronDown size={14} />
+            <button onClick={() => setSnoozeOpen((o) => !o)} aria-expanded={snoozeOpen} className={`${BTN} text-secondary hover:bg-well hover:text-ink`}>
+              <Clock size={16} /> Snooze <ChevronDown size={14} className={`transition-transform ${snoozeOpen ? 'rotate-180' : ''}`} />
             </button>
-
-            {snoozeMenuOpen && (
-              <div className="absolute left-0 bottom-full mb-1 w-44 bg-transparent rounded-2xl shadow-xl border border-shadow-darker/15 p-1.5 z-20 space-y-1 animate-scale-up text-xs">
-                {[
-                  { label: '5 Minutes', mins: 5 },
-                  { label: '15 Minutes', mins: 15 },
-                  { label: '30 Minutes', mins: 30 },
-                  { label: '1 Hour', mins: 60 },
-                  { label: 'Tomorrow 10 AM', mins: 1440 },
-                ].map((s) => (
-                  <button
-                    key={s.mins}
-                    onClick={() => {
-                      setSnoozeMenuOpen(false);
-                      snoozeAlarm(s.mins);
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl font-medium hover:bg-transparent text-slate-800 transition-colors flex items-center justify-between"
-                  >
-                    <span>{s.label}</span>
-                    <Clock size={12} className="text-secondary" />
-                  </button>
+            {snoozeOpen && (
+              <ul className="absolute bottom-full left-0 z-10 mb-2 w-48 origin-bottom-left rounded-card bg-paper p-1.5 shadow-card-hover animate-scale-up">
+                {SNOOZE.map((s) => (
+                  <li key={s.mins}>
+                    <button onClick={() => { setSnoozeOpen(false); snoozeAlarm(s.mins); }} className="flex h-10 w-full items-center rounded-btn px-3 text-left text-sm text-ink hover:bg-well">
+                      {s.label}
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={completeAlarm}
-              className="neo-btn text-xs px-3.5 py-2 font-bold inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
-            >
-              <CheckCircle2 size={14} /> Mark Done
+          <div className="ml-auto flex gap-2">
+            <button onClick={completeAlarm} className={`${BTN} bg-well text-ink hover:bg-surface`}>
+              <CheckCircle2 size={16} className="text-success" /> Done
             </button>
-
-            <button
-              onClick={handleOpenLead}
-              className="neo-btn-primary text-xs px-4 py-2 font-bold inline-flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md"
-            >
-              <ExternalLink size={14} /> {isPipelineRoutine ? 'Open Pipeline Board' : 'View Lead'}
+            <button onClick={open} className={`${BTN} bg-primary text-white hover:bg-primary-dark`}>
+              <ExternalLink size={16} /> {routine ? 'Open pipeline' : 'Open lead'}
             </button>
           </div>
-        </div>
+        </footer>
       </div>
     </div>
   );
 }
-
-

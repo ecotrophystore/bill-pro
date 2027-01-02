@@ -733,7 +733,7 @@ export function WhatsAppLiveChat() {
   };
 
   return (
-    <div className="w-full h-full flex flex-1 min-h-0 bg-transparent rounded-2xl border border-shadow-darker/20 shadow-lg overflow-hidden relative select-text">
+    <div className="w-full h-full flex flex-1 min-h-0 bg-paper rounded-2xl border border-shadow-darker/20 shadow-lg overflow-hidden relative select-text">
       {/* ── COLUMN 1: CONVERSATIONS LIST SIDEBAR ─────────────────────────────── */}
       <div
         className={`${
@@ -984,7 +984,7 @@ export function WhatsAppLiveChat() {
                   </button>
 
                   {showLabelsMenu && (
-                    <div className="absolute top-full right-0 mt-2 bg-transparent rounded-xl shadow-xl border border-slate-200 py-2 flex flex-col z-50 min-w-[200px]">
+                    <div className="absolute top-full right-0 mt-2 bg-paper rounded-xl shadow-xl border border-slate-200 py-2 flex flex-col z-50 min-w-[200px]">
                       <div className="px-3 pb-2 mb-1 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                         Apply Labels
                       </div>
@@ -1230,7 +1230,7 @@ export function WhatsAppLiveChat() {
 
             {/* Quick Templates Floating Popover */}
             {showTemplates && (
-              <div className="absolute bottom-20 left-4 z-40 bg-transparent rounded-2xl border border-slate-200 shadow-2xl p-3.5 w-80 max-h-72 overflow-y-auto space-y-2 animate-fade-in custom-sidebar-scrollbar">
+              <div className="absolute bottom-20 left-4 z-40 bg-paper rounded-2xl border border-slate-200 shadow-2xl p-3.5 w-80 max-h-72 overflow-y-auto space-y-2 animate-fade-in custom-sidebar-scrollbar">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                   <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                     <Zap size={14} className="text-amber-500" /> Quick Response Templates
@@ -1337,7 +1337,7 @@ export function WhatsAppLiveChat() {
                   </button>
 
                   {showAttachmentMenu && (
-                    <div className="absolute bottom-12 left-0 bg-transparent rounded-xl shadow-xl border border-slate-200 py-2 flex flex-col gap-1 z-50 min-w-[160px]">
+                    <div className="absolute bottom-12 left-0 bg-paper rounded-xl shadow-xl border border-slate-200 py-2 flex flex-col gap-1 z-50 min-w-[160px]">
                       <button onClick={() => imageInputRef.current?.click()} className="flex items-center gap-3 px-4 py-2 hover:bg-transparent text-slate-700 transition-colors text-left w-full">
                         <ImageIcon size={18} className="text-blue-500" />
                         <span className="text-sm font-medium">Image</span>
@@ -1752,7 +1752,7 @@ export function WhatsAppLiveChat() {
       {/* ── TEST SIMULATOR MODAL ───────────────────────────────────────────── */}
       {showSimulator && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
-          <div className="neo-card w-full max-w-lg bg-transparent flex flex-col p-5 space-y-4 shadow-2xl rounded-2xl">
+          <div className="neo-card w-full max-w-lg bg-paper flex flex-col p-5 space-y-4 shadow-2xl rounded-2xl">
             <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
               <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm">
                 <Bot size={18} className="text-emerald-600" /> Test Inbound WhatsApp Simulator

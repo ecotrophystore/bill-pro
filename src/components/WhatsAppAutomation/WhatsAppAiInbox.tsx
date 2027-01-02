@@ -430,7 +430,7 @@ export function WhatsAppAiInbox() {
       {/* Structured Audit Log Modal */}
       {auditModalData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-shadow-darker/50 backdrop-blur-sm animate-fade-in">
-          <div className="neo-card w-full max-w-lg bg-transparent flex flex-col p-6 space-y-4">
+          <div className="w-full max-w-lg rounded-card bg-paper shadow-card-hover flex flex-col p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-shadow-darker/10 pb-3">
               <h3 className="font-bold text-primary-dark flex items-center gap-2">
                 <Sparkles size={18} className="text-primary" /> Internal Qualification Audit Log

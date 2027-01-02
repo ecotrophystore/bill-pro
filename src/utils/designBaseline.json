@@ -79,15 +79,6 @@
   "heavyWeight": 1,
   "transitionAll": 1
  },
- "src/components/CRM/ActiveAlarmModal.tsx": {
-  "rawColor": 47,
-  "neoShadow": 3,
-  "genericShadow": 4,
-  "rawRadius": 8,
-  "oddTextSize": 8,
-  "heavyWeight": 4,
-  "gradient": 5
- },
  "src/components/CRM/ContextualSalesGuide.tsx": {
   "rawColor": 1,
   "hexClass": 1
@@ -455,7 +446,7 @@
  },
  "src/components/WhatsAppAutomation/WhatsAppAiInbox.tsx": {
   "rawColor": 47,
-  "neoShadow": 12,
+  "neoShadow": 11,
   "genericShadow": 2,
   "rawRadius": 6,
   "oddTextSize": 5,
@@ -586,7 +577,7 @@
  },
  "src/components/settings/MetaSecretSetupModal.tsx": {
   "rawColor": 1,
-  "neoShadow": 2,
+  "neoShadow": 1,
   "rawRadius": 1
  },
  "src/components/settings/MetaStatusCard.tsx": {
@@ -606,7 +597,7 @@
  },
  "src/components/settings/SendTestMessageModal.tsx": {
   "rawColor": 6,
-  "neoShadow": 9,
+  "neoShadow": 8,
   "rawRadius": 1,
   "heavyWeight": 5
  },

@@ -244,7 +244,7 @@ export default function ReportsPage() {
                      </button>
                      
                      {showYearMenu && (
-                        <div className="absolute top-10 left-0 w-36 bg-transparent shadow-neo-raised rounded-lg border border-shadow-darker/10 p-2 z-20 animate-fade-in">
+                        <div className="absolute top-10 left-0 w-36 bg-paper shadow-neo-raised rounded-lg border border-shadow-darker/10 p-2 z-20 animate-fade-in">
                            {['All Time', '2025-2026', '2026-2027'].map((fy) => (
                              <button
                                key={fy}

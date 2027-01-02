@@ -16,4 +16,6 @@ test('the rules catch what they should and nothing else', () => {
     { rawColor: 1, hexClass: 1, neoShadow: 1, rawRadius: 1, oddTextSize: 1, heavyWeight: 1, transitionAll: 1, clickableDiv: 1 });
   assert.deepEqual(countFile(`if (!window.confirm('x')) return; alert('y'); notify.info('z'); await askConfirm('ok');`), { popup: 2 });
   assert.deepEqual(countFile(`<button className="rounded-card bg-paper shadow-card text-ink text-[11px] text-primary">`), {});
+  assert.deepEqual(countFile(`<div className="absolute bg-transparent shadow-xl">`), { seeThrough: 1, genericShadow: 1 });
+  assert.deepEqual(countFile(`<input className="bg-transparent outline-none">`), {});
 });

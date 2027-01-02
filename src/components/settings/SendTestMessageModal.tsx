@@ -95,7 +95,7 @@ export function SendTestMessageModal({ onClose, onSuccess }: SendTestMessageModa
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-shadow-darker/50 backdrop-blur-sm animate-fade-in">
-      <div className="neo-card w-full max-w-md bg-transparent flex flex-col">
+      <div className="w-full max-w-md rounded-card bg-paper p-5 shadow-card-hover flex flex-col">
         <div className="flex justify-between items-center p-4 border-b border-shadow-darker/10">
           <h3 className="font-bold text-primary-dark">Send WhatsApp Test Message</h3>
           <button onClick={onClose} className="p-2 hover:bg-shadow-darker/5 rounded-full transition-colors text-secondary">

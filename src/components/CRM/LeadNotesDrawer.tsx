@@ -394,7 +394,7 @@ export function LeadNotesDrawer({ isOpen, lead, stageName, onClose, onNoteAdded 
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/50 backdrop-blur-xs flex justify-end animate-fade-in">
-      <div className="w-full max-w-2xl bg-transparent h-full shadow-2xl flex flex-col border-l border-shadow-darker/20 animate-slide-left overflow-hidden">
+      <div className="w-full max-w-2xl bg-paper h-full shadow-2xl flex flex-col border-l border-shadow-darker/20 animate-slide-left overflow-hidden">
         {/* Drawer Header */}
         <div className="p-5 border-b border-shadow-darker/10 bg-transparent backdrop-blur flex items-start justify-between gap-3 shrink-0">
           <div className="space-y-1">
@@ -568,7 +568,7 @@ export function LeadNotesDrawer({ isOpen, lead, stageName, onClose, onNoteAdded 
 
               {/* Autocomplete Dropdown Popup */}
               {mentionQuery !== null && filteredMentions.length > 0 && (
-                <div className="absolute left-0 top-full mt-1 w-64 bg-transparent rounded-2xl shadow-xl border border-shadow-darker/20 p-1.5 z-30 space-y-1 animate-scale-up text-xs">
+                <div className="absolute left-0 top-full mt-1 w-64 bg-paper rounded-2xl shadow-xl border border-shadow-darker/20 p-1.5 z-30 space-y-1 animate-scale-up text-xs">
                   <div className="px-2 py-1 text-[10px] font-bold text-secondary uppercase border-b border-shadow-darker/10">
                     Team Members
                   </div>

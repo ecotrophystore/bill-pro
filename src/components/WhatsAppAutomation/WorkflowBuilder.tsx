@@ -316,7 +316,7 @@ function BuilderContext({ initialData, allPipelines, onSave, onCancel, saving }:
           </ReactFlow>
 
           {/* Global Settings overlay button (can be placed absolutely) */}
-          <div className="absolute top-4 right-4 bg-transparent backdrop-blur-md p-3 rounded-2xl border border-shadow-darker/10 shadow-lg text-sm max-w-xs z-10">
+          <div className="absolute top-4 right-4 bg-paper backdrop-blur-md p-3 rounded-2xl border border-shadow-darker/10 shadow-lg text-sm max-w-xs z-10">
              <div className="font-bold text-primary-dark mb-2 flex items-center gap-1.5"><Settings2 size={14}/> Global Safety Rules</div>
              <div className="space-y-1.5">
                <label className="flex items-center gap-2 text-xs text-secondary cursor-pointer">
