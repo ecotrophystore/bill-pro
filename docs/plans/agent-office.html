@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ecotrophy agent office</title>
+<meta name="claude:search" content="An isometric office floor that shows how a trophy company's AI agents are organised: an owner's room, a chief and manager room, a task board room and one room per team with its worker agents, team head agent and human head. Press play to watch one order travel from room to room, or switch to the tree view to see who reports to whom. Like a virtual office, org chart or agent workplace map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Noto+Sans+Tamil:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#F3E9DD,#0f1718);--paper:light-dark(#FBF7F1,#172223);--ink:light-dark(#1F2E2D,#eef3f1);--soft:light-dark(#5b6f6d,#a9bbb8);
+--pri:light-dark(#006766,#4fc1b8);--pri2:light-dark(#004D40,#8fe0d8);--ter:light-dark(#894C2D,#e0a47f);--wait:#E8A33D;
+--line:light-dark(#e2d6c6,#2a3a3b);
+--rev:light-dark(#d5e9e5,#17332f);--ops:light-dark(#efdfcb,#33281d);--bo:light-dark(#e2e5d4,#262d1f);--top:light-dark(#ece4f0,#251f2b);
+--wallA:light-dark(#fffaf3,#1d2a2b);--wallB:light-dark(#f1e6d7,#162122);--desk:light-dark(#c9a57f,#6b5138);--deskS:light-dark(#a9855f,#4d3a28);--screen:light-dark(#1F2E2D,#0a1112)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Noto Sans Tamil",system-ui,sans-serif;overflow-x:clip}
+.ta{font-family:"Noto Sans Tamil",Manrope,sans-serif}
+header{padding:20px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+header p{margin:6px 0 0;color:var(--soft);max-width:60ch}
+nav{display:flex;gap:6px;background:var(--paper);padding:4px;border-radius:12px;border:1px solid var(--line)}
+nav a{padding:10px 16px;border-radius:9px;text-decoration:none;color:var(--ink);font-weight:700;font-size:15px;min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:var(--pri);color:#fff}
+main{padding:0 max(4vw,16px) 40px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+@media(max-width:1000px){.stage{grid-template-columns:minmax(0,1fr)}}
+.floor{background:var(--paper);border-radius:18px;border:1px solid var(--line);padding:10px 10px 0;position:relative}
+svg{display:block;width:100%;height:auto}
+.room{cursor:pointer}
+.room:focus-visible .fl{stroke:var(--pri);stroke-width:3}
+.room.on .fl{stroke:var(--pri);stroke-width:3}
+.sign rect{fill:var(--paper);stroke:var(--line)}
+.sign text{fill:var(--ink);font-weight:800;font-size:15px}
+.sign .st{fill:var(--soft);font-weight:600;font-size:12.5px}
+.wing{fill:var(--soft);font-weight:800;font-size:14px;letter-spacing:.02em}
+.hot .bd{animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.hot .bd{animation:none}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 6px 14px;border-top:1px solid var(--line);margin-top:6px}
+button{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
+button.p{background:var(--pri);color:#fff;border-color:var(--pri)}
+button:focus-visible,a:focus-visible,.room:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+#big{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);display:flex;gap:14px;align-items:center;padding:16px 26px 16px 20px;border-radius:99px;background:var(--pri);color:#fff;border:0;font-size:18px;box-shadow:0 10px 30px rgba(0,60,58,.35)}
+#big svg{width:30px;height:30px;flex:none}
+#big span{display:flex;flex-direction:column;align-items:flex-start;text-align:left;line-height:1.2}
+#big small{font-size:13.5px;font-weight:600;opacity:.9}
+#big:hover{background:var(--pri2)}
+.cap{flex:1 1 280px;font-size:15px}
+.cap b{color:var(--pri)}
+.cap .who{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:99px;background:color-mix(in srgb,var(--wait) 22%,transparent);color:var(--ink);font-weight:700;font-size:13.5px}
+.prog{display:flex;gap:4px;width:100%}
+.prog i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.prog i.d{background:var(--pri)}
+aside{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:20px}
+aside h2{margin:0;font-size:24px;line-height:1.1}
+aside .sub{color:var(--soft);margin:4px 0 14px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0 0 16px;font-size:15px}
+dt{color:var(--soft)}dd{margin:0;font-weight:700}
+ol{margin:0;padding-left:22px;font-size:15px}
+ol li{padding:3px 0}
+ol li.pp{list-style-type:none;margin-left:-22px;padding:5px 10px;border-radius:8px;background:color-mix(in srgb,var(--wait) 16%,transparent);font-weight:700}
+ol li.pp::before{content:"Person decides: "}
+.peo{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:15px}
+.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:22px}
+@media(max-width:700px){.rules{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rules div{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px}
+.rules b{display:block;font-size:17px}
+.rules span{color:var(--soft);font-size:14px}
+.rules .me{background:var(--pri);color:#fff;border-color:var(--pri)}.rules .me span{color:#d8efec}
+.rules .pe{background:var(--ter);color:#fff;border-color:var(--ter)}.rules .pe span{color:#f4e0d4}
+/* tree */
+#tree{display:none}
+.tree ul{list-style:none;margin:0;padding-left:26px;position:relative}
+.tree>ul{padding-left:0}
+.tree li{position:relative;padding:6px 0 6px 18px}
+.tree ul ul li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:2px solid var(--line)}
+.tree ul ul li:last-child::before{bottom:calc(100% - 26px)}
+.tree ul ul li::after{content:"";position:absolute;left:0;top:26px;width:14px;border-top:2px solid var(--line)}
+.node{display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:8px 14px}
+.node b{font-size:16px}.node span{color:var(--soft);font-size:14px}
+.node.you{background:var(--ter);color:#fff;border-color:var(--ter)}.node.you span{color:#f4e0d4}
+.node.chief{background:var(--pri);color:#fff;border-color:var(--pri)}.node.chief span{color:#d8efec}
+.node.mgr{border-color:var(--pri);border-width:2px}
+details>summary{cursor:pointer;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary .node::after{content:"▸";margin-left:6px;color:var(--soft)}
+details[open]>summary .node::after{content:"▾"}
+.steps{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 4px 18px}
+.steps span{font-size:13.5px;padding:4px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line)}
+.steps span.pp{background:color-mix(in srgb,var(--wait) 22%,transparent);border-color:var(--wait);font-weight:700}
+.note{color:var(--soft);font-size:13.5px;margin-top:14px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Ecotrophy agent office</h1>
+    <p>One floor, one room per team. Little robots are agents, brown figures are people. Tap a room, or press play to follow one order. <span class="ta">ஒவ்வொரு அறையும் ஒரு டீம்; ரோபோக்கள் ஏஜென்ட்கள், பழுப்பு உருவங்கள் மனிதர்கள்.</span></p>
+  </div>
+  <nav aria-label="View"><a href="#office" id="nOffice">Office</a><a href="#tree" id="nTree">Tree</a></nav>
+</header>
+<main>
+  <section id="office">
+    <div class="stage">
+      <div class="floor">
+        <svg id="map" role="img" aria-label="Isometric office floor with team rooms and agents"></svg>
+        <button id="big" aria-label="Play: follow one order from the customer and back"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span>Play: one order, start to finish<small class="ta">ஒரு ஆர்டரின் முழு பயணம்</small></span></button>
+        <div class="bar">
+          <button class="p" id="play">Play the order</button>
+          <button id="prev" aria-label="Previous step">Back</button>
+          <button id="next" aria-label="Next step">Next</button>
+          <div class="cap" id="cap" aria-live="polite"></div>
+          <div class="prog" id="prog"></div>
+        </div>
+      </div>
+      <aside id="panel" aria-live="polite"></aside>
+    </div>
+    <div class="rules">
+      <div class="me"><b>Look</b><span>Search, read, count. Agent does it alone.</span></div>
+      <div class="me"><b>Tidy</b><span>Tags, follow-up dates, notes. Alone, logged, Undo.</span></div>
+      <div><b>Draft</b><span>Messages, quotes, POs, posts. Agent prepares, a person approves.</span></div>
+      <div class="pe"><b>Act</b><span>Send, publish, spend, pay, salary, access. Always a person.</span></div>
+    </div>
+    <p class="note">This is the plan, not yet built. Step counts follow agent-steps.md. Order 214 and its details are an example.</p>
+  </section>
+  <section id="tree" class="tree" aria-label="Who reports to whom"></section>
+</main>
+<script>
+{
+const W=26,H=13,Z=40;
+const P=(x,y,z=0)=>[(x-y)*W,(x+y)*H-z];
+const pts=a=>a.map(p=>p.join(',')).join(' ');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const mgr={rev:'Revenue manager',ops:'Operations manager',bo:'Back-office manager'};
+const rooms=[
+ {id:'owner',x:0,y:0,w:6,d:5,wing:'top',name:'Owner',ta:'முதலாளி அறை',sub:'You',
+  head:'—',human:'You (owner)',mgr:'—',
+  steps:[['Read the morning brief',0],['Approve big spends, discounts, salary, access',1],['Set goals and quarterly priorities',1],['Pause any agent, any team, or everything',1]],
+  people:'Sets goals, makes the big decisions, runs the weekly meeting. ஒப்புதல், இலக்குகள், வார கூட்டம்.'},
+ {id:'chief',x:7,y:0,w:14,d:5,wing:'top',name:'Chief & managers',ta:'தலைமை அறை',sub:'1 chief, 3 managers',
+  head:'Chief agent',human:'You (owner)',mgr:'Reports to you',
+  steps:[['Revenue manager: is marketing spend turning into orders?',0],['Operations manager: will every order ship on time?',0],['Back-office manager: cash and people',0],['Chief: finds problems between teams, assigns the fix',0],['Morning brief and weekly review to you',0],['Meeting agent: agenda before, notes and to-dos after',0]],
+  people:'No staff here. It watches all rooms and writes to you. எல்லா அறைகளையும் பார்த்து உங்களுக்குச் சுருக்கம் அனுப்பும்.'},
+ {id:'board',x:22,y:0,w:6,d:5,wing:'top',name:'Task board',ta:'வேலைப் பலகை',sub:'Log · Pause switch',
+  head:'—',human:'Everyone can see it',mgr:'Chief keeps it',
+  steps:[['Every job and step as a card',0],['Agent log: who did what, when, why, cost',0],['Undo for every automatic change',0],['Pause switch: one agent, a team, or all',1]],
+  people:'Shared by people and agents. எல்லோரும் பார்க்கும் பலகை.'},
+ {id:'sales',x:0,y:6,w:7,d:7,wing:'rev',name:'Sales',ta:'விற்பனை',sub:'14 step agents',
+  head:'Sales head agent',human:'Sales head + salespeople',mgr:mgr.rev,
+  steps:[['Enquiry reader',0],['Customer lookup',0],['Requirement sheet',0],['Gap questioner',1],['Product matcher',0],['Price calculator',0],['Date checker',0],['Quote drafter',1],['Discount checker',1],['Follow-up timer',1],['Reply helper',0],['Won / lost recorder',0],['Advance reminder',1],['Order handover',0]],
+  people:'Salespeople check every draft, edit it and press Send; they talk to customers and close deals. சேல்ஸ் ஆட்கள் பார்த்து அனுப்புவார்கள்.'},
+ {id:'design',x:8,y:6,w:6,d:7,wing:'ops',name:'Design',ta:'டிசைன்',sub:'10 step agents',
+  head:'Design head agent',human:'Designer',mgr:mgr.ops,
+  steps:[['Brief reader',0],['Concept agent: 3 ideas',0],['Pick a concept',1],['Reference finder',0],['Element finder',0],['Material & size fitter',0],['Layout drafter',0],['Designer does the real design',1],['Artwork pre-flight',0],['Proof maker',0],['Salesperson sends proof',1],['Revision tracker',0],['Customer approves',1],['Production file packer',0]],
+  people:'The designer does the real design and chooses the concept; agents prepare and check. டிசைனர் உண்மையான டிசைன் செய்வார்.'},
+ {id:'purchase',x:15,y:6,w:6,d:7,wing:'ops',name:'Purchase',ta:'கொள்முதல்',sub:'7 step agents',
+  head:'Purchase head agent',human:'Purchase person',mgr:mgr.ops,
+  steps:[['Need finder',0],['Vendor chooser',0],['PO drafter',1],['Delivery follow-up',0],['Goods-received checker',0],['Bill matcher',0],['Price watcher',0]],
+  people:'Approves every purchase order. PO ஒப்புதல்.'},
+ {id:'accounts',x:22,y:6,w:6,d:7,wing:'bo',name:'Accounts',ta:'கணக்கு',sub:'8 step agents',
+  head:'Accounts head agent',human:'Accounts person',mgr:mgr.bo,
+  steps:[['Bank line reader',0],['Payment matcher',0],['Invoice drafter (a person saves)',1],['Receivables chaser',1],['Vendor payment due list',1],['Expense checker',0],['GST summary',0],['Cash forecast',0]],
+  people:'Saves invoices, pays, sends reminders. Agents never save an invoice. இன்வாய்ஸ் சேமிப்பது மனிதர்.'},
+ {id:'marketing',x:0,y:14,w:7,d:7,wing:'rev',name:'Marketing',ta:'மார்க்கெட்டிங்',sub:'17 step agents',
+  head:'Marketing head agent',human:'Marketing person',mgr:mgr.rev,
+  steps:[['Occasion calendar',0],['Audience builder',0],['Idea agent',1],['Reference finder',0],['Tamil caption writer',0],['English caption writer',0],['Hashtags & search words',0],['Photo / reel brief',0],['Design request',0],['Schedule drafter',1],['Lead tagger',0],['Ads reader',0],['Budget watcher',1],['Meta feedback',0],['Review requester / replies',1],['Competitor watcher',0],['Weekly report',0]],
+  people:'Approves posts and ads, shoots photos and reels, decides spend within the daily cap. போஸ்ட், விளம்பர ஒப்புதல்.'},
+ {id:'production',x:8,y:14,w:13,d:7,wing:'ops',name:'Production',ta:'தயாரிப்பு',sub:'15 step agents',
+  head:'Production head agent',human:'Production head + team',mgr:mgr.ops,
+  steps:[['Job card maker',0],['Material calculator',0],['Stock checker',0],['Cut-file checker',0],['Batch grouper',0],['Machine scheduler',1],['Stage tracker',0],['Late-risk watcher',0],['QC checklist',1],['Remake maker',0],['Photo catcher',0],['Packing list',0],['Dispatch drafter',1],['Delivery confirmer',0],['Machine care',0]],
+  people:'Makes the trophies, scans job cards, does QC. தயாரிப்பு, QC மனிதர்கள்.'},
+ {id:'hr',x:22,y:14,w:6,d:7,wing:'bo',name:'HR',ta:'மனிதவளம்',sub:'7 step agents',
+  head:'HR head agent',human:'HR person',mgr:mgr.bo,
+  steps:[['Attendance sorter',0],['Leave triage',1],['Salary sheet drafter',1],['Document reminder',0],['Onboarding checklist',0],['Access request checker',1],['Stars nudger',0]],
+  people:'Approves leave, salary sheets and new people’s access. விடுப்பு, சம்பளம், அக்சஸ் ஒப்புதல்.'}
+];
+const R=Object.fromEntries(rooms.map(r=>[r.id,r]));
+const team=new Set(['sales','design','purchase','accounts','marketing','production','hr']);
+
+// [room, figure id, bubble, English, Tamil, person who decides]
+const journey=[
+ ['customer','customer','Need 80 trophies!','A school sends a WhatsApp message: 80 trophies for annual day.','ஒரு பள்ளி WhatsApp-ல் 80 டிராபி கேட்கிறது.',null],
+ ['sales','sales-0','Lead filled','Enquiry reader reads the message and fills the lead.','Enquiry reader லீடை நிரப்புகிறது.',null],
+ ['sales','sales-3','Questions ready','Gap questioner drafts the missing questions: budget, logo, date.','விடுபட்ட கேள்விகள் தயார்.','Salesperson sends'],
+ ['sales','sales-7','Quote ready','Price calculator and Quote drafter prepare the quotation.','Quotation தயார்.','Salesperson checks and sends'],
+ ['sales','sales-13','Won! Brief sent','Order won. Order handover builds the brief for Design and Production.','ஆர்டர் கிடைத்தது; brief தயார்.',null],
+ ['design','design-1','3 concepts','Concept agent offers 3 ideas for annual day; Reference and Element finders gather material.','3 concept யோசனைகள்.','Designer picks one'],
+ ['design','design-6','Artwork checked','The designer makes the design; Artwork pre-flight checks cut lines and names.','டிசைனர் டிசைன்; agent சரிபார்ப்பு.','Designer designs'],
+ ['design','design-7','Proof ready','Proof maker prepares the customer proof.','Proof தயார்.','Salesperson sends, customer approves'],
+ ['chief','chief-chief','Acrylic short!','Late-risk watcher: 5 mm acrylic is short and the event is Saturday. Chief assigns Purchase.','அக்ரிலிக் குறைவு; Chief, Purchase-க்கு வேலை கொடுக்கிறது.',null],
+ ['purchase','purchase-2','PO ready','PO drafter prepares the purchase order from the fastest vendor.','PO தயார்.','Purchase person approves'],
+ ['production','production-5','Laser plan set','Machine scheduler plans laser time, with a buffer before Saturday.','லேசர் நேர வரிசை.','Production head confirms'],
+ ['production','production-8','QC list','QC checklist for this trophy; the finished photo goes to the Story library.','QC சரிபார்ப்பு.','QC person checks'],
+ ['production','production-12','Dispatch ready','Packing list and Dispatch drafter prepare the delivery.','டெலிவரி தயார்.','Production sends it out'],
+ ['van','van','On the way','The trophies leave for the school.','டிராபிகள் பள்ளிக்குப் புறப்படுகின்றன.',null],
+ ['customer','customer','Received!','The school receives 80 trophies before annual day.','பள்ளிக்கு டிராபிகள் சேர்ந்தன.',null],
+ ['accounts','accounts-1','Payment matched','Payment matcher links the bank receipt to the invoice.','பணம் invoice-உடன் பொருத்தம்.','Accounts saves the invoice'],
+ ['marketing','marketing-14','Review + next year','Review request drafted; next year’s annual-day reminder is set.','ரிவ்யூ கேள்வி; அடுத்த ஆண்டு நினைவூட்டல்.','Salesperson sends']
+];
+
+// ---------- drawing ----------
+const svg=document.getElementById('map');
+let out=[];
+const add=s=>out.push(s);
+function box(x,y,w,d,h,top,side1,side2){
+  add(`<polygon points="${pts([P(x,y+d),P(x+w,y+d),P(x+w,y+d,h),P(x,y+d,h)])}" fill="${side1}"/>`);
+  add(`<polygon points="${pts([P(x+w,y),P(x+w,y+d),P(x+w,y+d,h),P(x+w,y,h)])}" fill="${side2}"/>`);
+  add(`<polygon points="${pts([P(x,y,h),P(x+w,y,h),P(x+w,y+d,h),P(x,y+d,h)])}" fill="${top}"/>`);
+}
+const spot={};
+function bot(x,y,col,kind,id){
+  const [sx,sy]=P(x,y,10); const s=kind==='head'?1.3:1;
+  spot[id]={x,y,sx,sy:sy-26*s};
+  const g=[`<g class="ag" data-id="${id}" transform="translate(${sx.toFixed(1)},${sy.toFixed(1)}) scale(${s})">`,
+   `<ellipse cx="0" cy="10" rx="7" ry="3" fill="#000" opacity=".12"/>`,'<g class="bd">'];
+  if(kind==='human'){
+    g.push(`<rect x="-6" y="-8" width="12" height="17" rx="5" fill="var(--ter)"/><circle cx="0" cy="-14" r="6" fill="#c68a5e"/><path d="M-6 -16 q6 -8 12 0" fill="#3a2a20"/>`);
+  }else{
+    g.push(`<rect x="-5" y="-4" width="10" height="12" rx="3.5" fill="${col}"/>`,
+     `<rect x="-6.5" y="-16" width="13" height="11" rx="4" fill="var(--wallA)" stroke="${col}" stroke-width="1.6"/>`,
+     `<circle cx="-2.4" cy="-10.5" r="1.4" fill="${col}"/><circle cx="2.4" cy="-10.5" r="1.4" fill="${col}"/>`,
+     `<line x1="0" y1="-16" x2="0" y2="-20" stroke="${col}" stroke-width="1.4"/><circle class="led" cx="0" cy="-21" r="1.9" fill="${col}"/>`);
+    if(kind==='head')g.push(`<circle cx="0" cy="-10.5" r="11" fill="none" stroke="${col}" stroke-width="1.2" stroke-dasharray="2 2.5"/>`);
+  }
+  g.push('</g></g>'); add(g.join(''));
+}
+const wingCol={top:'var(--top)',rev:'var(--rev)',ops:'var(--ops)',bo:'var(--bo)'};
+const botCol={top:'var(--pri2)',rev:'var(--pri)',ops:'var(--ter)',bo:'#5f7a3a'};
+
+function drawRoom(r){
+  add(`<g class="room" id="rm-${r.id}" tabindex="0" role="button" aria-label="${esc(r.name)} room">`);
+  add(`<polygon class="fl" points="${pts([P(r.x,r.y),P(r.x+r.w,r.y),P(r.x+r.w,r.y+r.d),P(r.x,r.y+r.d)])}" fill="${wingCol[r.wing]}" stroke="var(--line)" stroke-width="1.5"/>`);
+  add(`<polygon points="${pts([P(r.x,r.y),P(r.x+r.w,r.y),P(r.x+r.w,r.y,Z),P(r.x,r.y,Z)])}" fill="var(--wallA)" stroke="var(--line)"/>`);
+  add(`<polygon points="${pts([P(r.x,r.y),P(r.x,r.y+r.d),P(r.x,r.y+r.d,Z),P(r.x,r.y,Z)])}" fill="var(--wallB)" stroke="var(--line)"/>`);
+  const c=botCol[r.wing];
+  if(team.has(r.id)){
+    const n=r.steps.filter(s=>!/^(Pick a concept|Designer does|Salesperson sends proof|Customer approves)/.test(s[0])).length;
+    const per=Math.max(1,Math.floor(r.w-1.4)); let k=0;
+    const rows=Math.ceil(n/per);
+    for(let row=0;row<rows;row++){
+      const yy=r.y+1.2+row*1.45;
+      box(r.x+0.7,yy,r.w-1.4,0.5,7,'var(--desk)','var(--deskS)','var(--deskS)');
+      for(let i=0;i<per&&k<n;i++,k++) bot(r.x+1.2+i,yy+0.95,c,'w',`${r.id}-${k}`);
+    }
+    const fy=r.y+r.d-1.1;
+    box(r.x+0.8,fy-0.7,2.6,0.55,7,'var(--desk)','var(--deskS)','var(--deskS)');
+    bot(r.x+1.5,fy+0.1,c,'head',`${r.id}-head`);
+    bot(r.x+2.9,fy+0.15,c,'human',`${r.id}-human`);
+  }else if(r.id==='chief'){
+    add(`<polygon points="${pts([P(r.x+4,r.y,8),P(r.x+10,r.y,8),P(r.x+10,r.y,32),P(r.x+4,r.y,32)])}" fill="var(--screen)"/>`);
+    const [tx,ty]=P(r.x+7,r.y,20); add(`<text x="${tx}" y="${ty}" fill="#8fe0d8" font-size="11" font-weight="700" text-anchor="middle">Morning brief</text>`);
+    box(r.x+5,r.y+2,4,1.2,8,'var(--desk)','var(--deskS)','var(--deskS)');
+    bot(r.x+7,r.y+3.9,'var(--pri)','head','chief-chief');
+    [['rev',1.6],['ops',7],['bo',12.2]].forEach(([w,xx])=>{box(r.x+xx-0.6,r.y+1.2,1.4,0.6,7,'var(--desk)','var(--deskS)','var(--deskS)');bot(r.x+xx,r.y+2.6,botCol[w],'head',`chief-${w}`);});
+  }else if(r.id==='owner'){
+    box(r.x+1.6,r.y+1.6,2.6,1,8,'var(--desk)','var(--deskS)','var(--deskS)');
+    bot(r.x+3,r.y+3.4,'','human','owner-you');
+  }else{
+    add(`<polygon points="${pts([P(r.x+0.8,r.y,8),P(r.x+5.2,r.y,8),P(r.x+5.2,r.y,34),P(r.x+0.8,r.y,34)])}" fill="var(--paper)" stroke="var(--line)"/>`);
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){const a=r.x+1.2+i*1.4;add(`<polygon points="${pts([P(a,r.y,14+j*7),P(a+0.9,r.y,14+j*7),P(a+0.9,r.y,19+j*7),P(a,r.y,19+j*7)])}" fill="${['var(--pri)','var(--wait)','var(--ter)'][(i+j)%3]}" opacity=".8"/>`);}
+    const [bx,by]=P(r.x+3.3,r.y+3.2,6);
+    add(`<g transform="translate(${bx},${by})"><rect x="-16" y="-9" width="32" height="18" rx="5" fill="var(--paper)" stroke="var(--line)"/><circle r="6" fill="#d32f2f"/><text y="22" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)">Pause</text></g>`);
+  }
+  add('</g>');
+}
+function drawSigns(){
+  rooms.forEach(r=>{
+    const [sx,sy]=P(r.x+r.w/2,r.y,Z+20);
+    const w=Math.max(r.name.length,r.sub.length)*8+28;
+    add(`<g class="sign" transform="translate(${sx.toFixed(1)},${sy.toFixed(1)})" pointer-events="none"><rect x="${-w/2}" y="-17" width="${w}" height="38" rx="9"/><text text-anchor="middle" y="0">${esc(r.name)}</text><text class="st" text-anchor="middle" y="15">${esc(r.sub)}</text></g>`);
+  });
+  [['Revenue wing',4.2,22.4],['Operations wing',18,22.4],['Back-office wing',25.5,22.4]].forEach(([t,x,y])=>{const [a,b]=P(x,y);add(`<text class="wing" x="${a}" y="${b+12}" text-anchor="middle">${t}</text>`);});
+}
+rooms.slice().sort((a,b)=>(a.x+a.y)-(b.x+b.y)).forEach(drawRoom);
+// outside: the school (customer) at the front door, the delivery van at the loading bay
+{
+  const [gx,gy]=P(-1.2,23.2);
+  add(`<g transform="translate(${gx},${gy})"><polygon points="-46,0 0,-24 46,0 0,24" fill="var(--rev)" opacity=".55"/>
+   <rect x="-34" y="-58" width="50" height="40" rx="3" fill="var(--wallA)" stroke="var(--line)"/><polygon points="-40,-58 -9,-78 22,-58" fill="var(--ter)"/>
+   <rect x="-14" y="-38" width="10" height="20" fill="var(--pri)"/><rect x="-28" y="-50" width="9" height="8" fill="var(--screen)" opacity=".5"/><rect x="2" y="-50" width="9" height="8" fill="var(--screen)" opacity=".5"/>
+   <text x="-9" y="-84" text-anchor="middle" font-size="13" font-weight="800" fill="var(--ink)">Customer: school</text></g>`);
+  bot(0.4,23.6,'','human','customer');
+  const [vx,vy]=P(11,24.2,0);
+  add(`<g transform="translate(${vx},${vy})"><ellipse cx="0" cy="8" rx="38" ry="9" fill="#000" opacity=".12"/>
+   <rect x="-34" y="-28" width="46" height="30" rx="4" fill="var(--paper)" stroke="var(--line)"/><path d="M12 -20 h14 l10 12 v10 h-24z" fill="var(--pri)"/>
+   <rect x="16" y="-17" width="10" height="8" rx="2" fill="var(--screen)" opacity=".6"/><circle cx="-20" cy="3" r="6" fill="var(--ink)"/><circle cx="22" cy="3" r="6" fill="var(--ink)"/>
+   <text x="-11" y="-10" text-anchor="middle" font-size="11" font-weight="800" fill="var(--pri)">Delivery</text></g>`);
+  spot.van={x:11,y:24.2,sx:vx,sy:vy-34};
+}
+drawSigns();
+add('<g id="trail"></g><g id="parcel" style="display:none"><ellipse cx="0" cy="6" rx="12" ry="5" fill="#000" opacity=".15"/><rect x="-11" y="-14" width="22" height="18" rx="3" fill="var(--wait)" stroke="#a86b12"/><line x1="0" y1="-14" x2="0" y2="4" stroke="#a86b12"/><text y="-19" text-anchor="middle" font-size="11" font-weight="800" fill="var(--ink)">Order 214</text></g>');
+add('<g id="bub" style="display:none" pointer-events="none"><rect rx="9" height="28" fill="var(--ink)"/><polygon points="-6,27 6,27 0,36" fill="var(--ink)"/><text y="19" text-anchor="middle" font-size="13" font-weight="800" fill="var(--paper)"></text></g>');
+const xs=[P(0,25)[0]-60,P(28,0)[0]+30],ys=[P(0,0,Z+50)[1],P(28,25)[1]+40];
+svg.setAttribute('viewBox',`${xs[0]} ${ys[0]} ${xs[1]-xs[0]} ${ys[1]-ys[0]}`);
+svg.innerHTML=out.join('');
+
+// ---------- panel ----------
+const panel=document.getElementById('panel');
+function show(id){
+  const r=R[id]; if(!r)return;
+  document.querySelectorAll('.room').forEach(g=>g.classList.toggle('on',g.id==='rm-'+id));
+  panel.innerHTML=`<h2>${esc(r.name)}</h2><div class="sub"><span class="ta">${esc(r.ta)}</span> · ${esc(r.sub)}</div>
+  <dl><dt>Head agent</dt><dd>${esc(r.head)}</dd><dt>Human head</dt><dd>${esc(r.human)}</dd><dt>Reports to</dt><dd>${esc(r.mgr)}</dd></dl>
+  <ol>${r.steps.map(s=>`<li class="${s[1]?'pp':''}">${esc(s[0])}</li>`).join('')}</ol>
+  <div class="peo"><b>People here:</b> ${esc(r.people)}</div>`;
+}
+document.querySelectorAll('.room').forEach(g=>{
+  const id=g.id.slice(3);
+  g.addEventListener('click',()=>{stop();show(id);});
+  g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();stop();show(id);}});
+});
+
+// ---------- journey ----------
+const cap=document.getElementById('cap'),prog=document.getElementById('prog'),parcel=document.getElementById('parcel');
+prog.innerHTML=journey.map(()=>'<i></i>').join('');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let cur=-1,timer=null,anim=null,pos=null;
+const trail=document.getElementById('trail'),bub=document.getElementById('bub');
+// corridors: rows at y=5.5, 13.5, 21.5 (front) and 23 (outside); columns at x=7.5, 14.5, 21.5
+const rowY=y=>y<5?5.5:y<13?13.5:y<22?21.5:23.2;
+const colX=[-0.6,7.5,14.5,21.5];
+function route(a,b){
+  const ra=rowY(a.y),rb=rowY(b.y);
+  const w=[[a.x,a.y],[a.x,ra]];
+  if(ra!==rb){const c=colX.reduce((p,q)=>Math.abs(q-(a.x+b.x)/2)<Math.abs(p-(a.x+b.x)/2)?q:p);w.push([c,ra],[c,rb]);}
+  w.push([b.x,rb],[b.x,b.y]);return w.map(([x,y])=>P(x,y,4));
+}
+const at=id=>spot[id]||spot[id.split('-')[0]+'-head'];
+function moveTo(id){
+  const t=at(id);parcel.style.display='';
+  const dest={x:t.x+0.55,y:t.y+0.45};
+  if(!pos||reduce){pos=dest;const p=P(dest.x,dest.y,4);parcel.setAttribute('transform',`translate(${p[0]},${p[1]})`);return Promise.resolve();}
+  const w=route(pos,dest);pos=dest;
+  trail.innerHTML=`<polyline points="${pts(w)}" fill="none" stroke="var(--wait)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>`;
+  const seg=[];let L=0;for(let i=1;i<w.length;i++){const d=Math.hypot(w[i][0]-w[i-1][0],w[i][1]-w[i-1][1]);seg.push(d);L+=d;}
+  const dur=Math.min(2200,500+L*1.6),t0=performance.now();cancelAnimationFrame(anim);
+  return new Promise(res=>{const f=now=>{const k=Math.min(1,(now-t0)/dur),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;let s=e*L,i=0;while(i<seg.length-1&&s>seg[i]){s-=seg[i];i++;}
+    const q=seg[i]?s/seg[i]:1,x=w[i][0]+(w[i+1][0]-w[i][0])*q,y=w[i][1]+(w[i+1][1]-w[i][1])*q;
+    parcel.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)})`);if(k<1)anim=requestAnimationFrame(f);else res();};anim=requestAnimationFrame(f);});
+}
+function say(id,text){
+  const t=at(id);if(!t){bub.style.display='none';return;}
+  const w=text.length*7.6+22;bub.style.display='';
+  bub.setAttribute('transform',`translate(${t.sx.toFixed(1)},${(t.sy-40).toFixed(1)})`);
+  bub.querySelector('rect').setAttribute('x',-w/2);bub.querySelector('rect').setAttribute('width',w);
+  bub.querySelector('text').textContent=text;
+}
+let token=0;
+async function go(i){
+  cur=Math.max(0,Math.min(journey.length-1,i));const me=++token;
+  document.getElementById('big').style.display='none';
+  const [room,fig,line,en,ta,who]=journey[cur];
+  if(R[room])show(room);else document.querySelectorAll('.room').forEach(g=>g.classList.remove('on'));
+  document.querySelectorAll('.ag.hot').forEach(a=>a.classList.remove('hot'));bub.style.display='none';
+  const place=R[room]?R[room].name:room==='van'?'Delivery van':'Customer';
+  cap.innerHTML=`<b>Step ${cur+1} of ${journey.length}</b> · ${esc(place)}<br>${esc(en)}<br><span class="ta">${esc(ta)}</span>${who?`<br><span class="who">Waits for a person: ${esc(who)}</span>`:''}`;
+  [...prog.children].forEach((e,k)=>e.classList.toggle('d',k<=cur));
+  await moveTo(fig);if(me!==token)return;
+  const a=svg.querySelector(`[data-id="${fig}"]`);if(a)a.classList.add('hot');
+  const hum=svg.querySelector(`[data-id="${room}-human"]`);if(who&&hum)hum.classList.add('hot');
+  say(fig,line);
+}
+const playBtn=document.getElementById('play'),big=document.getElementById('big');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function stop(){timer=null;playBtn.textContent=cur>=0?'Play from here':'Play the order';}
+async function play(){
+  big.style.display='none';
+  if(cur>=journey.length-1)cur=-1;
+  const run=timer=Symbol();playBtn.textContent='Pause';
+  while(timer===run&&cur<journey.length-1){await go(cur+1);if(timer!==run)return;await wait(2300);}
+  if(timer===run){timer=null;playBtn.textContent='Play again';}
+}
+playBtn.addEventListener('click',()=>{if(timer){stop();return;}play();});
+big.addEventListener('click',play);
+document.getElementById('next').addEventListener('click',()=>{stop();go(cur+1);});
+document.getElementById('prev').addEventListener('click',()=>{stop();go(cur-1);});
+addEventListener('keydown',e=>{if(location.hash==='#tree')return;if(e.key==='ArrowRight'){stop();go(cur+1);}if(e.key==='ArrowLeft'){stop();go(cur-1);}});
+cap.innerHTML='Press <b>Play the order</b> to follow one school order through every room. <span class="ta">ஒரு ஆர்டர் எப்படி எல்லா அறைகளுக்கும் போகிறது என்று பார்க்க Play அழுத்துங்கள்.</span>';
+show('chief');
+
+// ---------- tree ----------
+const teamNode=id=>{const r=R[id];return `<li><details><summary><span class="node"><b>${esc(r.head)}</b><span>${esc(r.name)} · human head: ${esc(r.human)}</span></span></summary>
+<div class="steps">${r.steps.map(s=>`<span class="${s[1]?'pp':''}">${esc(s[0])}</span>`).join('')}</div></details></li>`;};
+const wingNode=(k,ids,t)=>`<li><span class="node mgr"><b>${mgr[k]}</b><span>${t}</span></span><ul>${ids.map(teamNode).join('')}</ul></li>`;
+document.getElementById('tree').innerHTML=`<ul><li><span class="node you"><b>You (owner)</b><span>goals · approvals · pause anything</span></span>
+<ul><li><span class="node chief"><b>Chief agent</b><span>morning brief · weekly review · task board · meetings</span></span>
+<ul>${wingNode('rev',['sales','marketing'],'getting orders')}${wingNode('ops',['design','production','purchase'],'making and delivering')}${wingNode('bo',['accounts','hr'],'money and people')}</ul></li></ul></li></ul>
+<p class="note">Tap a team head to open its step agents. Highlighted steps wait for a person. <span class="ta">ஹைலைட் செய்த படிகளில் மனிதர் முடிவு செய்வார்.</span></p>`;
+
+// ---------- views ----------
+function view(){
+  const t=location.hash==='#tree';
+  document.getElementById('office').style.display=t?'none':'';
+  document.getElementById('tree').style.display=t?'block':'none';
+  document.getElementById('nOffice').toggleAttribute('aria-current',!t);if(!t)document.getElementById('nOffice').setAttribute('aria-current','page');
+  document.getElementById('nTree').toggleAttribute('aria-current',t);if(t)document.getElementById('nTree').setAttribute('aria-current','page');
+  if(t)stop();
+}
+addEventListener('hashchange',view);view();
+}
+</script>
+</body>
+</html>
