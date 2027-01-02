@@ -2,9 +2,9 @@
 //  - Waiting for you: agent tasks held for a person (drafts, risky changes). Approve runs them as you.
 //  - Story library: finished trophies and the story behind each; agents add drafts, people publish.
 //  - Bank statement: upload the bank's CSV so the bank line reader and payment matcher can work.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, writeBatch,
+  addDoc, collection, doc, getDocs, limit, onSnapshot, orderBy, query, type DocumentData, type Query, type QuerySnapshot, serverTimestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { httpsCallable } from 'firebase/functions';
@@ -16,6 +16,17 @@ import { askConfirm } from '../lib/askConfirm';
 import { parseBankStatement, type ParsedStatement } from '../utils/bankStatement';
 
 type Tab = 'waiting' | 'stories' | 'bank';
+
+/**
+ * onSnapshot that is safe to clean up after a failed listen. Firestore 12 crashes the whole
+ * client (INTERNAL ASSERTION ca9) if you unsubscribe a listener it already closed with an
+ * error, e.g. permission denied; every other listener on the page then dies too.
+ */
+function listen(q: Query<DocumentData>, next: (s: QuerySnapshot<DocumentData>) => void, onError: () => void = () => undefined) {
+  let closed = false;
+  const stop = onSnapshot(q, next, () => { closed = true; onError(); });
+  return () => { if (!closed) { closed = true; stop(); } };
+}
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const field = 'mt-1 w-full rounded-input bg-well px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-primary';
@@ -44,7 +55,7 @@ const WaitingTab: React.FC<{ names: Record<string, string> }> = ({ names }) => {
   const [tasks, setTasks] = useState<HeldTask[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  useEffect(() => onSnapshot(
+  useEffect(() => listen(
     query(collection(db, 'agent_tasks'), where('status', '==', 'waiting_person'), limit(50)),
     (s) => setTasks(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HeldTask, 'id'>) })).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))),
     () => setTasks([]),
@@ -164,11 +175,13 @@ const StoriesTab: React.FC<{ canPublish: boolean }> = ({ canPublish }) => {
   const [files, setFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => onSnapshot(
-    query(collection(db, 'story_library'), orderBy('created_at', 'desc'), limit(200)),
-    (s) => setStories(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Story, 'id'>) }))),
-    () => setStories([]),
-  ), []);
+  // A one-time read, refreshed after each change (a live listener here crashed Firestore when denied).
+  const load = useCallback(() => {
+    getDocs(query(collection(db, 'story_library'), orderBy('created_at', 'desc'), limit(200)))
+      .then((s) => setStories(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Story, 'id'>) }))))
+      .catch(() => setStories([]));
+  }, []);
+  useEffect(load, [load]);
 
   const shown = useMemo(() => (stories || []).filter((s) => show === 'all' || s.status === show), [stories, show]);
   const drafts = (stories || []).filter((s) => s.status === 'draft').length;
@@ -198,7 +211,7 @@ const StoriesTab: React.FC<{ canPublish: boolean }> = ({ canPublish }) => {
         created_at: serverTimestamp(),
       });
       toast.success(canPublish ? 'Added to the Story library' : 'Saved as a draft for review');
-      setForm(emptyForm); setFiles([]); setAdding(false);
+      setForm(emptyForm); setFiles([]); setAdding(false); load();
     } catch (e) {
       toast.error((e as Error).message || 'Could not save');
     } finally {
@@ -209,9 +222,11 @@ const StoriesTab: React.FC<{ canPublish: boolean }> = ({ canPublish }) => {
   const publish = async (s: Story) => {
     await updateDoc(doc(db, 'story_library', s.id), { status: 'published', needs_approval: false, published_by: dbUser?.id || null, published_at: serverTimestamp() });
     toast.success('Published');
+    load();
   };
   const toggleOk = async (s: Story) => {
     await updateDoc(doc(db, 'story_library', s.id), { customer_ok: !s.customer_ok });
+    load();
   };
 
   return (
@@ -326,11 +341,12 @@ const BankTab: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<StatementRow[]>([]);
 
-  useEffect(() => onSnapshot(
-    query(collection(db, 'bank_statements'), orderBy('uploaded_at', 'desc'), limit(12)),
-    (s) => setHistory(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StatementRow, 'id'>) }))),
-    () => setHistory([]),
-  ), []);
+  const loadHistory = useCallback(() => {
+    getDocs(query(collection(db, 'bank_statements'), orderBy('uploaded_at', 'desc'), limit(12)))
+      .then((s) => setHistory(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StatementRow, 'id'>) }))))
+      .catch(() => setHistory([]));
+  }, []);
+  useEffect(loadHistory, [loadHistory]);
 
   const onFile = async (f: File | undefined) => {
     if (!f) return;
@@ -366,6 +382,7 @@ const BankTab: React.FC = () => {
       b.set(stmt, { file_name: parsed.fileName.slice(0, 120), line_count: parsed.lines.length, from: parsed.from, to: parsed.to, money_in: moneyIn, money_out: moneyOut, uploaded_by: dbUser?.id || null, uploaded_at: serverTimestamp() });
       await b.commit();
       toast.success(`Saved ${parsed.lines.length} lines`);
+      loadHistory();
       setParsed(null);
     } catch (e) {
       toast.error((e as Error).message || 'Could not save');
@@ -463,15 +480,17 @@ export default function AgentDesk() {
     return t;
   }, [isAdmin, role]);
   const [tab, setTab] = useState<Tab>(tabs[0].id);
+  const [seen, setSeen] = useState<Set<Tab>>(() => new Set([tabs[0].id]));
+  useEffect(() => { setSeen((p) => (p.has(tab) ? p : new Set(p).add(tab))); }, [tab]);
   const [names, setNames] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!isAdmin) return;
-    return onSnapshot(collection(db, 'agent_registry'), (s) => {
+    return listen(collection(db, 'agent_registry'), (s) => {
       const m: Record<string, string> = {};
       s.docs.forEach((d) => { m[d.id] = String(d.get('name') || d.id); });
       setNames(m);
-    }, () => undefined);
+    });
   }, [isAdmin]);
 
   return (
@@ -488,9 +507,10 @@ export default function AgentDesk() {
           </button>
         ))}
       </nav>
-      {tab === 'waiting' && <WaitingTab names={names} />}
-      {tab === 'stories' && <StoriesTab canPublish={isAdmin || role === 'marketing' || role === 'design'} />}
-      {tab === 'bank' && <BankTab />}
+      {/* Tabs stay mounted once opened, so switching never restarts their Firestore reads. */}
+      {seen.has('waiting') && <div hidden={tab !== 'waiting'}><WaitingTab names={names} /></div>}
+      {seen.has('stories') && <div hidden={tab !== 'stories'}><StoriesTab canPublish={isAdmin || role === 'marketing' || role === 'design'} /></div>}
+      {seen.has('bank') && <div hidden={tab !== 'bank'}><BankTab /></div>}
     </div>
   );
 }
