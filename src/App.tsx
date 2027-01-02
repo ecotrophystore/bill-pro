@@ -26,6 +26,7 @@ const PayPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PayPrevi
 const SalarySheetPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/SalarySheetPreview')) : null;
 const AccessPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/AccessPreview')) : null;
 const AlarmPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/AlarmPreview')) : null;
+const PopupPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PopupPreview')) : null;
 const BomPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/BomPreview')) : null;
 const PipelineBoard = lazy(() => import('./pages/PipelineBoard'));
 const LeadIntake = lazy(() => import('./pages/LeadIntake'));
@@ -131,6 +132,7 @@ export default function App() {
               {TeamPreview && <Route path="/dev/team" element={<TeamPreview />} />}
               {AccessPreview && <Route path="/dev/access" element={<AccessPreview />} />}
               {AlarmPreview && <Route path="/dev/alarm" element={<AlarmPreview />} />}
+              {PopupPreview && <Route path="/dev/popups" element={<PopupPreview />} />}
               {PricingPreview && <Route path="/dev/pricing" element={<PricingPreview />} />}
               {PayPreview && <Route path="/dev/pay" element={<PayPreview />} />}
               {SalarySheetPreview && <Route path="/dev/salary-sheet" element={<SalarySheetPreview />} />}
