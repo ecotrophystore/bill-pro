@@ -382,6 +382,12 @@ export const agentOnLeaveRequested = onDocumentCreated({ document: "leave_reques
         return;
     await raiseEvent("leave.requested", { collection: "leave_requests", id: event.params.id, title: `Leave · ${l.name || "team member"} · ${l.from} to ${l.to}`, doc: l });
 });
+export const agentOnBankStatement = onDocumentCreated({ document: "bank_statements/{id}", region: REGION, secrets: [anthropicApiKey], timeoutSeconds: 300, memory: "512MiB" }, async (event) => {
+    const b = event.data?.data();
+    if (!b)
+        return;
+    await raiseEvent("bank.statement_uploaded", { collection: "bank_statements", id: event.params.id, title: `Bank statement · ${b.line_count || 0} lines${b.from ? ` · ${b.from} to ${b.to}` : ""}`, doc: { file_name: b.file_name, line_count: b.line_count, from: b.from, to: b.to, statement_id: event.params.id } });
+});
 /** A task made by create_task (kickoff) starts the target team's first hand-over step. */
 export const agentOnTaskHandedOver = onDocumentCreated({ document: `${TASKS}/{id}`, region: REGION, secrets: [anthropicApiKey], timeoutSeconds: 300, memory: "512MiB" }, async (event) => {
     const t = event.data?.data();

@@ -31,7 +31,8 @@ test('rules catch unsafe cards', () => {
   assert.ok(bad({ trust: 'look', tools: ['update_lead'] }).some(m => m.includes('Look agent')));
   assert.ok(bad({ tools: ['mark_invoice_paid'], trust: 'tidy' }).some(m => m.includes('money or stock')));
   assert.ok(bad({ reportsTo: 'nobody' }).some(m => m.includes('boss not found')));
-  assert.ok(bad({ enabled: true, tools: ['read_ads'] }).some(m => m.includes('not built')));
+  assert.ok(bad({ tools: ['made_up_tool' as AgentCard['tools'][number]] }).some(m => m.includes('unknown tool')));
+  assert.ok(bad({ tools: ['send_meta_event'], trust: 'tidy' }).some(m => m.includes('money or stock')));
   assert.ok(bad({ wakesOn: [] }).some(m => m.includes('wake')));
 });
 
@@ -41,23 +42,18 @@ test('first Sales test set can be switched on today', () => {
 });
 
 test('every tool the registry calls available exists in the engine', () => {
-  const src = ['agentTools.ts', 'agentToolsOps.ts']
+  const src = ['agentTools.ts', 'agentToolsOps.ts', 'agentToolsExtra.ts']
     .map((f) => readFileSync(new URL(`../../functions/src/ai/${f}`, import.meta.url), 'utf8')).join('\n');
   const built = new Set([...src.matchAll(/name: "([a-z_]+)",\s*\n\s*description:/g)].map((m) => m[1]));
   for (const t of AVAILABLE_TOOLS) assert.ok(built.has(t), `engine has no tool ${t}`);
-  for (const t of PLANNED_TOOLS) assert.ok(!built.has(t), `${t} is built; move it to AVAILABLE_TOOLS`);
-  for (const t of PLANNED_TOOLS) assert.ok(BLOCKED_REASON[t], `${t} needs a reason`);
+  for (const t of PLANNED_TOOLS as readonly string[]) assert.ok(!built.has(t), `${t} is built; move it to AVAILABLE_TOOLS`);
+  for (const t of PLANNED_TOOLS as readonly string[]) assert.ok(BLOCKED_REASON[t], `${t} needs a reason`);
 });
 
-test('runnable count: 78 of 89 cards have every tool they need (was 28)', () => {
+test('runnable count: all 89 cards have every tool they need', () => {
   assert.equal(AGENT_SEED.length, 89);
-  assert.equal(AGENT_SEED.filter((c) => missingTools(c).length === 0).length, 78);
-  const blocked = AGENT_SEED.filter((c) => missingTools(c).length).map((c) => c.id).sort();
-  assert.deepEqual(blocked, [
-    'accounts-bank-line-reader', 'design-concept-agent', 'design-reference-finder', 'marketing-ads-reader',
-    'marketing-budget-watcher', 'marketing-idea-agent', 'marketing-meta-feedback', 'marketing-photo-reel-brief',
-    'marketing-reference-finder', 'marketing-weekly-report', 'production-photo-catcher',
-  ]);
+  assert.deepEqual(AGENT_SEED.filter((c) => missingTools(c).length).map((c) => c.id), []);
+  for (const c of AGENT_SEED) assert.deepEqual(validateCard(c, AGENT_SEED), [], c.id);
 });
 
 test('each newly built tool unlocks its cards', () => {

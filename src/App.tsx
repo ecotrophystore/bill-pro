@@ -60,6 +60,7 @@ const MyAccount = lazy(() => import('./pages/MyAccount'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Vendors = lazy(() => import('./pages/Vendors'));
 const Agents = lazy(() => import('./pages/Agents'));
+const AgentDesk = lazy(() => import('./pages/AgentDesk'));
 const Pricing = lazy(() => import('./pages/Pricing'));
 const SalarySheet = lazy(() => import('./pages/SalarySheet'));
 const VendorForm = lazy(() => import('./pages/VendorForm'));
@@ -153,6 +154,7 @@ export default function App() {
                 <Route path="attendance" element={<Attendance />} />
                 <Route path="vendors" element={<Vendors />} />
                 <Route path="agents" element={<Agents />} />
+                <Route path="agent-desk" element={<AgentDesk />} />
                 <Route path="pricing" element={<Pricing />} />
                 <Route path="salary-sheet" element={<SalarySheet />} />
                 <Route path="hr" element={<Navigate to="/settings?tab=hr_team" replace />} />

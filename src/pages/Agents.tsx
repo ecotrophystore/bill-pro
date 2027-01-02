@@ -10,7 +10,7 @@ import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { askConfirm } from '../lib/askConfirm';
 import {
-  AGENT_SEED, AGENT_EVENTS, AVAILABLE_TOOLS, PLANNED_TOOLS, TEAM_GROUP, TEAM_LABEL, missingTools, validateCard,
+  AGENT_SEED, AGENT_EVENTS, AVAILABLE_TOOLS, TEAM_GROUP, TEAM_LABEL, missingTools, validateCard,
   type AgentCard, type AgentEvent, type AgentTool, type TeamId, type Trust,
 } from '../utils/agentRegistry';
 
@@ -182,7 +182,7 @@ const AgentsPage: React.FC = () => {
           </section>
 
           <p className="rounded-card bg-warning-light px-4 py-3 text-sm text-warning-dark">
-            The engine that runs agents is not built yet. Switches are saved now and take effect once it is running.
+            Switched-on agents run once the agent engine is deployed. Steps that need you wait on the Agent desk.
           </p>
 
           <nav aria-label="Teams" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
@@ -347,12 +347,6 @@ const Editor: React.FC<{
             <div className="mt-2 flex flex-wrap gap-1.5">
               {AVAILABLE_TOOLS.map((t) => (
                 <button key={t} type="button" aria-pressed={c.tools.includes(t)} onClick={() => set('tools', toggleIn<AgentTool>(c.tools, t))} className={chip(c.tools.includes(t))}>{t.replace(/_/g, ' ')}</button>
-              ))}
-            </div>
-            <p className="mt-3 text-[11px] font-semibold text-secondary">Not built yet</p>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {PLANNED_TOOLS.map((t) => (
-                <button key={t} type="button" aria-pressed={c.tools.includes(t)} onClick={() => set('tools', toggleIn<AgentTool>(c.tools, t))} className={`${chip(c.tools.includes(t))} border border-dashed border-black/10`}>{t.replace(/_/g, ' ')}</button>
               ))}
             </div>
           </fieldset>

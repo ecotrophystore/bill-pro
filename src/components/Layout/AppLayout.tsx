@@ -39,6 +39,7 @@ import {
   UserCircle2,
   Truck,
   Clock3,
+  ShieldCheck,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../contexts/AuthContext';
@@ -135,6 +136,7 @@ const navCategories: NavCategory[] = [
       { path: '/library/customers', label: 'Customer Library', icon: Building2 },
       { path: '/reports', label: 'Reports', icon: BarChart3 },
       { path: '/agents', label: 'Agents', icon: Bot },
+      { path: '/agent-desk', label: 'Agent desk', icon: ShieldCheck },
       { path: '/settings', label: 'Settings', icon: Settings },
     ],
   },

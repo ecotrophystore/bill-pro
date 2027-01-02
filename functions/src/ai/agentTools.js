@@ -1,6 +1,7 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../config.js";
 import { OPS_TOOLS } from "./agentToolsOps.js";
+import { EXTRA_TOOLS } from "./agentToolsExtra.js";
 import { addLeadNote, moveLeadStage, setLeadFollowUp, UndoRecorder, } from "./leadWrites.js";
 /** Buttons whose label means they save, send, delete, pay or submit: pressing one needs the user's OK. */
 export const PROTECTED_LABEL = /\b(save|saving|send|submit|delete|remove|pay|paid|confirm|create|convert|approve|publish|post|share|whatsapp|e-?mail|place order|checkout|log ?out|sign ?out|discard|void|refund|record|import|upload|reset|clear all|archive|update)\b/i;
@@ -1164,7 +1165,7 @@ async function findInvoice(numberQuery) {
         return { error: `No invoice matches "${numberQuery}".` };
     return { error: `Several invoices match "${numberQuery}": ${matches.slice(0, 5).map((m) => m.number).join(", ")}. Ask which one.` };
 }
-tools.push(...OPS_TOOLS);
+tools.push(...OPS_TOOLS, ...EXTRA_TOOLS);
 export const AGENT_TOOLS = tools;
 export const TOOL_BY_NAME = new Map(tools.map((t) => [t.definition.name, t]));
 /**

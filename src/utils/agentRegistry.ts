@@ -37,29 +37,26 @@ export const AVAILABLE_TOOLS = [
   'search_attendance', 'search_leave', 'search_users', 'check_capacity', 'price_calculator',
   // Step-agent tools: drafts a person approves, hand-overs and alerts inside Bill Pro
   'draft_po', 'draft_post', 'draft_salary_sheet', 'create_task', 'raise_andon', 'update_job',
+  // Story library, bank statement lines, Meta Ads (functions/src/ai/agentToolsExtra.ts)
+  'search_story_library', 'add_to_story_library', 'read_bank_lines', 'read_ads', 'send_meta_event',
 ] as const;
 
-/** Tools still to build. A card that needs one cannot be switched on yet. */
-export const PLANNED_TOOLS = ['read_bank_lines', 'search_story_library', 'read_ads', 'send_meta_event'] as const;
+/** Tools still to build. A card that needs one cannot be switched on yet. (All built now.) */
+export const PLANNED_TOOLS = [] as const satisfies readonly string[];
 
 /** Why each planned tool is not built yet (same list as BLOCKED_TOOLS in functions/src/ai/agentEngineCore.ts). */
-export const BLOCKED_REASON: Record<typeof PLANNED_TOOLS[number], string> = {
-  read_bank_lines: 'needs bank statement import (no bank account feed in Bill Pro yet)',
-  search_story_library: 'the Story library (finished-trophy photos with customer OK) is not built yet',
-  read_ads: 'needs Meta Ads reporting access (ads account token with ads_read)',
-  send_meta_event: 'needs the Meta Conversions API dataset and token; also sends data outside Bill Pro',
-};
+export const BLOCKED_REASON: Record<string, string> = {};
 
-export type AgentTool = typeof AVAILABLE_TOOLS[number] | typeof PLANNED_TOOLS[number];
+export type AgentTool = typeof AVAILABLE_TOOLS[number];
 
 /** Tools that change data; a `look` card may not hold them. */
 const WRITE_TOOLS = new Set<string>([
   'add_lead', 'update_lead', 'move_lead_stage', 'set_follow_up', 'add_lead_note', 'assign_lead', 'add_customer',
   'mark_invoice_paid', 'record_expense', 'update_stock', 'update_job', 'draft_po', 'draft_post',
-  'draft_salary_sheet', 'send_meta_event',
+  'draft_salary_sheet', 'send_meta_event', 'add_to_story_library',
 ]);
 /** Money / stock / closing tools: always need a person's Approve. */
-const RISKY_TOOLS = new Set<string>(['mark_invoice_paid', 'record_expense', 'update_stock']);
+const RISKY_TOOLS = new Set<string>(['mark_invoice_paid', 'record_expense', 'update_stock', 'send_meta_event']);
 
 export interface AgentCard {
   id: string;
@@ -125,7 +122,7 @@ const TEAM_ROWS: Record<TeamId, Row[]> = {
     ['Lead tagger', 'Tags each incoming lead with its campaign.', 'tidy', ['lead.created', 'campaign.lead'], ['get_lead', 'update_lead']],
     ['Ads reader', 'Reads spend, cost per lead and cost per order.', 'look', ['schedule.daily'], ['read_ads']],
     ['Budget watcher', 'Flags ads that spend but bring no orders.', 'look', ['schedule.daily'], ['read_ads', 'raise_andon'], true],
-    ['Meta feedback', 'Sends lead stages back to Meta.', 'tidy', ['lead.stage_changed'], ['send_meta_event']],
+    ['Meta feedback', 'Tells Meta which leads became orders (you approve each send).', 'draft', ['lead.stage_changed'], ['get_lead', 'send_meta_event'], true],
     ['Review requester', 'Drafts review requests and replies.', 'draft', ['job.delivered', 'review.received'], ['draft_whatsapp_message'], true],
     ['Competitor watcher', 'Weekly notes on competitors.', 'look', ['schedule.weekly'], []],
     ['Weekly report', 'What brought leads, orders and money this week.', 'look', ['schedule.weekly'], ['business_summary', 'read_ads']],
@@ -153,7 +150,7 @@ const TEAM_ROWS: Record<TeamId, Row[]> = {
     ['Late-risk watcher', 'Warns 2 days before a job misses its date.', 'look', ['schedule.daily', 'job.stage_changed'], ['search_jobs', 'raise_andon']],
     ['QC checklist', 'The checklist for this product.', 'draft', ['job.stage_changed'], ['search_jobs'], true],
     ['Remake maker', 'Failed piece: remake job with the reason.', 'tidy', ['job.qc_failed'], ['update_job', 'create_task']],
-    ['Photo catcher', 'Finished photo to the Story library.', 'tidy', ['job.stage_changed'], ['search_story_library']],
+    ['Photo catcher', 'Finished photo to the Story library (draft; you publish).', 'tidy', ['job.stage_changed'], ['search_jobs', 'search_story_library', 'add_to_story_library']],
     ['Packing list', 'What goes in which box.', 'look', ['job.stage_changed'], ['search_jobs']],
     ['Dispatch drafter', 'Courier or delivery details drafted.', 'draft', ['job.stage_changed'], ['search_jobs', 'draft_whatsapp_message'], true],
     ['Delivery confirmer', 'Marks delivered and tells Accounts and Sales.', 'tidy', ['job.delivered'], ['update_job', 'create_task']],
@@ -234,7 +231,7 @@ export function missingTools(c: Pick<AgentCard, 'tools'>): string[] {
 /** Rules every card must follow; the admin screen runs this before saving. Returns problems, empty when fine. */
 export function validateCard(c: AgentCard, all: AgentCard[]): string[] {
   const p: string[] = [];
-  const known = new Set<string>([...AVAILABLE_TOOLS, ...PLANNED_TOOLS]);
+  const known = new Set<string>([...AVAILABLE_TOOLS, ...(PLANNED_TOOLS as readonly string[])]);
   const events = new Set<string>(AGENT_EVENTS);
   if (!c.id || !/^[a-z0-9-]+$/.test(c.id)) p.push('id must be lowercase letters, numbers and dashes');
   if (!c.name.trim()) p.push('name is empty');

@@ -46,8 +46,8 @@ test("a team's workers share one task; heads and leaders get their own", () => {
 test("a card only gets its own tools; Look cards get reads plus hand-over and andon", () => {
     assert.deepEqual(usableTools(card({ tools: ["get_lead", "update_lead", "open_page", "nope"] }), KINDS), ["get_lead", "update_lead"]);
     assert.deepEqual(usableTools(card({ trust: "look", tools: ["search_jobs", "update_job", "raise_andon", "create_task"] }), KINDS), ["search_jobs", "raise_andon", "create_task"]);
-    assert.deepEqual(usableTools(card({ tools: ["read_ads"] }), KINDS), [], "blocked tools are never handed out");
-    assert.deepEqual(missingEngineTools(card({ tools: ["get_lead", "read_ads", "made_up"] }), KINDS), ["read_ads", "made_up"]);
+    assert.deepEqual(usableTools(card({ tools: ["read_ads"] }), KINDS), ["read_ads"]);
+    assert.deepEqual(missingEngineTools(card({ tools: ["get_lead", "read_ads", "made_up"] }), KINDS), ["made_up"]);
 });
 
 test("gate: tools not on the card are refused", () => {

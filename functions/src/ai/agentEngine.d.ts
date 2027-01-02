@@ -25,6 +25,9 @@ export declare const agentOnExpenseAdded: import("firebase-functions").CloudFunc
 export declare const agentOnLeaveRequested: import("firebase-functions").CloudFunction<import("firebase-functions/v2/firestore").FirestoreEvent<import("firebase-functions/v2/firestore").QueryDocumentSnapshot | undefined, {
     id: string;
 }>>;
+export declare const agentOnBankStatement: import("firebase-functions").CloudFunction<import("firebase-functions/v2/firestore").FirestoreEvent<import("firebase-functions/v2/firestore").QueryDocumentSnapshot | undefined, {
+    id: string;
+}>>;
 /** A task made by create_task (kickoff) starts the target team's first hand-over step. */
 export declare const agentOnTaskHandedOver: import("firebase-functions").CloudFunction<import("firebase-functions/v2/firestore").FirestoreEvent<import("firebase-functions/v2/firestore").QueryDocumentSnapshot | undefined, {
     id: string;

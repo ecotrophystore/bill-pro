@@ -52,12 +52,7 @@ export const PERSON_FINISHES_TOOLS = new Set(["draft_whatsapp_message", "prefill
 export const SIGNAL_TOOLS = new Set(["create_task", "raise_andon"]);
 
 /** Tools that need an outside account Bill Pro does not have yet. Cards holding them stay off. */
-export const BLOCKED_TOOLS: Record<string, string> = {
-    read_bank_lines: "needs bank statement import (no bank account feed in Bill Pro yet)",
-    read_ads: "needs Meta Ads reporting access (ads account token with ads_read)",
-    send_meta_event: "needs the Meta Conversions API dataset and token; also sends data outside Bill Pro",
-    search_story_library: "the Story library (finished-trophy photos with customer OK) is not built yet",
-};
+export const BLOCKED_TOOLS: Record<string, string> = {};
 
 /** Events the engine turns into their own task instead of waking cards from a lead. */
 export const HANDOFF_EVENT = "task.handoff";

@@ -341,6 +341,53 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // AGENT ALERTS (raise_andon) and AI USAGE: written by the engine only
+    match /agent_andons/{id} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+    match /agent_usage/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // AGENT DRAFTS: an agent writes a draft (Admin SDK); the right people review, edit and approve it.
+    // Nothing here is a final PO, post or salary sheet.
+    match /purchase_order_drafts/{id} {
+      allow read, update: if isAdmin() || isAccounts() || isProduction();
+      allow create: if false;
+      allow delete: if isAdmin();
+    }
+    match /marketing_post_drafts/{id} {
+      allow read, update: if isAdmin() || isMarketing();
+      allow create: if false;
+      allow delete: if isAdmin();
+    }
+    match /salary_sheet_drafts/{id} {
+      allow read, update: if isAdmin() || isHR();
+      allow create: if false;
+      allow delete: if isAdmin();
+    }
+
+    // STORY LIBRARY: finished trophies and their stories. Any teammate adds a draft;
+    // admin, marketing and design publish and mark the customer's OK to share.
+    match /story_library/{id} {
+      allow read: if isMember();
+      allow create: if isMember() && (request.resource.data.status == 'draft' || isAdmin() || isMarketing() || isDesign());
+      allow update: if isAdmin() || isMarketing() || isDesign();
+      allow delete: if isAdmin();
+    }
+
+    // BANK STATEMENTS: uploaded by accounts as CSV; lines are read by the bank line reader agent.
+    match /bank_statements/{id} {
+      allow read, create: if isAdmin() || isAccounts();
+      allow update, delete: if isAdmin();
+    }
+    match /bank_lines/{id} {
+      allow read, create, update: if isAdmin() || isAccounts();
+      allow delete: if isAdmin();
+    }
+
     // SYSTEM CONFIG COLLECTION
     match /system/{docId} {
       allow read: if isMember();
