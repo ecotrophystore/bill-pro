@@ -16,7 +16,7 @@ const DAILY_CAP = 400;
 function istDay() {
     return new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
 }
-export const geminiJson = onCall({ secrets: [genAiKey], timeoutSeconds: 120, memory: "512MiB" }, async (request) => {
+export const geminiJson = onCall({ region: "asia-south1", secrets: [genAiKey], timeoutSeconds: 120, memory: "512MiB" }, async (request) => {
     const uid = request.auth?.uid;
     if (!uid)
         throw new HttpsError("unauthenticated", "Please sign in.");
