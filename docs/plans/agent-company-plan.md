@@ -1,6 +1,6 @@
 # Ecotrophy agent company: who reports to whom, and what runs by itself
 
-*Plan, 1 January 2027. Builds on section 5 of the 2027 plan. Nothing here is built yet.*
+*Plan, 1 January 2027. The team layout is replaced by [agent-org-plan.md](agent-org-plan.md) (2 Jan 2027); the task board, daily report and trust rules below still apply.*
 
 ## The idea in one paragraph
 
