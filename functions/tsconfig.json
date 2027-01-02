@@ -40,5 +40,7 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
-  }
+  },
+  // Unit tests run with `npx tsx --test`; they are not part of the deployed build.
+  "exclude": ["node_modules", "**/*.test.ts"]
 }

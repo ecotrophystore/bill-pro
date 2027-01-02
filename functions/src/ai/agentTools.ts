@@ -9,10 +9,12 @@
  *  - write  : small CRM edits, runs automatically and returns an undo id
  *  - risky  : money / stock / closing a deal — the agent pauses for the user's Approve first
  *  - ui     : asks the browser to open a screen after the turn (nothing is written here)
+ *  - draft  : writes a draft a person approves, never a final record (step agents only)
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../config.js";
+import { OPS_TOOLS } from "./agentToolsOps.js";
 import {
     addLeadNote,
     moveLeadStage,
@@ -22,7 +24,7 @@ import {
     type StageRef,
 } from "./leadWrites.js";
 
-export type ToolKind = "read" | "write" | "risky" | "ui";
+export type ToolKind = "read" | "write" | "risky" | "ui" | "draft";
 
 export interface UiAction {
     type: "navigate" | "prefill_document" | "draft_whatsapp" | "fill_form" | "operate_screen";
@@ -102,6 +104,8 @@ export interface ApprovalPreview {
 export interface AgentTool {
     definition: Anthropic.Tool;
     kind: ToolKind;
+    /** Only the step-agent engine uses it; the chat assistant is not given it. */
+    engineOnly?: boolean;
     /** Roles allowed to use the tool. Undefined = any signed-in team member. */
     roles?: string[];
     /** Present a short "doing X…" label before running. */
@@ -1285,6 +1289,8 @@ async function findInvoice(numberQuery: unknown): Promise<{ invoice: Record<stri
     return { error: `Several invoices match "${numberQuery}": ${matches.slice(0, 5).map((m) => m.number).join(", ")}. Ask which one.` };
 }
 
+tools.push(...OPS_TOOLS);
+
 export const AGENT_TOOLS: AgentTool[] = tools;
 export const TOOL_BY_NAME = new Map(tools.map((t) => [t.definition.name, t]));
 
@@ -1294,7 +1300,7 @@ export const TOOL_BY_NAME = new Map(tools.map((t) => [t.definition.name, t]));
  * exceeds it. Each tool validates its own input instead.
  */
 export function apiToolDefinitions(): Anthropic.Tool[] {
-    return tools.map((t) => t.definition);
+    return tools.filter((t) => !t.engineOnly).map((t) => t.definition);
 }
 
 export function roleAllowed(tool: AgentTool, role: string): boolean {

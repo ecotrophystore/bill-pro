@@ -9,10 +9,11 @@
  *  - write  : small CRM edits, runs automatically and returns an undo id
  *  - risky  : money / stock / closing a deal — the agent pauses for the user's Approve first
  *  - ui     : asks the browser to open a screen after the turn (nothing is written here)
+ *  - draft  : writes a draft a person approves, never a final record (step agents only)
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import { type Actor } from "./leadWrites.js";
-export type ToolKind = "read" | "write" | "risky" | "ui";
+export type ToolKind = "read" | "write" | "risky" | "ui" | "draft";
 export interface UiAction {
     type: "navigate" | "prefill_document" | "draft_whatsapp" | "fill_form" | "operate_screen";
     path: string;
@@ -55,6 +56,8 @@ export interface ApprovalPreview {
 export interface AgentTool {
     definition: Anthropic.Tool;
     kind: ToolKind;
+    /** Only the step-agent engine uses it; the chat assistant is not given it. */
+    engineOnly?: boolean;
     /** Roles allowed to use the tool. Undefined = any signed-in team member. */
     roles?: string[];
     /** Present a short "doing X…" label before running. */

@@ -51,7 +51,7 @@ const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
 function isStaleThinkingError(err) {
     return err instanceof Anthropic.BadRequestError && /bound to a different conversation/i.test(err.message);
 }
-function clip(text, max = MAX_TOOL_RESULT_CHARS) {
+export function clip(text, max = MAX_TOOL_RESULT_CHARS) {
     return text.length > max ? `${text.slice(0, max)}… [truncated]` : text;
 }
 function costOf(usage) {
@@ -60,7 +60,7 @@ function costOf(usage) {
         (usage.cache_read_input_tokens || 0) * PRICE.cacheRead +
         (usage.cache_creation_input_tokens || 0) * PRICE.cacheWrite);
 }
-function todayIst() {
+export function todayIst() {
     return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
 async function loadActor(uid, email) {
@@ -72,7 +72,7 @@ async function loadActor(uid, email) {
         throw new HttpsError("permission-denied", "Your account is disabled.");
     return { uid, role: String(u.role || "user").toLowerCase(), name: String(u.name || email || "Team member"), email: String(u.email || email || "") };
 }
-async function checkBudget() {
+export async function checkBudget() {
     const ref = db.collection("system_config").doc("claude_budget");
     const snap = await ref.get();
     const data = (snap.data() || {});
@@ -83,7 +83,7 @@ async function checkBudget() {
     }
     return { ref, capUsd };
 }
-async function addSpend(ref, usd, tokens) {
+export async function addSpend(ref, usd, tokens) {
     if (usd <= 0)
         return;
     await db.runTransaction(async (tx) => {

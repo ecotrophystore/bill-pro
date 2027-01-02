@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AGENT_SEED, validateCard, missingTools, type AgentCard } from './agentRegistry';
+import { readFileSync } from 'node:fs';
+import { AGENT_SEED, AVAILABLE_TOOLS, PLANNED_TOOLS, BLOCKED_REASON, validateCard, missingTools, type AgentCard } from './agentRegistry';
 
 test('every seed card passes the rules', () => {
   for (const c of AGENT_SEED) assert.deepEqual(validateCard(c, AGENT_SEED), [], c.id);
@@ -30,11 +31,39 @@ test('rules catch unsafe cards', () => {
   assert.ok(bad({ trust: 'look', tools: ['update_lead'] }).some(m => m.includes('Look agent')));
   assert.ok(bad({ tools: ['mark_invoice_paid'], trust: 'tidy' }).some(m => m.includes('money or stock')));
   assert.ok(bad({ reportsTo: 'nobody' }).some(m => m.includes('boss not found')));
-  assert.ok(bad({ enabled: true, tools: ['price_calculator'] }).some(m => m.includes('not built')));
+  assert.ok(bad({ enabled: true, tools: ['read_ads'] }).some(m => m.includes('not built')));
   assert.ok(bad({ wakesOn: [] }).some(m => m.includes('wake')));
 });
 
 test('first Sales test set can be switched on today', () => {
   for (const id of ['sales-enquiry-reader', 'sales-follow-up-timer', 'sales-quote-drafter'])
+    assert.deepEqual(missingTools(AGENT_SEED.find(c => c.id === id)!), [], id);
+});
+
+test('every tool the registry calls available exists in the engine', () => {
+  const src = ['agentTools.ts', 'agentToolsOps.ts']
+    .map((f) => readFileSync(new URL(`../../functions/src/ai/${f}`, import.meta.url), 'utf8')).join('\n');
+  const built = new Set([...src.matchAll(/name: "([a-z_]+)",\s*\n\s*description:/g)].map((m) => m[1]));
+  for (const t of AVAILABLE_TOOLS) assert.ok(built.has(t), `engine has no tool ${t}`);
+  for (const t of PLANNED_TOOLS) assert.ok(!built.has(t), `${t} is built; move it to AVAILABLE_TOOLS`);
+  for (const t of PLANNED_TOOLS) assert.ok(BLOCKED_REASON[t], `${t} needs a reason`);
+});
+
+test('runnable count: 78 of 89 cards have every tool they need (was 28)', () => {
+  assert.equal(AGENT_SEED.length, 89);
+  assert.equal(AGENT_SEED.filter((c) => missingTools(c).length === 0).length, 78);
+  const blocked = AGENT_SEED.filter((c) => missingTools(c).length).map((c) => c.id).sort();
+  assert.deepEqual(blocked, [
+    'accounts-bank-line-reader', 'design-concept-agent', 'design-reference-finder', 'marketing-ads-reader',
+    'marketing-budget-watcher', 'marketing-idea-agent', 'marketing-meta-feedback', 'marketing-photo-reel-brief',
+    'marketing-reference-finder', 'marketing-weekly-report', 'production-photo-catcher',
+  ]);
+});
+
+test('each newly built tool unlocks its cards', () => {
+  for (const id of ['sales-price-calculator', 'sales-date-checker', 'sales-discount-checker', 'sales-order-handover',
+    'production-job-card-maker', 'production-late-risk-watcher', 'production-machine-scheduler', 'purchase-po-drafter',
+    'purchase-vendor-chooser', 'accounts-expense-checker', 'hr-attendance-sorter', 'hr-leave-triage',
+    'hr-salary-sheet-drafter', 'hr-access-request-checker', 'marketing-tamil-caption-writer', 'chief'])
     assert.deepEqual(missingTools(AGENT_SEED.find(c => c.id === id)!), [], id);
 });
