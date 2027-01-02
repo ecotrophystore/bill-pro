@@ -29,7 +29,9 @@ the managers sits one **Chief agent**, which reports to you.
 workers  workers        workers  workers    workers        workers    workers
 ```
 
-Four levels: **worker → team head → manager → Chief**. Each team head agent
+Four levels: **worker → team head → manager → Chief**. Each worker job is
+split further into **step agents**, one per step (concept, elements,
+references… in Design): see [agent-steps.md](agent-steps.md). Each team head agent
 also has a **human boss** (sales head, marketing person and so on); drafts and
 approvals go to that person. The Chief's boss is you.
 
