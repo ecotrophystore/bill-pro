@@ -109,6 +109,21 @@ logged with who or what did it, when, and why.
 
 ---
 
+## 4b. Rules taken from the research
+
+From [agent-research-playbook.md](agent-research-playbook.md):
+
+- **Andon:** any agent can stop itself and raise an issue; you have one switch
+  to pause an agent, a team, or everything (Toyota).
+- **Check, don't trust:** heads verify results in Bill Pro's data, never an
+  agent's own "done".
+- **Structured handoffs:** lead brief, order brief, purchase request, issue,
+  as fixed forms on the task board (MetaGPT).
+- **"Ask a person" is a tool;** every agent's state is saved so a paused run
+  resumes where it stopped (12-Factor Agents).
+- **Quality beside every target** (Goodhart's law).
+- **One named human owner** per agent and per scorecard (Amazon).
+
 ## 5. How it's built (technical)
 
 - **Where the agents run:** in our Firebase functions, on the agent loop
