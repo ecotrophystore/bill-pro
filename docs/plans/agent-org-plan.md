@@ -6,26 +6,32 @@ you decide when each step runs.*
 
 ## The shape you asked for
 
-Every job has its own **worker agent**. Each team's workers report to a
-**team head agent**. All team heads report to one **Manager agent**, and the
-Manager reports to you.
+Every job has its own **worker agent**, and each runs its job by itself.
+Each team's workers are watched by a **team head agent**. The team heads are
+grouped into three **groups**, and each group has a **manager agent**. Above
+the managers sits one **Chief agent**, which reports to you.
 
 ```
-                                   You
-                                    │  one morning brief · weekly review · approvals
-                           ┌────────┴────────┐
-                           │  Manager agent  │  joins the teams up, owns the task board,
-                           │ (chief of staff)│  runs the weekly scorecard and meetings
-                           └────────┬────────┘
-   ┌──────────┬──────────┬──────────┼──────────┬──────────┬──────────┐
- Sales      Marketing   Design   Production  Purchase   Accounts     HR
- head       head        head     head        head       head        head
-   │          │           │          │          │          │           │
- workers    workers     workers   workers    workers    workers     workers
+                                      You
+                                       │  one morning brief · weekly review · approvals
+                              ┌────────┴────────┐
+                              │   Chief agent   │  joins the groups up, owns the task board,
+                              │                 │  weekly scorecard and meetings
+                              └────────┬────────┘
+          ┌────────────────────────────┼────────────────────────────┐
+  Revenue manager             Operations manager            Back-office manager
+  (getting orders)            (making and delivering)       (money and people)
+     │                              │                              │
+  ┌──┴──────┐              ┌────────┼─────────┐              ┌─────┴─────┐
+ Sales   Marketing       Design  Production  Purchase      Accounts     HR
+ head    head            head    head        head          head         head
+  │        │               │        │          │              │          │
+workers  workers        workers  workers    workers        workers    workers
 ```
 
-Each head agent also has a **human boss** (sales head, marketing person and so
-on). Drafts and approvals go to that person. The Manager agent's boss is you.
+Four levels: **worker → team head → manager → Chief**. Each team head agent
+also has a **human boss** (sales head, marketing person and so on); drafts and
+approvals go to that person. The Chief's boss is you.
 
 ---
 
@@ -40,7 +46,7 @@ on). Drafts and approvals go to that person. The Manager agent's boss is you.
 | **Purchase** | Stock and offcut watcher · Purchase-order drafter · Vendor onboarding checker (GST, documents, agreement) · Price watcher (reads purchase bills) |
 | **Accounts** | Payment matcher (bank lines ↔ invoices) · Receivables chaser (drafts reminders) · GST summary · Expense checker |
 | **HR** | Attendance sorter (missed check-outs, outside check-ins) · Leave triage · Salary sheet drafter · Contract and document reminders · Stars nudger |
-| **Manager** (reports to you) | Morning brief · Weekly review · Meeting agent (agenda before, notes and minutes after) · Task board keeper |
+| **Chief** (reports to you) | Morning brief · Weekly review · Meeting agent (agenda before, notes and minutes after) · Task board keeper |
 
 ---
 
@@ -61,10 +67,16 @@ board and its daily line in the team report.
   through the Manager;
 - keeps the team's **scorecard**: 5 to 10 numbers a week, each with a target.
 
-**Manager agent:** joins the teams. It reads every head's report, finds what
-crosses teams ("order 214 will be late because 5 mm acrylic is out, and the
-customer's event is Saturday"), assigns the fix, and chases it on the task
-board. It writes your morning brief and the weekly review.
+**Manager agent (one per group):** joins the teams in its group. Revenue
+matches marketing spend to sales results; Operations balances design,
+production and purchase so orders ship on time; Back-office watches cash and
+people. It settles what the heads in its group can't settle between them,
+and writes one group report.
+
+**Chief agent:** reads the three group reports, finds what crosses groups
+("order 214 will be late because 5 mm acrylic is out, and the customer's event
+is Saturday"), assigns the fix and chases it on the task board. It writes your
+morning brief and the weekly review.
 
 ---
 
@@ -107,11 +119,11 @@ logged with who or what did it, when, and why.
   writes: task, owner (agent or person), status, links to the lead, order or
   bill, and the trail of who did what.
 - **Model per level:** a fast, cheap model for workers (Claude Haiku); a
-  stronger one for heads and the Manager, which judge and summarise (Claude
+  stronger one for heads, managers and the Chief, which judge and summarise (Claude
   Sonnet). One setting each, so it's easy to change.
 - **Costs under control:** each agent has a daily budget and stops when it
   reaches it. Most workers are mostly plain code plus one model call; only
-  heads and the Manager reason at length. (Anthropic found multi-agent set-ups
+  heads, managers and the Chief reason at length. (Anthropic found multi-agent set-ups
   use about 15 times the tokens of a chat, so we keep layers thin.)
 - **Tested before it's trusted:** every agent gets a small test set of real
   past cases (with TEST data, never live invoices) and must pass it before it
@@ -128,14 +140,15 @@ logged with who or what did it, when, and why.
 **Your order:** build the Marketing team first (marketing-team-plan.md, steps 1 to 7), then start the agents right after, in the order below.
 
 1. **Task board + agent log + trust levels** (the ground everything stands on).
-2. **Manager agent, morning brief only** (reads the data we already have).
+2. **Chief agent, morning brief only** (reads the data we already have).
 3. **Sales team:** Follow-up → Lead intake → Qualifier → Quote drafter →
    Order handover → Sales head.
 4. **Marketing team:** in the order given in marketing-team-plan.md.
 5. **Production team:** Late-risk watcher → Day planner → Stage tracker → QC
    remake → Machine care → Production head.
 6. **Accounts, Purchase, Design, HR teams**, in whichever order you choose.
-7. **Manager agent, full:** weekly review, scorecard, rocks, issues, Meeting
+7. **Group managers** (Revenue, Operations, Back-office), each once its teams have heads.
+8. **Chief agent, full:** weekly review, scorecard, rocks, issues, Meeting
    agent.
 
 ---
