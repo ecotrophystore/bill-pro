@@ -63,3 +63,9 @@ test('each newly built tool unlocks its cards', () => {
     'hr-salary-sheet-drafter', 'hr-access-request-checker', 'marketing-tamil-caption-writer', 'chief'])
     assert.deepEqual(missingTools(AGENT_SEED.find(c => c.id === id)!), [], id);
 });
+
+test('every agent has an SOP slot; none is enforced until the owner approves it', async () => {
+  const { AGENT_SOPS, APPROVED_SOPS } = await import('./agentSops');
+  for (const c of AGENT_SEED) assert.ok(AGENT_SOPS[c.id], `no SOP slot for ${c.id}`);
+  for (const id of APPROVED_SOPS) assert.ok(AGENT_SOPS[id], `approved SOP ${id} has no agent`);
+});
