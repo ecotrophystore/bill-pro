@@ -76,6 +76,8 @@ interface CoreVisualAnalyticsProps {
   onSalesClick?: () => void;
   onPurchasesClick?: () => void;
   onExpensesClick?: () => void;
+  /** Grid classes per chart. When given, the charts sit directly in the parent grid. */
+  tileClass?: Partial<Record<'sales' | 'monthly' | 'stages' | 'collections' | 'purchases' | 'expenses', string>>;
 }
 
 const formatCurrency = (val: number) => {
@@ -85,6 +87,7 @@ const formatCurrency = (val: number) => {
 };
 
 export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
+  tileClass,
   salesTrends,
   monthlyComparison,
   pipelineDistribution,
@@ -170,12 +173,12 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
   ];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className={tileClass ? 'contents' : 'grid grid-cols-1 lg:grid-cols-2 gap-6'}>
 
       {/* 1. Sales Trends Over Time */}
       <div 
         onClick={() => onSalesClick?.()}
-        className="neo-card p-5 border border-shadow-darker/10 flex flex-col justify-between hover:shadow-neo-raised transition-all cursor-pointer group"
+        className={`rounded-card bg-paper p-5 shadow-card flex min-w-0 flex-col justify-between transition-shadow hover:shadow-card-hover cursor-pointer group ${tileClass?.sales ?? ''}`}
         title="Click anywhere to view Sales breakdown & individual transactions"
       >
         <div className="flex items-center justify-between pb-3 border-b border-shadow-darker/10 mb-4">
@@ -266,7 +269,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
       {/* 2. Monthly Sales & Orders (Dual-Axis Chart) */}
       <div 
         onClick={() => onSalesClick?.()}
-        className="neo-card p-5 border border-shadow-darker/10 flex flex-col justify-between hover:shadow-neo-raised transition-all cursor-pointer group"
+        className={`rounded-card bg-paper p-5 shadow-card flex min-w-0 flex-col justify-between transition-shadow hover:shadow-card-hover cursor-pointer group ${tileClass?.monthly ?? ''}`}
         title="Click anywhere to view Monthly Sales breakdown & individual transactions"
       >
         <div className="flex items-center justify-between pb-3 border-b border-shadow-darker/10 mb-4">
@@ -361,7 +364,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
           if ((e.target as HTMLElement).closest('.recharts-bar-rectangle, button')) return;
           onStageClick?.('all');
         }}
-        className="neo-card p-5 border border-shadow-darker/10 flex flex-col justify-between hover:shadow-neo-raised transition-all cursor-pointer group"
+        className={`rounded-card bg-paper p-5 shadow-card flex min-w-0 flex-col justify-between transition-shadow hover:shadow-card-hover cursor-pointer group ${tileClass?.stages ?? ''}`}
         title="Click anywhere to view all Leads & Workflow details"
       >
         <div className="flex items-center justify-between pb-3 border-b border-shadow-darker/10 mb-4">
@@ -432,7 +435,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
           if ((e.target as HTMLElement).closest('[role="button"], button')) return;
           onCollectionsClick?.();
         }}
-        className="neo-card p-5 border border-shadow-darker/10 flex flex-col justify-between hover:shadow-neo-raised transition-all cursor-pointer group"
+        className={`rounded-card bg-paper p-5 shadow-card flex min-w-0 flex-col justify-between transition-shadow hover:shadow-card-hover cursor-pointer group ${tileClass?.collections ?? ''}`}
         title="Click anywhere to view Collections & Outstanding breakdown"
       >
         <div className="flex items-center justify-between pb-3 border-b border-shadow-darker/10 mb-4">
@@ -531,7 +534,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
           if ((e.target as HTMLElement).closest('button, input, select')) return;
           onPurchasesClick ? onPurchasesClick() : navigate('/purchases');
         }}
-        className="neo-card p-5 border border-shadow-darker/10 flex flex-col justify-between hover:shadow-neo-raised transition-all cursor-pointer group"
+        className={`rounded-card bg-paper p-5 shadow-card flex min-w-0 flex-col justify-between transition-shadow hover:shadow-card-hover cursor-pointer group ${tileClass?.purchases ?? ''}`}
         title="Click anywhere to view Purchases breakdown & individual transactions"
       >
         <div>
@@ -659,7 +662,7 @@ export const CoreVisualAnalytics: React.FC<CoreVisualAnalyticsProps> = ({
           if ((e.target as HTMLElement).closest('button, input, select')) return;
           onExpensesClick ? onExpensesClick() : navigate('/expense');
         }}
-        className="neo-card p-5 border border-shadow-darker/10 flex flex-col justify-between hover:shadow-neo-raised transition-all cursor-pointer group"
+        className={`rounded-card bg-paper p-5 shadow-card flex min-w-0 flex-col justify-between transition-shadow hover:shadow-card-hover cursor-pointer group ${tileClass?.expenses ?? ''}`}
         title="Click anywhere to view Expenses breakdown & individual transactions"
       >
         <div>

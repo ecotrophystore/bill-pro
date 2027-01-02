@@ -187,11 +187,11 @@
  },
  "src/components/Dashboard/CoreVisualAnalytics.tsx": {
   "rawColor": 25,
-  "neoShadow": 16,
+  "neoShadow": 4,
   "rawRadius": 16,
   "oddTextSize": 11,
   "heavyWeight": 3,
-  "transitionAll": 16,
+  "transitionAll": 10,
   "clickableDiv": 8
  },
  "src/components/Dashboard/DrillDownModal.tsx": {

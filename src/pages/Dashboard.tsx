@@ -6,9 +6,10 @@ import { Download } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { Invoice, CashMemo, ProformaInvoice, Quotation, Lead } from '../types';
-import { ExecutiveSummaryCards, type DrillDownType } from '../components/Dashboard/ExecutiveSummaryCards';
-import { MoneyLedger, TodayBrief } from '../components/Dashboard/NextMoves';
-import { balanceDue, billedIn, buildMoves, buildPulse, leadsIn, leadsPulse, movesForRole, previousBounds, type MoveAction, type TeamFacts, type TeamRole } from '../utils/dashboardMoves';
+import { type DrillDownType } from '../components/Dashboard/ExecutiveSummaryCards';
+import { BriefHero, UpNextList } from '../components/Dashboard/NextMoves';
+import { ReceivedTile, StatTile } from '../components/Dashboard/Bento';
+import { balanceDue, billedIn, buildMoves, buildPulse, inr, leadsIn, leadsPulse, movesForRole, previousBounds, type MoveAction, type TeamFacts, type TeamRole } from '../utils/dashboardMoves';
 import { loadTeamFacts } from '../services/teamFactsService';
 import { normalizeRole } from '../config/roleAccess';
 import { CoreVisualAnalytics } from '../components/Dashboard/CoreVisualAnalytics';
@@ -285,9 +286,9 @@ export default function Dashboard() {
   }), [invoices, cashMemos, leads, quotations, advancesHeld, metrics.activeOrders, stageLabels]);
   const moves = useMemo(() => movesForRole(role, { base: baseMoves, leads, now: new Date(), stageLabels, team: teamFacts }),
     [role, baseMoves, leads, stageLabels, teamFacts]);
+  const owed = useMemo(() => [...invoices, ...cashMemos].reduce((t, b) => t + balanceDue(b), 0), [invoices, cashMemos]);
   const pulse = useMemo(() => {
     const prev = previousBounds(bounds);
-    const owed = [...invoices, ...cashMemos].reduce((t, b) => t + balanceDue(b), 0);
     const waitingQuotes = baseMoves.find((m) => m.id === 'waiting')?.count ?? 0;
     const leadCard = leadsPulse(leadsIn(leads, bounds), prev ? leadsIn(leads, prev).count : null);
     if (role === 'marketing') return [leadCard];
@@ -301,7 +302,7 @@ export default function Dashboard() {
       owed, waitingQuotes,
     });
     return role === 'sales' ? [leadCard, ...money.slice(0, 2)] : money;
-  }, [bounds, invoices, cashMemos, cashReceived, receipts, proformaInvoices, seesSpending, seesMoney, purchaseExpenseResult, baseMoves, leads, role]);
+  }, [bounds, invoices, cashMemos, cashReceived, receipts, proformaInvoices, seesSpending, seesMoney, purchaseExpenseResult, baseMoves, leads, role, owed]);
 
   const runAction = (a: MoveAction) => { if (a.kind === 'go') navigate(a.to); else handleDrillDown(a.type); };
   const hour = new Date().getHours();
@@ -414,54 +415,77 @@ export default function Dashboard() {
         </button>}
       </header>
 
-      <div className={pulse.length > 0 ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]' : ''}>
-        <TodayBrief moves={moves} onAction={runAction} emptyText={EMPTY_TEXT[role]} />
-        {pulse.length > 0 && (
-          <MoneyLedger cards={pulse} title={period.heading} onAction={runAction} onWiden={dateFilter === 'fy' || dateFilter === 'all' ? undefined : () => setDateFilter('fy')} controls={
-            <div role="radiogroup" aria-label="Period" className="grid grid-cols-4 rounded-btn bg-well p-1">
-              {PERIODS.map((p) => (
-                <button key={p.id} type="button" role="radio" aria-checked={dateFilter === p.id} onClick={() => setDateFilter(p.id)}
-                  className={`h-8 whitespace-nowrap rounded-btn px-1 text-xs font-semibold transition-colors ${dateFilter === p.id ? 'bg-paper text-ink shadow-card' : 'text-secondary hover:text-ink'}`}>
-                  {p.label}
-                </button>
-              ))}
+      {(() => {
+        const card = (id: string) => pulse.find((c) => c.id === id);
+        const rest = moves.slice(1);
+        const sales = card('sales'); const received = card('received'); const spent = card('spent'); const left = card('left'); const newLeads = card('leads');
+        const picker = (
+          <div role="radiogroup" aria-label="Period" className="grid grid-cols-4 rounded-btn bg-well p-1">
+            {PERIODS.map((p) => (
+              <button key={p.id} type="button" role="radio" aria-checked={dateFilter === p.id} onClick={() => setDateFilter(p.id)}
+                className={`h-8 whitespace-nowrap rounded-btn px-1 text-xs font-semibold transition-colors ${dateFilter === p.id ? 'bg-paper text-ink shadow-card' : 'text-secondary hover:text-ink'}`}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        );
+        const num = (n: number) => n.toLocaleString('en-IN');
+        if (!seesMoney) {
+          return (
+            <div className="grid gap-4 lg:grid-cols-12">
+              <BriefHero moves={moves} onAction={runAction} emptyText={EMPTY_TEXT[role]} className={rest.length || newLeads ? 'lg:col-span-7' : 'lg:col-span-12'} />
+              <div className="grid content-start gap-4 lg:col-span-5">
+                {newLeads && <StatTile label={newLeads.label} value={num(newLeads.value)} change={newLeads.change} tone={newLeads.tone} sub={newLeads.note} accent="bg-tertiary" onClick={() => runAction(newLeads.action)} />}
+                <UpNextList moves={rest} onAction={runAction} />
+              </div>
             </div>
-          } />
-        )}
-      </div>
-
-      {seesMoney && <section aria-label="Summary cards">
-        <ExecutiveSummaryCards
-          metrics={metrics}
-          totalPurchases={purchaseExpenseResult.totalPurchases}
-          totalExpenses={purchaseExpenseResult.totalExpenses}
-          advancesHeld={advancesHeld}
-          onCardClick={handleDrillDown}
-        />
-      </section>}
-
-      {seesMoney && <section aria-label="Trends and charts">
-        <CoreVisualAnalytics 
-          salesTrends={salesTrends}
-          monthlyComparison={monthlyComparison}
-          pipelineDistribution={pipelineDistribution}
-          collectionsReceived={metrics.paymentsReceived}
-          outstandingBalance={metrics.outstandingAmounts}
-          purchaseExpenseTrends={purchaseExpenseResult.data}
-          totalPurchases={purchaseExpenseResult.totalPurchases}
-          totalExpenses={purchaseExpenseResult.totalExpenses}
-          totalOutflow={purchaseExpenseResult.totalOutflow}
-          purchases={purchases}
-          expenses={expenses}
-          globalBounds={bounds}
-          onStageClick={handleDrillDown}
-          onCollectionsClick={() => handleDrillDown('payments_received')}
-          onOutstandingClick={() => handleDrillDown('outstanding_amounts')}
-          onSalesClick={() => handleDrillDown('total_sales')}
-          onPurchasesClick={() => handleDrillDown('purchases')}
-          onExpensesClick={() => handleDrillDown('expenses')}
-        />
-      </section>}
+          );
+        }
+        return (
+          <div className="grid grid-flow-dense grid-cols-2 gap-4 lg:grid-cols-12">
+            <BriefHero moves={moves} onAction={runAction} emptyText={EMPTY_TEXT[role]} className="col-span-2 order-1 lg:col-span-8" />
+            {received && (
+              <ReceivedTile className="col-span-2 order-2 lg:col-span-4" heading={period.heading} picker={picker}
+                received={received.value} change={received.change} tone={received.tone} owed={owed}
+                onReceived={() => handleDrillDown('payments_received')} onOwed={() => navigate('/invoices?pay=due')} />
+            )}
+            <UpNextList moves={rest} onAction={runAction} className="col-span-2 order-3 lg:col-span-4 lg:row-span-2" />
+            <CoreVisualAnalytics
+              tileClass={{ sales: 'col-span-2 order-4 lg:col-span-8', monthly: 'col-span-2 order-6 lg:col-span-7', collections: 'col-span-2 order-7 lg:col-span-5', stages: 'col-span-2 order-8 lg:col-span-6 lg:row-span-2', purchases: 'col-span-2 order-10 lg:col-span-6', expenses: 'col-span-2 order-11 lg:col-span-6' }}
+              salesTrends={salesTrends}
+              monthlyComparison={monthlyComparison}
+              pipelineDistribution={pipelineDistribution}
+              collectionsReceived={metrics.paymentsReceived}
+              outstandingBalance={metrics.outstandingAmounts}
+              purchaseExpenseTrends={purchaseExpenseResult.data}
+              totalPurchases={purchaseExpenseResult.totalPurchases}
+              totalExpenses={purchaseExpenseResult.totalExpenses}
+              totalOutflow={purchaseExpenseResult.totalOutflow}
+              purchases={purchases}
+              expenses={expenses}
+              globalBounds={bounds}
+              onStageClick={handleDrillDown}
+              onCollectionsClick={() => handleDrillDown('payments_received')}
+              onOutstandingClick={() => handleDrillDown('outstanding_amounts')}
+              onSalesClick={() => handleDrillDown('total_sales')}
+              onPurchasesClick={() => handleDrillDown('purchases')}
+              onExpensesClick={() => handleDrillDown('expenses')}
+            />
+            {sales && <StatTile className="order-5 lg:col-span-2" label="Billed" value={inr(sales.value)} change={sales.change} tone={sales.tone} accent="bg-primary" onClick={() => handleDrillDown('total_sales')} />}
+            <StatTile className="order-5 lg:col-span-2" label="Advances held" value={inr(advancesHeld.total)} sub={`${advancesHeld.count} not billed`} accent="bg-warning" onClick={() => handleDrillDown('advances_held')} />
+            {spent ? <StatTile className="order-5 lg:col-span-2" label="Money spent" value={inr(spent.value)} sub="Purchases + expenses" accent="bg-error" onClick={() => runAction(spent.action)} />
+              : <StatTile className="order-5 lg:col-span-2" label="New leads" value={num(newLeads?.value ?? 0)} change={newLeads?.change ?? null} tone={newLeads?.tone} accent="bg-tertiary" onClick={() => navigate('/leads')} />}
+            {left ? <StatTile className="order-5 lg:col-span-2" label={left.label} value={inr(left.value)} sub="Received − spent" tone={left.tone} accent={left.tone === 'bad' ? 'bg-error' : 'bg-success'} onClick={() => runAction(left.action)} />
+              : <StatTile className="order-5 lg:col-span-2" label="Quotations waiting" value={num(baseMoves.find((m) => m.id === 'waiting')?.count ?? 0)} sub="No reply yet" accent="bg-tertiary" onClick={() => navigate('/quotations?status=sent')} />}
+            <StatTile className="order-9 lg:col-span-3" label="Open leads" value={num(metrics.totalLeads)} sub="Not won, lost or paused" accent="bg-tertiary" onClick={() => handleDrillDown('total_leads')} />
+            <StatTile className="order-9 lg:col-span-3" label="Active orders" value={num(metrics.activeOrders)} sub="In production now" accent="bg-warning" onClick={() => handleDrillDown('active_orders')} />
+            <StatTile className="order-9 lg:col-span-3" label="Follow-ups due" value={num(metrics.pendingFollowups)} sub="Today and overdue" accent="bg-tertiary" onClick={() => handleDrillDown('pending_followups')} />
+            {seesSpending
+              ? <StatTile className="order-9 lg:col-span-3" label="Vendor purchases" value={inr(purchaseExpenseResult.totalPurchases)} sub="Materials and supplier bills" accent="bg-secondary" onClick={() => handleDrillDown('purchases')} />
+              : <StatTile className="order-9 lg:col-span-3" label="Accepted to bill" value={num(baseMoves.find((m) => m.id === 'accepted')?.count ?? 0)} sub="Quotations said yes" accent="bg-primary" onClick={() => navigate('/quotations?status=accepted')} />}
+          </div>
+        );
+      })()}
 
       {role !== 'hr' && role !== 'marketing' && <section aria-label="Working lists">
         <ActionableOperationalTables leads={leads} invoices={invoices} cashMemos={cashMemos} proformaInvoices={proformaInvoices} />
