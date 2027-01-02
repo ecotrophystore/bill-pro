@@ -2244,7 +2244,7 @@ export default function PipelineBoard() {
             onClick={() => scrollPipeline('left')}
             disabled={!canScrollLeft}
             aria-label="Previous stages"
-            className={`absolute left-0 top-1/2 -translate-y-1/2 -translate-x-2 md:-translate-x-4 z-20 p-2.5 rounded-full bg-transparent backdrop-blur border border-shadow-darker/20 shadow-neo-raised text-primary-dark hover:text-primary transition-all duration-200 hover:scale-110 active:scale-95 disabled:opacity-0 disabled:pointer-events-none ${!canScrollLeft ? 'opacity-0 pointer-events-none' : 'opacity-90 hover:opacity-100'
+            className={`absolute left-0 top-1/2 -translate-y-1/2 -translate-x-2 md:-translate-x-4 z-20 p-2.5 rounded-full bg-paper border border-shadow-darker/20 shadow-neo-raised text-primary-dark hover:text-primary transition-all duration-200 hover:scale-110 active:scale-95 disabled:opacity-0 disabled:pointer-events-none ${!canScrollLeft ? 'opacity-0 pointer-events-none' : 'opacity-90 hover:opacity-100'
               }`}
           >
             <ChevronLeft size={22} className="stroke-[2.5]" />
@@ -2256,7 +2256,7 @@ export default function PipelineBoard() {
             onClick={() => scrollPipeline('right')}
             disabled={!canScrollRight}
             aria-label="Next stages"
-            className={`absolute right-0 top-1/2 -translate-y-1/2 translate-x-2 md:translate-x-4 z-20 p-2.5 rounded-full bg-transparent backdrop-blur border border-shadow-darker/20 shadow-neo-raised text-primary-dark hover:text-primary transition-all duration-200 hover:scale-110 active:scale-95 disabled:opacity-0 disabled:pointer-events-none ${!canScrollRight ? 'opacity-0 pointer-events-none' : 'opacity-90 hover:opacity-100'
+            className={`absolute right-0 top-1/2 -translate-y-1/2 translate-x-2 md:translate-x-4 z-20 p-2.5 rounded-full bg-paper border border-shadow-darker/20 shadow-neo-raised text-primary-dark hover:text-primary transition-all duration-200 hover:scale-110 active:scale-95 disabled:opacity-0 disabled:pointer-events-none ${!canScrollRight ? 'opacity-0 pointer-events-none' : 'opacity-90 hover:opacity-100'
               }`}
           >
             <ChevronRight size={22} className="stroke-[2.5]" />

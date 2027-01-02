@@ -139,7 +139,7 @@ export function WhatsAppLeadApprovalModal() {
 
   return (
     <div className="fixed bottom-6 right-6 z-[9999] max-w-md w-full animate-in slide-in-from-bottom-5 duration-300">
-      <div className="bg-white rounded-2xl shadow-2xl border-2 border-emerald-500/20 p-5 backdrop-blur-md bg-white/95">
+      <div className="bg-paper rounded-2xl shadow-2xl border-2 border-emerald-500/20 p-5">
         {/* Top Header */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex items-center gap-2.5">

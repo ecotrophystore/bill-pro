@@ -1090,7 +1090,7 @@ export function WhatsAppLiveChat() {
                       {/* Date Divider Chip */}
                       {showDateDivider && (
                         <div className="flex justify-center my-2">
-                          <span className="bg-transparent backdrop-blur-xs border border-slate-200/80 text-slate-500 text-[10px] font-bold px-3 py-0.5 rounded-full shadow-2xs">
+                          <span className="bg-paper border border-slate-200/80 text-slate-500 text-[10px] font-bold px-3 py-0.5 rounded-full shadow-2xs">
                             {currDateStr}
                           </span>
                         </div>

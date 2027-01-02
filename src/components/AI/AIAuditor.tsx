@@ -312,7 +312,7 @@ export function AIAuditor() {
         )}
       >
         {/* Header */}
-        <div className="p-6 border-b border-shadow-darker/20 flex items-center justify-between bg-transparent backdrop-blur-md">
+        <div className="p-6 border-b border-shadow-darker/20 flex items-center justify-between bg-paper">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary shadow-neo-inset">
               <Sparkles size={20} />

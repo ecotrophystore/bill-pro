@@ -193,7 +193,7 @@ export default function ReportsPage() {
         {stats.map((stat) => (
           <div key={stat.label} className="neo-card flex flex-col justify-between h-32 group hover:shadow-neo-inset transition-all cursor-default overflow-hidden relative">
             {loading && (
-              <div className="absolute inset-0 bg-transparent backdrop-blur-[2px] z-10 flex items-center justify-center">
+              <div className="absolute inset-0 bg-paper/70 z-10 flex items-center justify-center">
                 <Loader2 className="animate-spin text-primary" size={24} />
               </div>
             )}

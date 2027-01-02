@@ -48,7 +48,7 @@ export const AiChatHistorySidebar: React.FC<AiChatHistorySidebarProps> = ({ onCl
     return (
         <div className="flex flex-col h-full bg-[#FAF6F0] border-r border-[#E2D7C8] select-none text-primary-dark">
             {/* Header */}
-            <div className="p-3 border-b border-[#E2D7C8] flex items-center justify-between bg-surface/80 backdrop-blur-sm shrink-0">
+            <div className="p-3 border-b border-[#E2D7C8] flex items-center justify-between bg-surface shrink-0">
                 <div className="flex items-center space-x-2">
                     <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" className="w-4 h-4">

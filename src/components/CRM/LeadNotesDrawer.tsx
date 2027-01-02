@@ -396,7 +396,7 @@ export function LeadNotesDrawer({ isOpen, lead, stageName, onClose, onNoteAdded 
     <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/50 backdrop-blur-xs flex justify-end animate-fade-in">
       <div className="w-full max-w-2xl bg-paper h-full shadow-2xl flex flex-col border-l border-shadow-darker/20 animate-slide-left overflow-hidden">
         {/* Drawer Header */}
-        <div className="p-5 border-b border-shadow-darker/10 bg-transparent backdrop-blur flex items-start justify-between gap-3 shrink-0">
+        <div className="p-5 border-b border-shadow-darker/10 bg-paper flex items-start justify-between gap-3 shrink-0">
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">

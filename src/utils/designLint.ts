@@ -13,6 +13,8 @@ export const RULES: Record<string, { re: RegExp; why: string }> = {
   oddTextSize: { re: /\btext-\[(?!11px\])[0-9.]+(?:px|rem)\]/g, why: 'hand-picked text size: use the type scale' },
   heavyWeight: { re: /\bfont-(?:black|extrabold)\b/g, why: 'too heavy: max font-bold' },
   seeThrough: { re: /\bbg-transparent\b[^"`\n]*\bshadow-(?:lg|xl|2xl|card-hover)\b|\bshadow-(?:lg|xl|2xl|card-hover)\b[^"`\n]*\bbg-transparent\b/g, why: 'see-through popup or menu: give it bg-paper' },
+  unknownColor: { re: /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-(?:(?:surface|paper|well|ink|primary|secondary|tertiary|success|warning|error)(?!(?:-(?:hover|dark|light))?(?:\/|\b(?!-)))[\w-]*|neo-bg\b)/g, why: 'colour name not in the theme: it renders nothing (e.g. bg-surface0)' },
+  glass: { re: /\bbg-transparent\b[^"`\n]*\bbackdrop-blur\b|\bbackdrop-blur(?:-\w+)?\b[^"`\n]*\bbg-transparent\b/g, why: 'glass panel: blur over a see-through background, give it bg-paper' },
   popup: { re: /(?<![\w.])(?:window\.)?(?:alert|confirm|prompt)\(/g, why: 'browser popup: use notify.* or askConfirm()' },
   transitionAll: { re: /\btransition-all\b/g, why: 'transition-all: name the property' },
   gradient: { re: /\bbg-gradient-to-[a-z]+\b/g, why: 'decorative gradient' },

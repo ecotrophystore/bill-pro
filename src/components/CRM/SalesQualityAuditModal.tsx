@@ -62,7 +62,7 @@ export function SalesQualityAuditModal({ lead, isOpen, onClose, onAuditUpdated }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-surface0 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl space-y-5 p-6">
+      <div className="bg-paper border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl space-y-5 p-6">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
           <div className="flex items-center gap-3">
@@ -193,25 +193,25 @@ export function SalesQualityAuditModal({ lead, isOpen, onClose, onAuditUpdated }
               {/* Exact 7-Step PROSPER Score Grid */}
               {prosper && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-[10px]">
-                  <div className="bg-surface0 dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
+                  <div className="bg-surface dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400">P – Pitch</span>: <strong>{prosper.pitch ?? 3}/5</strong>
                   </div>
-                  <div className="bg-surface0 dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
+                  <div className="bg-surface dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400">R – Rapport</span>: <strong>{prosper.rapport ?? 3.5}/5</strong>
                   </div>
-                  <div className="bg-surface0 dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
+                  <div className="bg-surface dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400">O – Open Qs</span>: <strong>{prosper.open_questions ?? 3.5}/6</strong>
                   </div>
-                  <div className="bg-surface0 dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
+                  <div className="bg-surface dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400">S – Story</span>: <strong>{prosper.story ?? 1.5}/5</strong>
                   </div>
-                  <div className="bg-surface0 dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
+                  <div className="bg-surface dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400">P – Proposal</span>: <strong>{prosper.proposal ?? 4.5}/7</strong>
                   </div>
-                  <div className="bg-surface0 dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
+                  <div className="bg-surface dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-400">E – Eliminate Obj</span>: <strong>{prosper.eliminate_objections ?? 3.5}/6</strong>
                   </div>
-                  <div className="bg-surface0 dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700 sm:col-span-2">
+                  <div className="bg-surface dark:bg-slate-800 p-1.5 rounded border border-slate-200 dark:border-slate-700 sm:col-span-2">
                     <span className="text-slate-400">R – Reserve & Close</span>: <strong>{prosper.reserve_close ?? 2.5}/6</strong>
                   </div>
                 </div>

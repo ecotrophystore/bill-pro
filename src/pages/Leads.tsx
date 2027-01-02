@@ -1183,7 +1183,7 @@ export default function Leads() {
       {/* Styled In-App Deletion Confirmation Modal */}
       {deleteConfirmId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
-          <div className="neo-card max-w-sm w-full space-y-4 p-5 bg-neo-bg rounded-2xl shadow-xl">
+          <div className="neo-card max-w-sm w-full space-y-4 p-5 rounded-2xl shadow-xl">
             <div className="flex items-center gap-2.5 text-rose-600">
                <AlertTriangle size={20} />
                <h3 className="font-bold text-sm">Delete Customer Lead?</h3>
@@ -1222,7 +1222,7 @@ export default function Leads() {
       {/* Bulk Delete Confirmation Modal */}
       {showBulkDeleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in">
-          <div className="neo-card max-w-sm w-full space-y-4 p-5 bg-neo-bg rounded-2xl shadow-xl">
+          <div className="neo-card max-w-sm w-full space-y-4 p-5 rounded-2xl shadow-xl">
             <div className="flex items-center gap-2.5 text-rose-600">
                <AlertTriangle size={20} />
                <h3 className="font-bold text-sm">Delete {selectedLeads.length} Leads?</h3>

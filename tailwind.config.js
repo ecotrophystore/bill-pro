@@ -10,7 +10,10 @@ export default {
   theme: {
     extend: {
       colors: {
-        surface: '#F3E9DD',
+        surface: {
+          DEFAULT: '#F3E9DD',
+          hover: '#EADCCB',
+        },
         // Pipeline board: cards sit on "paper", columns are a slightly deeper "well" of the sand surface
         paper: '#FBF7F1',
         well: '#EDE3D6',
@@ -18,12 +21,21 @@ export default {
         primary: {
           DEFAULT: '#006766',
           dark: '#004D40',
+          light: '#CFE6E3',
         },
         secondary: '#607C7B',
         tertiary: '#894C2D',
         success: '#2E7D32',
-        warning: '#F59E0B',
-        error: '#D32F2F',
+        warning: {
+          DEFAULT: '#F59E0B',
+          light: '#FDE7C2',
+          dark: '#92400E',
+        },
+        error: {
+          DEFAULT: '#D32F2F',
+          light: '#F8D3D3',
+          dark: '#8E1C1C',
+        },
         shadow: {
           light: '#FFFFFF',
           dark: '#D1C4B2',

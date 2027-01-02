@@ -634,7 +634,7 @@ export default function TrophyCreator() {
       {/* MAIN CHAT AREA */}
       <div className="flex-1 flex flex-col h-full overflow-hidden relative">
         {/* TOP CHATGPT-STYLE HEADER BAR */}
-        <div className="h-13 border-b border-black/10 dark:border-white/10 flex items-center justify-between px-4 shrink-0 bg-white/70 dark:bg-[#212121]/80 backdrop-blur-md z-10">
+        <div className="h-13 border-b border-black/10 dark:border-white/10 flex items-center justify-between px-4 shrink-0 bg-paper dark:bg-[#212121] z-10">
           <div className="flex items-center gap-2">
             {/* Sidebar toggle */}
             <button
