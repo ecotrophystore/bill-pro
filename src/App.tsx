@@ -24,6 +24,7 @@ const TeamPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/TeamPre
 const PricingPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PricingPreview')) : null;
 const PayPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/PayPreview')) : null;
 const SalarySheetPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/SalarySheetPreview')) : null;
+const AccessPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/AccessPreview')) : null;
 const BomPreview = import.meta.env.DEV ? lazy(() => import('./pages/dev/BomPreview')) : null;
 const PipelineBoard = lazy(() => import('./pages/PipelineBoard'));
 const LeadIntake = lazy(() => import('./pages/LeadIntake'));
@@ -60,6 +61,7 @@ const Pricing = lazy(() => import('./pages/Pricing'));
 const SalarySheet = lazy(() => import('./pages/SalarySheet'));
 const VendorForm = lazy(() => import('./pages/VendorForm'));
 const Privacy = lazy(() => import('./pages/Privacy'));
+const AccessRequestScreen = lazy(() => import('./components/Auth/AccessRequestScreen'));
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, dbUser, loading, logout } = useAuth();
@@ -67,6 +69,11 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
   if (loading) return <div className="min-h-screen bg-transparent flex items-center justify-center font-semibold text-primary">Loading...</div>;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+
+  // Signed up but not approved yet (or turned down): only the request screen.
+  if (dbUser && dbUser.role === 'user') {
+    return <Suspense fallback={null}><AccessRequestScreen /></Suspense>;
+  }
 
   if (dbUser && dbUser.is_active === false) {
     return (
@@ -121,6 +128,7 @@ export default function App() {
               <Route path="/privacy" element={<Privacy />} />
               {LeadLayoutPreview && <Route path="/dev/lead-layout" element={<LeadLayoutPreview />} />}
               {TeamPreview && <Route path="/dev/team" element={<TeamPreview />} />}
+              {AccessPreview && <Route path="/dev/access" element={<AccessPreview />} />}
               {PricingPreview && <Route path="/dev/pricing" element={<PricingPreview />} />}
               {PayPreview && <Route path="/dev/pay" element={<PayPreview />} />}
               {SalarySheetPreview && <Route path="/dev/salary-sheet" element={<SalarySheetPreview />} />}

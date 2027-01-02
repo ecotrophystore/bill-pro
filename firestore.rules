@@ -16,6 +16,13 @@ service cloud.firestore {
     function isAdmin() {
       return getUserRole() == 'admin';
     }
+
+    // An approved teammate. Someone who only signed up (role 'user') or was
+    // removed (is_active false) is not a member and can read nothing.
+    function isMember() {
+      let r = getUserRole();
+      return r != null && r != 'user';
+    }
     
     function isAccounts() {
       return getUserRole() == 'accounts';
@@ -103,7 +110,7 @@ service cloud.firestore {
       let defs = accessDefaults();
       let r = levelRank(need);
       let n = mods.size();
-      return role == 'admin' || (role != null && (
+      return role == 'admin' || (role != null && role != 'user' && (
         okFor(mods[0], role, defs, matrix, extra, r)
         || (n > 1 && okFor(mods[1], role, defs, matrix, extra, r))
         || (n > 2 && okFor(mods[2], role, defs, matrix, extra, r))
@@ -122,7 +129,7 @@ service cloud.firestore {
     
     // USER INVITES (keyed by lowercase email for cryptographic role assignment on signup)
     match /user_invites/{inviteEmail} {
-      allow read: if isAuthenticated();
+      allow read: if isMember() || (isAuthenticated() && (request.auth.token.email == inviteEmail || request.auth.token.phone_number == inviteEmail));
       allow create, update: if isAdmin() || (isHR() && request.resource.data.role != 'admin');
       allow delete: if isAdmin() || (isHR() && resource.data.role != 'admin') || (isAuthenticated() && (request.auth.token.email == inviteEmail || request.auth.token.phone_number == inviteEmail));
     }
@@ -130,7 +137,7 @@ service cloud.firestore {
     // USERS COLLECTION
     // Users can read profiles; self-signup defaults to 'user' unless a valid invite exists in user_invites; Admin manages all; HR manages non-admin roles
     match /users/{userId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember() || (isAuthenticated() && request.auth.uid == userId);
       allow create: if isAdmin()
         || (isHR() && request.resource.data.role != 'admin')
         || (isAuthenticated() && request.auth.uid == userId && (
@@ -146,7 +153,13 @@ service cloud.firestore {
                 && get(/databases/$(database)/documents/user_invites/$(request.auth.token.phone_number)).data.role == request.resource.data.role
               )
            ));
-      allow update: if isAdmin() || (isHR() && resource.data.role != 'admin' && request.resource.data.role != 'admin');
+      allow update: if isAdmin() || (isHR() && resource.data.role != 'admin' && request.resource.data.role != 'admin')
+        // Someone waiting for approval fills in their own request, nothing else.
+        || (isAuthenticated() && request.auth.uid == userId
+            && resource.data.role == 'user' && request.resource.data.role == 'user'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['name', 'phone', 'personal_email', 'company_email', 'access_status', 'requested_at'])
+            && request.resource.data.get('access_status', 'pending') == 'pending');
       allow delete: if isAdmin();
 
       match /ai_conversations/{sessionId} {
@@ -167,14 +180,14 @@ service cloud.firestore {
     
     // CUSTOMERS COLLECTION
     match /customers/{customerId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create, update: if canAny(['customers', 'quotations', 'cash_memos', 'invoices', 'leads'], 'edit');
       allow delete: if can('customers', 'approve');
     }
     
     // PRODUCTS COLLECTION
     match /products/{productId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       // Invoice makers can quick-add a product while billing.
       allow create, update: if canAny(['products', 'invoices'], 'edit');
       allow delete: if isAdmin();
@@ -182,26 +195,26 @@ service cloud.firestore {
     
     // SETTINGS COLLECTION
     match /settings/{docId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated(); 
+      allow read: if isMember();
+      allow write: if isMember(); 
     }
 
     // SYSTEM SETTINGS & AUTOMATIONS
     match /system_settings/{docId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated();
+      allow read: if isMember();
+      allow write: if isMember();
     }
     
     // QUOTATIONS COLLECTION
     match /quotations/{quotationId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create, update: if can('quotations', 'edit');
       allow delete: if can('quotations', 'approve');
     }
     
     // INVOICES COLLECTION
     match /invoices/{invoiceId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create: if can('invoices', 'edit');
       // Changing an invoice needs Approve; a locked invoice only takes payment fields (admin can fix anything).
       allow update: if can('invoices', 'approve') && (
@@ -222,14 +235,14 @@ service cloud.firestore {
     
     // PROFORMA INVOICES COLLECTION
     match /proforma_invoices/{proformaId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create, update: if can('invoices', 'edit');
       allow delete: if can('invoices', 'approve');
     }
     
     // CASH MEMOS COLLECTION
     match /cash_memos/{memoId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create, update: if can('cash_memos', 'edit');
       allow delete: if can('cash_memos', 'approve');
     }
@@ -243,7 +256,7 @@ service cloud.firestore {
 
     // EXPENSES COLLECTION
     match /expenses/{expenseId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create, update: if can('expenses', 'edit');
       allow delete: if can('expenses', 'approve');
     }
@@ -275,7 +288,7 @@ service cloud.firestore {
     
     // PAYMENTS COLLECTION
     match /payments/{paymentId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create, update: if canAny(['payments', 'invoices', 'cash_memos'], 'edit');
       allow delete: if can('payments', 'approve');
     }
@@ -306,30 +319,30 @@ service cloud.firestore {
     }
     
     // REPORTS & NOTIFICATIONS
-    match /reports/{reportId} { allow read: if isAuthenticated(); }
+    match /reports/{reportId} { allow read: if isMember(); }
     match /notifications/{notifId} { 
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       // Any active teammate can notify another (mentions, stage changes);
       // the sender can't pretend to be "system".
-      allow create: if getUserRole() != null && request.resource.data.user_id is string && request.resource.data.user_id != 'system';
-      allow update: if isAuthenticated(); // for marking read
-      allow delete: if isAuthenticated();
+      allow create: if isMember() && request.resource.data.user_id is string && request.resource.data.user_id != 'system';
+      allow update: if isMember(); // for marking read
+      allow delete: if isMember();
     }
 
     // SYSTEM CONFIG COLLECTION
     match /system/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow write: if isAdmin();
     }
 
     // META INTEGRATION CONFIG
     match /meta_integrations/{docId} {
-      allow read: if isAuthenticated(); // All authenticated users can see connection status
+      allow read: if isMember(); // All authenticated users can see connection status
       allow write: if isAdmin(); // Only Admins can save API secrets/config
     }
     
     match /leads/{leadId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create: if can('leads', 'edit');
       // Changing who owns a lead stays with admin.
       allow update: if isAdmin() || (
@@ -346,13 +359,13 @@ service cloud.firestore {
 
     // "Maybe a lead?" review tray — WhatsApp chats waiting for a Lead / Not a lead decision
     match /lead_review_queue/{entryId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create, update: if isAdmin() || isAccounts() || isSales();
       allow delete: if isAdmin();
     }
 
     match /lead_assignment/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow write: if isAdmin();
     }
 
@@ -366,7 +379,7 @@ service cloud.firestore {
     match /attendance/{dayId} {
       allow read: if isAuthenticated() && (resource.data.uid == request.auth.uid || canSeeAttendance() || isManagerOf(resource.data.uid));
       // Check in: only for yourself, only today's doc id, status set by the app rules.
-      allow create: if getUserRole() != null
+      allow create: if isMember()
         && request.resource.data.uid == request.auth.uid
         && dayId == request.auth.uid + '_' + request.resource.data.date
         && request.resource.data.status in ['present', 'late', 'outside_pending']
@@ -387,7 +400,7 @@ service cloud.firestore {
 
     match /leave_requests/{leaveId} {
       allow read: if isAuthenticated() && (resource.data.uid == request.auth.uid || canSeeAttendance() || isManagerOf(resource.data.uid));
-      allow create: if getUserRole() != null && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending';
+      allow create: if isMember() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending';
       allow update: if (canSeeAttendance() || isManagerOf(resource.data.uid))
         && resource.data.uid != request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decided_by', 'decided_note', 'decided_at'])
@@ -396,13 +409,13 @@ service cloud.firestore {
     }
 
     match /attendance_settings/{docId} {
-      allow read: if getUserRole() != null;
+      allow read: if isMember();
       allow write: if isAdmin() || isHR();
     }
 
     // VENDORS. The public onboarding form writes through Cloud Functions only.
     match /vendors/{vendorId} {
-      allow read: if getUserRole() != null;
+      allow read: if isMember();
       allow create: if (isAdmin() || isAccounts()) && request.resource.data.status == 'basic';
       allow update: if isAdmin() || isAccounts();
       allow delete: if isAdmin();
@@ -416,7 +429,7 @@ service cloud.firestore {
       allow read, write: if isAdmin() || isAccounts();
     }
     match /vendor_settings/{docId} {
-      allow read: if getUserRole() != null;
+      allow read: if isMember();
       allow write: if isAdmin();
     }
     // Work type and salary. HR and admin only (HR can't see admin's or change
@@ -428,11 +441,11 @@ service cloud.firestore {
       return isAdmin() || (isHR() && request.auth.uid != uid && targetRole(uid) != 'admin');
     }
     match /salaries/{uid} {
-      allow read: if canManagePay(uid) || (getUserRole() != null && request.auth.uid == uid);
+      allow read: if canManagePay(uid) || (isMember() && request.auth.uid == uid);
       allow create, update: if canManagePay(uid);
       allow delete: if isAdmin();
       match /history/{entryId} {
-        allow read: if canManagePay(uid) || (getUserRole() != null && request.auth.uid == uid);
+        allow read: if canManagePay(uid) || (isMember() && request.auth.uid == uid);
         allow create: if canManagePay(uid) && request.resource.data.by == request.auth.uid;
         allow update, delete: if false;
       }
@@ -449,7 +462,7 @@ service cloud.firestore {
     // Bill of materials per job (keyed by lead id). Teams that make or cost the
     // job edit it; everyone on the team can read the materials list.
     match /job_boms/{leadId} {
-      allow read: if getUserRole() != null;
+      allow read: if isMember();
       allow create, update: if isAdmin() || isProduction() || isAccounts();
       allow delete: if isAdmin();
     }
@@ -458,14 +471,14 @@ service cloud.firestore {
     // readable by everyone; costs are admin-only. Approval requests are
     // created only by the priceQuote function; admin decides.
     match /pricing/rate_card {
-      allow read: if getUserRole() != null;
+      allow read: if isMember();
       allow write: if isAdmin();
     }
     match /pricing/costs {
       allow read, write: if isAdmin();
     }
     match /price_approvals/{id} {
-      allow read: if isAdmin() || (getUserRole() != null && resource.data.requested_by == request.auth.uid);
+      allow read: if isAdmin() || (isMember() && resource.data.requested_by == request.auth.uid);
       allow create, delete: if false;
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decided_by', 'decided_by_name', 'decided_note', 'decided_at'])
@@ -485,66 +498,66 @@ service cloud.firestore {
 
     // Who can do what: one table edited by the admin (Settings → Access).
     match /access_policy/{docId} {
-      allow read: if getUserRole() != null;
+      allow read: if isMember();
       allow write: if isAdmin();
     }
 
     // Reusable production step lists ("Acrylic trophy", "Medal"...).
     match /production_templates/{templateId} {
-      allow read: if getUserRole() != null;
+      allow read: if isMember();
       allow write: if isAdmin() || isProduction();
     }
 
     match /pipelines/{pipelineId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow write: if isAdmin() || isAccounts() || isSales() || isDesign() || isProduction();
     }
 
     match /stage_messages/{stageId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow write: if isAdmin() || isAccounts() || isSales();
     }
 
     match /lead_notes/{noteId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isMember();
     }
 
     match /messages/{messageId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isMember();
     }
 
     match /conversations/{convId} {
-      allow read, write: if isAuthenticated();
+      allow read, write: if isMember();
     }
 
     match /message_templates/{templateId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow write: if isAdmin() || isAccounts() || isSales();
     }
 
     match /message_queue/{queueId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create: if isAdmin() || isAccounts() || isSales();
       allow update: if isAdmin(); // only Admin (Cloud Functions) can update status/delivery parameters
     }
 
     match /activities/{activityId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow write: if canAny(['leads', 'pipeline', 'design', 'production', 'quotations', 'cash_memos', 'invoices'], 'edit');
     }
 
     match /whatsapp_automations/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow write: if isAdmin() || isSales();
     }
 
     match /whatsapp_welcome_kit/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow write: if isAdmin() || isAccounts() || isSales();
     }
 
     match /automation_enrollments/{docId} {
-      allow read: if isAuthenticated();
+      allow read: if isMember();
       allow create: if isAdmin() || isSales();
       allow update: if isAdmin(); // only Cloud Functions can update scheduler status
       allow delete: if isAdmin();
@@ -564,19 +577,19 @@ service cloud.firestore {
     // AUDIT LOG
     match /audit_logs/{logId} {
       allow read: if can('audit', 'view');
-      allow create: if isAuthenticated();
+      allow create: if isMember();
       allow update, delete: if false;
     }
     
     // TROPHY STUDIO & DESIGN BRAIN
     match /trophy_brain_knowledge/{docId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated();
+      allow read: if isMember();
+      allow write: if isMember();
     }
 
     match /trophy_generated_designs/{docId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated();
+      allow read: if isMember();
+      allow write: if isMember();
     }
     
   }

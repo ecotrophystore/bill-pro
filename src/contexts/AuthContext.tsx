@@ -140,6 +140,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 phone: firebaseUser.phoneNumber || '',
                 role: preAssignedRole,
                 is_active: true,
+                // No invite: they must ask for access and wait for an admin.
+                access_status: preAssignedRole === 'user' ? 'new' : 'approved',
                 ...extraMeta,
                 created_at: serverTimestamp()
               };

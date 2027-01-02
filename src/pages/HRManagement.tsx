@@ -34,6 +34,7 @@ import type { User, UserRole } from '../types';
 import { ROLE_META, normalizeRole } from '../config/roleAccess';
 import type { AccessOverrides } from '../config/accessModules';
 import { OffboardDialog } from '../components/Team/OffboardDialog';
+import { AccessRequests } from '../components/Team/AccessRequests';
 import { ExtraAccessEditor } from '../components/Team/ExtraAccessEditor';
 import { PayDialogLive } from '../components/Team/PayDialog';
 import { WORK_TYPE_LABEL } from '../utils/pay';
@@ -53,7 +54,9 @@ export default function HRManagement() {
   const users = useMemo(() => {
     const regEmails = new Set(registeredUsers.map((u) => (u.email || '').toLowerCase()));
     const pendingInvites = invitedUsers.filter((i) => !regEmails.has((i.email || '').toLowerCase()));
-    return [...registeredUsers, ...pendingInvites].sort((a, b) =>
+    // People whose access was removed, and sign-ups still waiting, stay out of the team list.
+    const team = registeredUsers.filter((u) => u.access_status !== 'removed' && !(u.role === 'user' && u.access_status && u.access_status !== 'approved'));
+    return [...team, ...pendingInvites].sort((a, b) =>
       (a.name || a.email || '').localeCompare(b.name || b.email || '')
     );
   }, [registeredUsers, invitedUsers]);
@@ -362,6 +365,14 @@ export default function HRManagement() {
           </button>
         )}
       </div>
+
+      {canManage && (
+        <AccessRequests
+          people={registeredUsers.filter((u) => u.role === 'user' && u.access_status === 'pending')}
+          byName={dbUser?.name || dbUser?.email || 'Admin'}
+          isAdmin={currentRole === 'admin'}
+        />
+      )}
 
       {/* Role Filter Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">

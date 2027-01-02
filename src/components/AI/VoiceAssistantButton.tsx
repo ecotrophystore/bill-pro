@@ -1,12 +1,17 @@
 import React from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAi } from '../../contexts/AiContext';
+import { useAuth } from '../../contexts/AuthContext';
 
 export const VoiceAssistantButton: React.FC = () => {
     const { toggleAi, isOpen } = useAi();
     const location = useLocation();
+    const { user, dbUser } = useAuth();
 
     if (isOpen) return null;
+    // Signed out, or signed up and still waiting for approval: no assistant.
+    if (!user || !dbUser || dbUser.role === 'user' || dbUser.is_active === false) return null;
+    if (location.pathname.startsWith('/dev/')) return null;
 
     // Hide floating button on invoice and document generation/edit pages
     // so it does not block the "Generate Invoice" / primary action buttons

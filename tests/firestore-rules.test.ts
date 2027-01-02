@@ -50,17 +50,17 @@ describe('billing', () => {
     await expectFor(['accounts'], (u) => updateDoc(doc(as(u), 'invoices', 'I1'), { note: u }));
   });
   test('quotations and cash memos: edit creates, approve deletes', async () => {
-    await expectFor(['sales', 'accounts', 'user'], (u) => setDoc(doc(as(u), 'quotations', id()), { total: 1 }));
-    await expectFor(['sales', 'accounts', 'user'], (u) => setDoc(doc(as(u), 'cash_memos', id()), { total: 1 }));
+    await expectFor(['sales', 'accounts'], (u) => setDoc(doc(as(u), 'quotations', id()), { total: 1 }));
+    await expectFor(['sales', 'accounts'], (u) => setDoc(doc(as(u), 'cash_memos', id()), { total: 1 }));
     await assertFails(deleteDoc(doc(as('sales'), 'quotations', 'Q1')));
     await assertSucceeds(deleteDoc(doc(as('accounts'), 'quotations', 'Q1')));
     await assertFails(deleteDoc(doc(as('user'), 'cash_memos', 'C1')));
   });
   test('payments: anyone who bills can record one', async () => {
-    await expectFor(['sales', 'accounts', 'user'], (u) => setDoc(doc(as(u), 'payments', id()), { amount: 1 }));
+    await expectFor(['sales', 'accounts'], (u) => setDoc(doc(as(u), 'payments', id()), { amount: 1 }));
   });
   test('customers: billing and lead teams can add', async () => {
-    await expectFor(['sales', 'accounts', 'user', 'marketing'], (u) => setDoc(doc(as(u), 'customers', id()), { name: 'TEST' }));
+    await expectFor(['sales', 'accounts', 'marketing'], (u) => setDoc(doc(as(u), 'customers', id()), { name: 'TEST' }));
   });
 });
 
@@ -73,7 +73,7 @@ describe('money in and out', () => {
     await expectFor(['accounts', 'sales'], (u) => getDocs(collection(as(u), 'transactions')));
   });
   test('expenses: submit and delete', async () => {
-    await expectFor(['marketing', 'accounts', 'hr', 'user'], (u) => setDoc(doc(as(u), 'expenses', id()), { amount: 1 }));
+    await expectFor(['marketing', 'accounts', 'hr'], (u) => setDoc(doc(as(u), 'expenses', id()), { amount: 1 }));
     await expectFor(['accounts', 'hr'], (u) => getDoc(doc(as(u), 'expenses', 'E1')).then(() => deleteDoc(doc(as(u), 'expenses', 'E1'))).finally(() => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'expenses', 'E1'), { amount: 10 }))));
   });
   test('audit log: hr and accounts read', async () => {
@@ -86,7 +86,7 @@ describe('leads', () => {
     await expectFor(['sales', 'marketing'], (u) => setDoc(doc(as(u), 'leads', id()), { name: 'TEST', owner_id: u }));
   });
   test('update: lead, design, production and billing teams', async () => {
-    await expectFor(['sales', 'marketing', 'design', 'production', 'accounts', 'user'], (u) => updateDoc(doc(as(u), 'leads', 'L1'), { note: u }));
+    await expectFor(['sales', 'marketing', 'design', 'production', 'accounts'], (u) => updateDoc(doc(as(u), 'leads', 'L1'), { note: u }));
   });
   test('only admin changes the owner', async () => {
     await assertFails(updateDoc(doc(as('sales'), 'leads', 'L1'), { owner_id: 'marketing' }));
@@ -111,5 +111,25 @@ describe('the saved table and personal extras', () => {
   });
   test('only admin edits the table', async () => {
     await assertFails(setDoc(doc(as('hr'), 'access_policy', 'main'), { matrix: {} }));
+  });
+});
+
+describe('sign-up waiting for approval', () => {
+  test('sees nothing of the business', async () => {
+    await assertFails(getDoc(doc(as('user'), 'leads', 'L1')));
+    await assertFails(getDoc(doc(as('user'), 'quotations', 'Q1')));
+    await assertFails(getDocs(collection(as('user'), 'customers')));
+    await assertFails(getDocs(collection(as('user'), 'users')));
+    await assertFails(getDoc(doc(as('gone'), 'leads', 'L1')));
+  });
+  test('reads and fills in only their own request', async () => {
+    await assertSucceeds(getDoc(doc(as('user'), 'users', 'user')));
+    await assertSucceeds(updateDoc(doc(as('user'), 'users', 'user'), { phone: '+919999999999', personal_email: 'test@example.com', access_status: 'pending' }));
+    await assertFails(updateDoc(doc(as('user'), 'users', 'user'), { role: 'admin' }));
+    await assertFails(updateDoc(doc(as('user'), 'users', 'user'), { is_active: false, access_status: 'approved' }));
+    await assertFails(updateDoc(doc(as('user'), 'users', 'sales'), { phone: '1' }));
+  });
+  test('admin approves into a team', async () => {
+    await assertSucceeds(updateDoc(doc(as('admin'), 'users', 'user'), { role: 'sales', access_status: 'approved' }));
   });
 });

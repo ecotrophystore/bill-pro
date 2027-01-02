@@ -39,6 +39,11 @@ export interface User {
   email: string;
   role: UserRole;
   is_active: boolean;
+  /** Sign-up approval: new → pending (request sent) → approved / declined; removed = access taken away. */
+  access_status?: 'new' | 'pending' | 'approved' | 'declined' | 'removed';
+  personal_email?: string;
+  company_email?: string;
+  requested_at?: unknown;
   department?: string;
   designation?: string;
   phone?: string;
