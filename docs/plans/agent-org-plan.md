@@ -125,6 +125,8 @@ logged with who or what did it, when, and why.
 
 ## 6. Build order (steps, no dates)
 
+**Your order:** build the Marketing team first (marketing-team-plan.md, steps 1 to 7), then start the agents right after, in the order below.
+
 1. **Task board + agent log + trust levels** (the ground everything stands on).
 2. **Manager agent, morning brief only** (reads the data we already have).
 3. **Sales team:** Follow-up → Lead intake → Qualifier → Quote drafter →
